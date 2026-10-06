@@ -376,7 +376,15 @@ export default function AccountPayableLedger() {
           rowKind: "freight",
           date: tx.date,
           description: freightPaid
-            ? `Freight Paid (${freightAmount.toFixed(2)})`
+            ? `Freight Paid (${freightAmount.toFixed(2)})${
+                (tx as any).freight_source_account_name
+                  ? ` — ${(tx as any).freight_source_account_name}${
+                      (tx as any).freight_source_account_number
+                        ? ` (#${(tx as any).freight_source_account_number})`
+                        : ""
+                    }`
+                  : ""
+              }`
             : `Freight Remaining (${freightAmount.toFixed(2)})`,
           debit: freightDebit,
           credit: freightCredit,

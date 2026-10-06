@@ -113,21 +113,31 @@ export function AccountPayableSelection({ selectedAccountPayables, onAccountPaya
 
   const accountPayables = accountPayablesData?.data || [];
 
-  // Clear selected accountPayables that are no longer available when products change
-  // But don't clear if accountPayables are already selected (they might be from edit mode)
+  // Keep selected APs in sync with products — only vendors linked to those products stay
   useEffect(() => {
-    if (accountPayables.length > 0) {
-      const availableAccountPayableIds = accountPayables.map(v => v.id);
-      const validSelectedAccountPayables = selectedAccountPayables.filter(v => availableAccountPayableIds.includes(v.id));
-      
-      if (validSelectedAccountPayables.length !== selectedAccountPayables.length) {
-        console.log('Clearing invalid accountPayables due to product change');
-        onAccountPayablesChange(validSelectedAccountPayables);
+    if (selectedProducts.length === 0) {
+      if (selectedAccountPayables.length > 0) {
+        onAccountPayablesChange([]);
       }
+      return;
     }
-    // Don't auto-clear accountPayables when no products are selected
-    // They might be pre-selected from edit mode
-  }, [accountPayables, selectedAccountPayables, onAccountPayablesChange]);
+
+    if (accountPayablesLoading) return;
+
+    const availableAccountPayableIds = new Set(accountPayables.map((v) => v.id));
+    const validSelectedAccountPayables = selectedAccountPayables.filter((v) =>
+      availableAccountPayableIds.has(v.id)
+    );
+
+    if (validSelectedAccountPayables.length !== selectedAccountPayables.length) {
+      onAccountPayablesChange(validSelectedAccountPayables);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selectedProducts.map((p) => p.id).sort().join(","),
+    accountPayablesLoading,
+    accountPayables.map((v) => v.id).join(","),
+  ]);
 
   // Filter accountPayables based on search
   const filteredAccountPayables = accountPayables.filter((accountPayable) =>
@@ -173,12 +183,11 @@ export function AccountPayableSelection({ selectedAccountPayables, onAccountPaya
   return (
     <div className="space-y-4">
       <div>
-        <label className="text-sm font-medium">Associated AccountPayables</label>
+        <label className="text-sm font-medium">Associated Vendors (Account Payables)</label>
         <p className="text-sm text-muted-foreground">
-          {selectedProducts.length > 0 
-            ? `Select accountPayables that supply the selected products (${selectedProducts.length} product${selectedProducts.length !== 1 ? 's' : ''})`
-            : 'Select products first to see available accountPayables'
-          }
+          {selectedProducts.length > 0
+            ? `Only vendors already linked to the selected product(s) (${selectedProducts.length}) are listed.`
+            : "Select products first — vendors are filtered by product links."}
         </p>
       </div>
 

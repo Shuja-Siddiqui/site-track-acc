@@ -159,15 +159,19 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   });
 
   const onSubmit = (data: InsertProduct) => {
-    // When company is selected, ensure both company_id and company_name are set
-    if (data.company_id) {
-      const selectedCompany = companies.find(c => c.id === data.company_id);
-      if (selectedCompany) {
-        data.company_name = selectedCompany.company_name;
-      }
-    } else {
-      // Clear company_name if company_id is not set
-      data.company_name = "";
+    if (!data.company_id) {
+      form.setError("company_id", { message: "Company is required" });
+      toast({
+        title: "Missing company link",
+        description: "Every product must belong to a company before it can be used with purchasers and vendors.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const selectedCompany = companies.find((c) => c.id === data.company_id);
+    if (selectedCompany) {
+      data.company_name = selectedCompany.company_name;
     }
 
     if (mode === 'create') {
@@ -178,6 +182,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+  const companyId = form.watch("company_id");
 
   // Reset form when modal closes
   useEffect(() => {
@@ -386,31 +391,26 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 name="company_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Company</FormLabel>
-                    <Select 
+                    <FormLabel>
+                      Company <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
                       onValueChange={(value) => {
-                        if (value === '__clear__') {
-                          field.onChange(undefined);
-                          form.setValue('company_name', '');
-                        } else {
-                          const selectedCompany = companies.find(c => c.id === value);
-                          if (selectedCompany) {
-                            field.onChange(value);
-                            form.setValue('company_name', selectedCompany.company_name);
-                          }
+                        const selectedCompany = companies.find((c) => c.id === value);
+                        if (selectedCompany) {
+                          field.onChange(value);
+                          form.setValue("company_name", selectedCompany.company_name);
+                          form.clearErrors("company_id");
                         }
-                      }} 
+                      }}
                       value={field.value || undefined}
                     >
                       <FormControl>
                         <SelectTrigger data-testid="select-company">
-                          <SelectValue placeholder="Select company (optional)" />
+                          <SelectValue placeholder="Select company" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {field.value && (
-                          <SelectItem value="__clear__">Clear Selection</SelectItem>
-                        )}
                         {companies.map((company) => (
                           <SelectItem key={company.id} value={company.id}>
                             {company.company_name}
@@ -419,7 +419,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      Select the company associated with this product
+                      Required — products are filtered by company for purchasers and vendors
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -452,7 +452,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || !companyId}
                 className="flex items-center space-x-2"
                 data-testid="button-save"
               >

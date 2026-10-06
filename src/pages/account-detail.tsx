@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeft, Edit, Trash2, TrendingUp, TrendingDown, DollarSign, ExternalLink, Search, Filter, Eye } from "lucide-react";
 import { AccountFormModal } from "@/components/accounts/account-form-modal";
 import { AccountDeleteModal } from "@/components/accounts/account-delete-modal";
+import { AccountTransactionSlipModal } from "@/components/accounts/account-transaction-slip-modal";
 import { CopyableId } from "@/components/ui/copyable-id";
 import type { Account } from "@shared/schema";
 import { useAuth } from "@/contexts/auth-context";
@@ -109,12 +110,25 @@ export default function AccountDetail() {
     }).format(numAmount);
   };
 
-  // Helper function to get transaction amount (checks total_amount first, then amount for backward compatibility)
+  const toNumber = (value: string | number | null | undefined): number | null => {
+    if (value === null || value === undefined || value === "") return null;
+    const n = typeof value === "string" ? parseFloat(value) : Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  /** Pending / invoice / stated total (e.g. 1000 pending on a payment). */
+  const getTotalAmount = (transaction: Transaction): number | null => {
+    return toNumber(transaction.total_amount ?? transaction.amount);
+  };
+
+  /** Cash actually moved (e.g. 200 paid against 1000 pending). */
+  const getPaidAmount = (transaction: Transaction): number | null => {
+    return toNumber(transaction.paid_amount);
+  };
+
+  /** Cash flow summaries: prefer paid_amount, fall back to total. */
   const getTransactionAmount = (transaction: Transaction): number => {
-    const amount = transaction.total_amount ?? transaction.amount;
-    if (amount === null || amount === undefined) return 0;
-    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    return isNaN(numAmount) ? 0 : numAmount;
+    return getPaidAmount(transaction) ?? getTotalAmount(transaction) ?? 0;
   };
 
   const getTransactionTypeColor = (type: string) => {
@@ -619,7 +633,8 @@ export default function AccountDetail() {
                       <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">ID</th>
                       <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Type</th>
                       <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Description</th>
-                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Amount</th>
+                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Paid Amount</th>
+                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Total Amount</th>
                       <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Opening Balance</th>
                       <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Closing Balance</th>
                       <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Source Account</th>
@@ -652,7 +667,18 @@ export default function AccountDetail() {
                         </td>
                         <td className="py-3 px-4 text-right">
                           <span className="font-medium text-sm">
-                            {formatCurrency(transaction.total_amount ?? transaction.amount)}
+                            {(() => {
+                              const paid = getPaidAmount(transaction);
+                              return paid === null ? "—" : formatCurrency(paid);
+                            })()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <span className="text-sm text-muted-foreground">
+                            {(() => {
+                              const total = getTotalAmount(transaction);
+                              return total === null ? "—" : formatCurrency(total);
+                            })()}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right">
@@ -727,9 +753,6 @@ export default function AccountDetail() {
                           {transaction.type.replace('_', ' ')}
                         </Badge>
                       </div>
-                      <span className="font-semibold text-base flex-shrink-0 ml-2">
-                        {formatCurrency(transaction.total_amount ?? transaction.amount)}
-                      </span>
                     </div>
                     
                     <div className="flex items-center justify-between pt-2 border-t" onClick={(e) => e.stopPropagation()}>
@@ -743,6 +766,27 @@ export default function AccountDetail() {
                         <p className="text-sm text-foreground">{transaction.description}</p>
                       </div>
                     )}
+
+                    <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
+                      <div>
+                        <span className="text-xs text-muted-foreground">Paid Amount</span>
+                        <p className="text-sm font-semibold">
+                          {(() => {
+                            const paid = getPaidAmount(transaction);
+                            return paid === null ? "—" : formatCurrency(paid);
+                          })()}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground">Total Amount</span>
+                        <p className="text-sm font-medium">
+                          {(() => {
+                            const total = getTotalAmount(transaction);
+                            return total === null ? "—" : formatCurrency(total);
+                          })()}
+                        </p>
+                      </div>
+                    </div>
                     
                     <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
                       <div>
@@ -826,243 +870,14 @@ export default function AccountDetail() {
         account={selectedAccount}
       />
 
-      {/* Transaction View Modal */}
-      {isTransactionViewOpen && selectedTransaction && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-background rounded-lg shadow-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-bold">Transaction Details</h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleCloseModals}
-                  className="h-8 w-8 p-0"
-                >
-                  ×
-                </Button>
-              </div>
-              
-              <div className="space-y-6">
-                {/* Transaction ID */}
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Transaction ID</p>
-                  <CopyableId id={selectedTransaction.id} />
-                </div>
-
-                {/* Transaction Type */}
-                <div className="flex items-center space-x-3">
-                  <span className="text-2xl">{getTransactionTypeIcon(selectedTransaction.type)}</span>
-                  <div>
-                    <h3 className="text-lg font-semibold capitalize">
-                      {selectedTransaction.type.replace('_', ' ')}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">Transaction Type</p>
-                  </div>
-                </div>
-
-                {/* Amount */}
-                <div className="bg-muted p-4 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">Total Amount</p>
-                  <p className="text-3xl font-bold">
-                    {formatCurrency(selectedTransaction.total_amount ?? selectedTransaction.amount)}
-                  </p>
-                </div>
-
-                {/* Payment Details */}
-                {(selectedTransaction.paid_amount || selectedTransaction.remaining_payment) && (
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-3">Payment Details</p>
-                    <div className="grid grid-cols-2 gap-4">
-                      {selectedTransaction.paid_amount && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Paid Amount</p>
-                          <p className="font-medium">
-                            {formatCurrency(selectedTransaction.paid_amount)}
-                          </p>
-                        </div>
-                      )}
-                      {selectedTransaction.remaining_payment && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Remaining Payment</p>
-                          <p className="font-medium">
-                            {formatCurrency(selectedTransaction.remaining_payment)}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Profit/Loss */}
-                {selectedTransaction.profit_loss && (
-                  <div className="p-3 bg-muted rounded-lg">
-                    <p className="text-sm text-muted-foreground mb-1">Profit/Loss</p>
-                    <p className={`text-xl font-bold ${
-                      parseFloat(String(selectedTransaction.profit_loss)) >= 0 
-                        ? 'text-green-600' 
-                        : 'text-red-600'
-                    }`}>
-                      {formatCurrency(selectedTransaction.profit_loss)}
-                    </p>
-                  </div>
-                )}
-
-                {/* Description */}
-                {selectedTransaction.description && (
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">Description</p>
-                    <p className="text-foreground">{selectedTransaction.description}</p>
-                  </div>
-                )}
-
-                {/* Account Information */}
-                {(selectedTransaction.source_account_name || selectedTransaction.destination_account_name) && (
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-3">Account Information</p>
-                    <div className="space-y-3">
-                      {selectedTransaction.source_account_name && selectedTransaction.source_account_id && (
-                        <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                          <div className="flex-1">
-                            <p className="text-sm text-muted-foreground">From Account</p>
-                            <p className="font-medium">{selectedTransaction.source_account_name}</p>
-                            {selectedTransaction.source_account_number && (
-                              <p className="text-xs text-muted-foreground">#{selectedTransaction.source_account_number}</p>
-                            )}
-                            {selectedTransaction.source_account_type && (
-                              <p className="text-xs text-muted-foreground capitalize">{selectedTransaction.source_account_type}</p>
-                            )}
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAccountClick(selectedTransaction.source_account_id!)}
-                            className="flex items-center space-x-1 ml-2"
-                          >
-                            <span>View</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      )}
-                      {selectedTransaction.destination_account_name && selectedTransaction.destination_account_id && (
-                        <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                          <div className="flex-1">
-                            <p className="text-sm text-muted-foreground">To Account</p>
-                            <p className="font-medium">{selectedTransaction.destination_account_name}</p>
-                            {selectedTransaction.destination_account_number && (
-                              <p className="text-xs text-muted-foreground">#{selectedTransaction.destination_account_number}</p>
-                            )}
-                            {selectedTransaction.destination_account_type && (
-                              <p className="text-xs text-muted-foreground capitalize">{selectedTransaction.destination_account_type}</p>
-                            )}
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAccountClick(selectedTransaction.destination_account_id!)}
-                            className="flex items-center space-x-1 ml-2"
-                          >
-                            <span>View</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Balance Information */}
-                {(selectedTransaction.opening_balance || selectedTransaction.closing_balance) && (
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-3">Balance Information</p>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="p-3 bg-muted rounded-lg">
-                        <p className="text-sm text-muted-foreground">Opening Balance</p>
-                        <p className="font-medium">
-                          {selectedTransaction.opening_balance ? formatCurrency(selectedTransaction.opening_balance) : '-'}
-                        </p>
-                      </div>
-                      <div className="p-3 bg-muted rounded-lg">
-                        <p className="text-sm text-muted-foreground">Closing Balance</p>
-                        <p className="font-medium">
-                          {selectedTransaction.closing_balance ? formatCurrency(selectedTransaction.closing_balance) : '-'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Invoice Numbers */}
-                {(selectedTransaction.purchase_invoice_number || 
-                  selectedTransaction.sale_invoice_number || 
-                  selectedTransaction.payment_invoice_number || 
-                  selectedTransaction.receipt_invoice_number) && (
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-3">Invoice Numbers</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {selectedTransaction.purchase_invoice_number && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Purchase Invoice</p>
-                          <p className="font-medium">{selectedTransaction.purchase_invoice_number}</p>
-                        </div>
-                      )}
-                      {selectedTransaction.sale_invoice_number && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Sale Invoice</p>
-                          <p className="font-medium">{selectedTransaction.sale_invoice_number}</p>
-                        </div>
-                      )}
-                      {selectedTransaction.payment_invoice_number && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Payment Invoice</p>
-                          <p className="font-medium">{selectedTransaction.payment_invoice_number}</p>
-                        </div>
-                      )}
-                      {selectedTransaction.receipt_invoice_number && (
-                        <div className="p-3 bg-muted rounded-lg">
-                          <p className="text-sm text-muted-foreground">Receipt Invoice</p>
-                          <p className="font-medium">{selectedTransaction.receipt_invoice_number}</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Transaction Details */}
-                <div>
-                  <p className="text-sm text-muted-foreground mb-3">Transaction Details</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">Payment Mode</p>
-                      <p className="capitalize">{selectedTransaction.mode_of_payment || 'Not specified'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">Transaction Date</p>
-                      <p>{selectedTransaction.date ? formatDate(selectedTransaction.date) : formatDate(selectedTransaction.created_at)}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">Created At</p>
-                      <p>{formatDate(selectedTransaction.created_at)}</p>
-                    </div>
-                    {selectedTransaction.updated_at && (
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-1">Updated At</p>
-                        <p>{formatDate(selectedTransaction.updated_at)}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end mt-6">
-                <Button onClick={handleCloseModals}>
-                  Close
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <AccountTransactionSlipModal
+        isOpen={isTransactionViewOpen}
+        onClose={handleCloseModals}
+        transaction={selectedTransaction}
+        currentAccountId={account?.id}
+        currentAccountName={account?.name}
+        formatCurrency={formatCurrency}
+      />
     </div>
   );
 }

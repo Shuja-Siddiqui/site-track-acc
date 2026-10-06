@@ -9,6 +9,7 @@ import { ArrowLeft, Edit, Phone, MapPin, ShoppingCart, Calendar, User, Package, 
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
+import { useAuth } from "@/contexts/auth-context";
 import { PurchaserFormModal } from "@/components/purchasers/purchaser-form-modal";
 import { PurchaserDeleteModal } from "@/components/purchasers/purchaser-delete-modal";
 import {
@@ -34,6 +35,8 @@ interface Purchaser {
   cnic?: string;
   city?: string;
   status: 'active' | 'inactive';
+  company_id?: string | null;
+  company_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -67,6 +70,8 @@ interface AccountPayable {
 
 export default function PurchaserDetailPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [, params] = useRoute("/purchasers/:id");
@@ -319,6 +324,16 @@ export default function PurchaserDetailPage() {
                 <label className="text-sm font-medium text-muted-foreground">Name</label>
                 <p className="text-lg font-semibold">{purchaser.name}</p>
               </div>
+
+              {isAdmin && (
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">Company</label>
+                  <p className="text-lg flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-muted-foreground" />
+                    {purchaser.company_name || "—"}
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="text-sm font-medium text-muted-foreground">Status</label>

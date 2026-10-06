@@ -21,6 +21,8 @@ interface Purchaser {
   cnic?: string;
   city?: string;
   status: 'active' | 'inactive';
+  company_id?: string | null;
+  company_name?: string | null;
   created_at: string;
   updated_at: string;
 }

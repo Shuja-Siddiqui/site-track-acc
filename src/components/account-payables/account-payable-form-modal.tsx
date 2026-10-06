@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
-import { insertAccountPayableSchema, type InsertAccountPayable, type AccountPayable } from "@shared/schema";
+import { insertAccountPayableSchema, type InsertAccountPayable, type AccountPayable, type Company } from "@shared/schema";
 import { Loader2 } from "lucide-react";
 import { ProductSelection } from "./product-selection";
 import { PurchaserSelection } from "./purchaser-selection";
@@ -43,6 +43,8 @@ interface Product {
   unit?: string;
   current_price?: number;
   construction_category?: 'grey' | 'finishing' | 'both';
+  company_id?: string | null;
+  company_name?: string | null;
 }
 
 interface Purchaser {
@@ -59,8 +61,21 @@ interface Purchaser {
 export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable, onSuccess }: AccountPayableFormModalProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [companyFilterId, setCompanyFilterId] = useState<string>("");
   const [selectedProducts, setSelectedProducts] = useState<Product[]>([]);
   const [selectedPurchasers, setSelectedPurchasers] = useState<Purchaser[]>([]);
+  const [relationError, setRelationError] = useState<string | null>(null);
+
+  const { data: companiesData } = useQuery<{ success: boolean; data: Company[] }>({
+    queryKey: ["/api/companies", "ap-form"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/companies"), { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to fetch companies");
+      return response.json();
+    },
+    enabled: isOpen,
+  });
+  const companies = companiesData?.data || [];
 
   const form = useForm<InsertAccountPayable>({
     resolver: zodResolver(insertAccountPayableSchema),
@@ -133,10 +148,17 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
   // Load account payable's products and purchasers when editing
   useEffect(() => {
     if (mode === 'edit' && accountPayableProductsData?.data) {
-      setSelectedProducts(accountPayableProductsData.data);
+      const products = accountPayableProductsData.data;
+      setSelectedProducts(products);
+      const companyIds = Array.from(new Set(products.map((p) => p.company_id).filter(Boolean)));
+      if (companyIds.length === 1) {
+        setCompanyFilterId(companyIds[0] as string);
+      }
     } else if (mode === 'create') {
       setSelectedProducts([]);
       setSelectedPurchasers([]);
+      setCompanyFilterId("");
+      setRelationError(null);
     }
   }, [mode, accountPayableProductsData]);
 
@@ -148,6 +170,20 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
       setSelectedPurchasers([]);
     }
   }, [mode, accountPayablePurchasersData]);
+
+  const handleCompanyFilterChange = (value: string) => {
+    const next = value === "all" ? "" : value;
+    setCompanyFilterId(next);
+    setRelationError(null);
+    if (next) {
+      setSelectedProducts((prev) => prev.filter((p) => p.company_id === next));
+    }
+  };
+
+  const handleProductsChange = (products: Product[]) => {
+    setSelectedProducts(products);
+    setRelationError(null);
+  };
 
   const createMutation = useMutation({
     mutationFn: async (data: InsertAccountPayable) => {
@@ -295,6 +331,29 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
   });
 
   const onSubmit = (data: InsertAccountPayable) => {
+    if (selectedProducts.length === 0) {
+      setRelationError("Select at least one product this vendor supplies before saving.");
+      toast({
+        title: "Missing product link",
+        description: "An account payable must be linked to at least one product.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectedPurchasers.length === 0) {
+      setRelationError(
+        "Select at least one purchaser linked to the chosen product(s). Link purchasers to those products on the Purchaser form first if the list is empty."
+      );
+      toast({
+        title: "Missing purchaser link",
+        description: "Only purchasers mapped to the selected products can be saved.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setRelationError(null);
     if (mode === 'create') {
       createMutation.mutate(data);
     } else {
@@ -317,6 +376,8 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
       });
       setSelectedProducts([]);
       setSelectedPurchasers([]);
+      setCompanyFilterId("");
+      setRelationError(null);
     }
   }, [isOpen, form]);
 
@@ -333,6 +394,13 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
               : 'Update the accountPayable information'}
           </p>
         </DialogHeader>
+
+        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+          <p className="font-medium">Relationship order</p>
+          <p className="text-muted-foreground">
+            Company → Product → Purchaser → Vendor (this AP). Purchasers must already be linked to the products you select.
+          </p>
+        </div>
         
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="accountPayable-form">
@@ -515,22 +583,54 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
               )}
             />
 
-            {/* Product Selection */}
-            <div className="pt-6 border-t border-border">
+            {/* Relationships */}
+            <div className="pt-6 border-t border-border space-y-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Company filter</label>
+                <Select
+                  value={companyFilterId || "all"}
+                  onValueChange={handleCompanyFilterChange}
+                  disabled={isPending}
+                >
+                  <SelectTrigger data-testid="select-ap-company-filter">
+                    <SelectValue placeholder="All companies" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All companies</SelectItem>
+                    {companies.map((company) => (
+                      <SelectItem key={company.id} value={company.id}>
+                        {company.company_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-muted-foreground">
+                  Narrow products to one company, then pick products and their linked purchasers.
+                </p>
+              </div>
+
               <ProductSelection
                 selectedProducts={selectedProducts}
-                onProductsChange={setSelectedProducts}
+                onProductsChange={handleProductsChange}
                 disabled={isPending}
+                companyId={companyFilterId || null}
               />
-            </div>
 
-            {/* Purchaser Selection */}
-            <div className="pt-6 border-t border-border">
               <PurchaserSelection
                 selectedPurchasers={selectedPurchasers}
-                onPurchasersChange={setSelectedPurchasers}
+                onPurchasersChange={(purchasers) => {
+                  setSelectedPurchasers(purchasers);
+                  setRelationError(null);
+                }}
+                selectedProducts={selectedProducts}
                 disabled={isPending}
               />
+
+              {relationError && (
+                <p className="text-sm text-destructive" data-testid="ap-relation-error">
+                  {relationError}
+                </p>
+              )}
             </div>
 
             <div className="flex justify-end space-x-3 pt-6 border-t border-border">
@@ -555,7 +655,11 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={
+                  isPending ||
+                  selectedProducts.length === 0 ||
+                  selectedPurchasers.length === 0
+                }
                 className="flex items-center space-x-2"
                 data-testid="button-save"
               >

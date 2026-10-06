@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertPurchaserSchema, type InsertPurchaser, type Purchaser } from "@shared/schema";
+import { getCityOptions } from "@/lib/pakistan-cities";
 import { Loader2 } from "lucide-react";
 import { ProductSelection } from "./product-selection";
 import { AccountPayableSelection } from "./account-payable-selection";
@@ -395,15 +396,18 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
   };
 
   const onSubmit = (data: InsertPurchaser) => {
-    console.log('Form submitted with data:', data);
-    console.log('Selected products at submit:', selectedProducts);
-    console.log('Mode:', mode);
-    
+    if (selectedProducts.length === 0) {
+      toast({
+        title: "Missing product link",
+        description: "Select at least one product before saving this purchaser.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (mode === 'create') {
-      console.log('Creating purchaser...');
       createMutation.mutate(data);
     } else {
-      console.log('Updating purchaser...');
       updateMutation.mutate(data);
     }
   };
@@ -433,11 +437,17 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
             {mode === 'create' ? 'Create New Purchaser' : 'Edit Purchaser'}
           </DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new purchaser' 
+            {mode === 'create'
+              ? 'Fill in the details to create a new purchaser'
               : 'Update the purchaser information'}
           </p>
         </DialogHeader>
+        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+          <p className="font-medium">Relationship order</p>
+          <p className="text-muted-foreground">
+            Company → Product → this Purchaser → Vendor (AP). Link products first; only vendors that already supply those products can be linked.
+          </p>
+        </div>
         
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="purchaser-form">
@@ -508,22 +518,41 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
               <FormField
                 control={form.control}
                 name="city"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Enter city"
-                        {...field}
-                        data-testid="input-purchaser-city"
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      City where the purchaser is located
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                render={({ field }) => {
+                  const cityOptions = getCityOptions();
+                  const currentCity = field.value || "";
+                  const options =
+                    currentCity && !cityOptions.some((c) => c.value === currentCity)
+                      ? [{ value: currentCity, label: currentCity }, ...cityOptions]
+                      : cityOptions;
+
+                  return (
+                    <FormItem>
+                      <FormLabel>City</FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={currentCity || undefined}
+                      >
+                        <FormControl>
+                          <SelectTrigger data-testid="select-purchaser-city">
+                            <SelectValue placeholder="Select city" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="max-h-60">
+                          {options.map((city) => (
+                            <SelectItem key={city.value} value={city.value}>
+                              {city.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        City where the purchaser is located
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
               />
 
               <FormField
@@ -561,15 +590,15 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
               />
             </div>
 
-            {/* Account Payable Selection */}
-            {/* <div className="pt-6 border-t border-border">
+            {/* Account Payable Selection — only vendors already linked to selected products */}
+            <div className="pt-6 border-t border-border">
               <AccountPayableSelection
                 selectedAccountPayables={selectedAccountPayables}
                 onAccountPayablesChange={setSelectedAccountPayables}
                 selectedProducts={selectedProducts}
                 disabled={isPending}
               />
-            </div> */}
+            </div>
 
             <div className="flex justify-end space-x-3 pt-6 border-t border-border">
               <Button
@@ -592,7 +621,7 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || selectedProducts.length === 0}
                 className="flex items-center space-x-2"
                 data-testid="button-save"
               >

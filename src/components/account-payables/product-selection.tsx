@@ -28,26 +28,39 @@ interface Product {
   unit?: string;
   current_price?: number;
   construction_category?: 'grey' | 'finishing' | 'both';
+  company_id?: string | null;
+  company_name?: string | null;
 }
 
 interface ProductSelectionProps {
   selectedProducts: Product[];
   onProductsChange: (products: Product[]) => void;
   disabled?: boolean;
+  /** When set, only products for this company are listed */
+  companyId?: string | null;
 }
 
-export function ProductSelection({ selectedProducts, onProductsChange, disabled = false }: ProductSelectionProps) {
+export function ProductSelection({
+  selectedProducts,
+  onProductsChange,
+  disabled = false,
+  companyId,
+}: ProductSelectionProps) {
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
 
-  // Fetch all products
   const { data: productsData, isLoading: productsLoading } = useQuery<{
     success: boolean;
     data: Product[];
   }>({
-    queryKey: ['/api/products'],
+    queryKey: ["/api/products", companyId || "all"],
     queryFn: async () => {
-      const response = await fetch(getApiUrl('/api/products'), { credentials: 'include' });
+      const params = new URLSearchParams();
+      if (companyId) params.set("company_id", companyId);
+      const qs = params.toString();
+      const response = await fetch(getApiUrl(`/api/products${qs ? `?${qs}` : ""}`), {
+        credentials: "include",
+      });
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -57,11 +70,12 @@ export function ProductSelection({ selectedProducts, onProductsChange, disabled 
 
   const products = productsData?.data || [];
 
-  // Filter products based on search
-  const filteredProducts = products.filter((product) =>
-    product.name.toLowerCase().includes(searchValue.toLowerCase()) ||
-    product.brand?.toLowerCase().includes(searchValue.toLowerCase()) ||
-    product.construction_category?.toLowerCase().includes(searchValue.toLowerCase())
+  const filteredProducts = products.filter(
+    (product) =>
+      product.name.toLowerCase().includes(searchValue.toLowerCase()) ||
+      product.brand?.toLowerCase().includes(searchValue.toLowerCase()) ||
+      product.company_name?.toLowerCase().includes(searchValue.toLowerCase()) ||
+      product.construction_category?.toLowerCase().includes(searchValue.toLowerCase())
   );
 
   const handleSelect = (product: Product) => {
@@ -105,8 +119,14 @@ export function ProductSelection({ selectedProducts, onProductsChange, disabled 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Products</CardTitle>
-        <CardDescription>Select products that this vendor supplies</CardDescription>
+        <CardTitle>
+          Products <span className="text-destructive">*</span>
+        </CardTitle>
+        <CardDescription>
+          {companyId
+            ? "Select products from the chosen company that this vendor supplies"
+            : "Select products this vendor supplies (pick a company above to narrow the list)"}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Product Search and Selection */}
@@ -155,7 +175,8 @@ export function ProductSelection({ selectedProducts, onProductsChange, disabled 
                         <div className="flex flex-col">
                           <span className="font-medium">{product.name}</span>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            {product.brand && <span>Brand: {product.brand}</span>}
+                            {product.company_name && <span>{product.company_name}</span>}
+                            {product.brand && <span>• Brand: {product.brand}</span>}
                             {product.unit && <span>• Unit: {product.unit}</span>}
                             {product.construction_category && (
                               <span>• {product.construction_category}</span>

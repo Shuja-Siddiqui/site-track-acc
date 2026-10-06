@@ -132,13 +132,28 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
   });
 
   const onSubmit = (data: InsertAccountReceivable) => {
-    // Convert empty string to undefined for construction_category
+    const category =
+      data.construction_category === "" ? undefined : data.construction_category;
+
+    if (!category) {
+      form.setError("construction_category", {
+        message: "Construction category is required",
+      });
+      toast({
+        title: "Missing construction category",
+        description: "Set grey, finishing, or both so this client can be used correctly in sales.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const processedData = {
       ...data,
-      construction_category: data.construction_category === "" ? undefined : data.construction_category
+      construction_category: category,
+      agency_id: data.agency_id || null,
     };
-    
-    if (mode === 'create') {
+
+    if (mode === "create") {
       createMutation.mutate(processedData);
     } else {
       updateMutation.mutate(processedData);
@@ -146,6 +161,7 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+  const constructionCategory = form.watch("construction_category");
 
   // Reset form when modal closes
   useEffect(() => {
@@ -175,6 +191,12 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
               : 'Update the account receivable information'}
           </p>
         </DialogHeader>
+        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+          <p className="font-medium">How this client connects</p>
+          <p className="text-muted-foreground">
+            Clients (AR) are not linked to vendors/purchasers. Set Construction Category (required) so sales match the right product types; Agency is optional for grouping sites.
+          </p>
+        </div>
         
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="account-receivable-form">
@@ -302,8 +324,16 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                 name="construction_category"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Construction Category</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value || undefined}>
+                    <FormLabel>
+                      Construction Category <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={(v) => {
+                        field.onChange(v);
+                        form.clearErrors("construction_category");
+                      }}
+                      value={field.value || undefined}
+                    >
                       <FormControl>
                         <SelectTrigger data-testid="select-construction-category">
                           <SelectValue placeholder="Select category" />
@@ -316,7 +346,7 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      Construction category for this account receivable
+                      Required — used to match this client with sale products of the same type
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -399,7 +429,7 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || !constructionCategory}
                 className="flex items-center space-x-2"
                 data-testid="button-save"
               >

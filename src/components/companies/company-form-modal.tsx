@@ -255,7 +255,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                   >
                     <FormControl>
                       <SelectTrigger data-testid="select-company-purchaser">
-                        <SelectValue placeholder="Select purchaser (optional)" />
+                        <SelectValue placeholder="Select purchaser for this company" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -268,7 +268,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Each purchaser can be linked to only one company
+                    Recommended — one company maps to one purchaser. Products under this company then cascade to that purchaser in vendor/purchase forms.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

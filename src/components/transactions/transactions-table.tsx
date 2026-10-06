@@ -52,14 +52,81 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
     return matchesSearch && matchesType && matchesMode;
   });
 
-  const formatCurrency = (amount: string | number | null) => {
-    if (!amount) return '₨0.00';
-    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    return new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
+  const formatCurrency = (amount: string | number | null | undefined) => {
+    if (amount === null || amount === undefined || amount === "") return "—";
+    const numAmount = typeof amount === "string" ? parseFloat(amount) : amount;
+    if (!Number.isFinite(numAmount)) return "—";
+    return new Intl.NumberFormat("en-PK", {
+      style: "currency",
+      currency: "PKR",
       minimumFractionDigits: 2,
     }).format(numAmount);
+  };
+
+  const toNumber = (value: string | number | null | undefined): number | null => {
+    if (value === null || value === undefined || value === "") return null;
+    const n = typeof value === "string" ? parseFloat(value) : Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  /** Cash actually moved (e.g. 200 paid against 1000 pending). */
+  const getPaidAmount = (transaction: TransactionWithRelations): number | null => {
+    return toNumber(transaction.paid_amount);
+  };
+
+  /** Pending / invoice / stated total (e.g. 1000 pending on a payment). */
+  const getTotalAmount = (transaction: TransactionWithRelations): number | null => {
+    return toNumber(transaction.total_amount ?? (transaction as any).amount);
+  };
+
+  const hasCashMovement = (transaction: TransactionWithRelations) => {
+    const opening = transaction.opening_balance;
+    const closing = transaction.closing_balance;
+    if (opening === null || opening === undefined || closing === null || closing === undefined) {
+      return false;
+    }
+    const o = typeof opening === "string" ? parseFloat(opening) : Number(opening);
+    const c = typeof closing === "string" ? parseFloat(closing) : Number(closing);
+    if (!Number.isFinite(o) || !Number.isFinite(c)) return false;
+    // Money moved, or freight/advance was recorded against an account
+    const freightPaid =
+      transaction.freight_paid === true &&
+      (Number(transaction.freight_amount) || 0) > 0;
+    const paid = Number(transaction.paid_amount) || 0;
+    return freightPaid || paid > 0 || o !== c;
+  };
+
+  const renderFreightCell = (transaction: TransactionWithRelations) => {
+    const freightAmount = Number(transaction.freight_amount) || 0;
+    if (freightAmount <= 0) {
+      return <span className="text-muted-foreground">—</span>;
+    }
+    if (transaction.freight_paid === true) {
+      return (
+        <div className="space-y-0.5">
+          <Badge className="bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700">
+            Paid {formatCurrency(freightAmount)}
+          </Badge>
+          {transaction.freight_source_account_name && (
+            <button
+              type="button"
+              onClick={() =>
+                transaction.freight_source_account_id &&
+                handleAccountClick(transaction.freight_source_account_id)
+              }
+              className="block text-xs text-blue-600 hover:underline text-left"
+            >
+              {transaction.freight_source_account_name}
+            </button>
+          )}
+        </div>
+      );
+    }
+    return (
+      <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300">
+        Unpaid {formatCurrency(freightAmount)}
+      </Badge>
+    );
   };
 
   const formatDate = (date: string | Date | null) => {
@@ -317,8 +384,14 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[200px]">
                         Description
                       </TableHead>
-                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[100px]">
-                        Amount
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[110px]">
+                        Paid Amount
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[110px]">
+                        Total Amount
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[140px]">
+                        Freight
                       </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[120px]">
                         Opening Balance
@@ -374,13 +447,29 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                           {transaction.description || '-'}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm font-medium text-foreground">
-                          {formatCurrency(transaction.total_amount)}
+                          {(() => {
+                            const paid = getPaidAmount(transaction);
+                            return paid === null ? "—" : formatCurrency(paid);
+                          })()}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                          {formatCurrency(transaction.opening_balance)}
+                          {(() => {
+                            const total = getTotalAmount(transaction);
+                            return total === null ? "—" : formatCurrency(total);
+                          })()}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">
+                          {renderFreightCell(transaction)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                          {formatCurrency(transaction.closing_balance)}
+                          {hasCashMovement(transaction)
+                            ? formatCurrency(transaction.opening_balance)
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                          {hasCashMovement(transaction)
+                            ? formatCurrency(transaction.closing_balance)
+                            : "—"}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {transaction.source_account_name && transaction.source_account_id ? (
@@ -463,9 +552,6 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                           {getTransactionTypeLabel(transaction.type)}
                         </Badge>
                       </div>
-                      <span className="font-semibold text-base flex-shrink-0 ml-2">
-                        {formatCurrency(transaction.amount)}
-                      </span>
                     </div>
 
                     <div className="flex items-center justify-between pt-2 border-t">
@@ -513,15 +599,47 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
 
                     <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
                       <div>
+                        <span className="text-xs text-muted-foreground">Paid Amount</span>
+                        <p className="text-sm font-semibold">
+                          {(() => {
+                            const paid = getPaidAmount(transaction);
+                            return paid === null ? "—" : formatCurrency(paid);
+                          })()}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground">Total Amount</span>
+                        <p className="text-sm font-medium">
+                          {(() => {
+                            const total = getTotalAmount(transaction);
+                            return total === null ? "—" : formatCurrency(total);
+                          })()}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
+                      <div>
+                        <span className="text-xs text-muted-foreground">Freight</span>
+                        <div className="mt-0.5">{renderFreightCell(transaction)}</div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
+                      <div>
                         <span className="text-xs text-muted-foreground">Opening Balance</span>
                         <p className="text-sm font-medium">
-                          {transaction.opening_balance ? formatCurrency(transaction.opening_balance) : '-'}
+                          {hasCashMovement(transaction)
+                            ? formatCurrency(transaction.opening_balance)
+                            : "—"}
                         </p>
                       </div>
                       <div>
                         <span className="text-xs text-muted-foreground">Closing Balance</span>
                         <p className="text-sm font-medium">
-                          {transaction.closing_balance ? formatCurrency(transaction.closing_balance) : '-'}
+                          {hasCashMovement(transaction)
+                            ? formatCurrency(transaction.closing_balance)
+                            : "—"}
                         </p>
                       </div>
                     </div>

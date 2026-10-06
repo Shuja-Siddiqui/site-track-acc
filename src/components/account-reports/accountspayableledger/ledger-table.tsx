@@ -21,6 +21,9 @@ export interface LedgerTransaction {
   remaining_payment?: string | number | null;
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;
+  freight_source_account_id?: string | null;
+  freight_source_account_name?: string | null;
+  freight_source_account_number?: string | null;
   type?: string | null;
   created_at?: string | null;
 }
@@ -160,7 +163,15 @@ export function AccountPayableLedgerTable({
           freight_paid: freightPaid,
           freight_amount_num: freightAmount,
           description: freightPaid
-            ? `Freight Paid (${freightAmount.toFixed(2)})`
+            ? `Freight Paid (${freightAmount.toFixed(2)})${
+                tx.freight_source_account_name
+                  ? ` — ${tx.freight_source_account_name}${
+                      tx.freight_source_account_number
+                        ? ` (#${tx.freight_source_account_number})`
+                        : ""
+                    }`
+                  : ""
+              }`
             : `Freight Remaining (${freightAmount.toFixed(2)})`,
         });
       }

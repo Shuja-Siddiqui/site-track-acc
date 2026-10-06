@@ -13,6 +13,7 @@ interface CompanySpendingData {
 }
 
 interface ProductJunction {
+  company_id?: string | null;
   product_company_name?: string;
   total_amount?: string;
 }
@@ -111,18 +112,19 @@ export function CompanySpendingProgress() {
   const processCompanyData = (): CompanySpendingData[] => {
     const companyMap = new Map<string, { purchaseAmount: number; saleAmount: number; name: string }>();
 
-    // Process purchase transactions - group by product company name
+    // Process purchase transactions - group by product company id (fallback name)
     purchaseData?.data?.forEach((transaction) => {
       if (transaction.productJunctions && transaction.productJunctions.length > 0) {
-        // Group by product company name
         transaction.productJunctions.forEach((junction) => {
-          const companyName = junction.product_company_name || 'Unknown';
-          const amount = parseFloat(junction.total_amount || '0');
-          
-          if (!companyMap.has(companyName)) {
-            companyMap.set(companyName, { purchaseAmount: 0, saleAmount: 0, name: companyName });
+          const companyKey =
+            junction.company_id || junction.product_company_name || "Unknown";
+          const companyName = junction.product_company_name || "Unknown";
+          const amount = parseFloat(junction.total_amount || "0");
+
+          if (!companyMap.has(companyKey)) {
+            companyMap.set(companyKey, { purchaseAmount: 0, saleAmount: 0, name: companyName });
           }
-          const company = companyMap.get(companyName)!;
+          const company = companyMap.get(companyKey)!;
           company.purchaseAmount += amount;
         });
       } else {
@@ -138,18 +140,19 @@ export function CompanySpendingProgress() {
       }
     });
 
-    // Process sale transactions - group by product company name
+    // Process sale transactions - group by product company id (fallback name)
     saleData?.data?.forEach((transaction) => {
       if (transaction.productJunctions && transaction.productJunctions.length > 0) {
-        // Group by product company name
         transaction.productJunctions.forEach((junction) => {
-          const companyName = junction.product_company_name || 'Unknown';
-          const amount = parseFloat(junction.total_amount || '0');
-          
-          if (!companyMap.has(companyName)) {
-            companyMap.set(companyName, { purchaseAmount: 0, saleAmount: 0, name: companyName });
+          const companyKey =
+            junction.company_id || junction.product_company_name || "Unknown";
+          const companyName = junction.product_company_name || "Unknown";
+          const amount = parseFloat(junction.total_amount || "0");
+
+          if (!companyMap.has(companyKey)) {
+            companyMap.set(companyKey, { purchaseAmount: 0, saleAmount: 0, name: companyName });
           }
-          const company = companyMap.get(companyName)!;
+          const company = companyMap.get(companyKey)!;
           company.saleAmount += amount;
         });
       } else {

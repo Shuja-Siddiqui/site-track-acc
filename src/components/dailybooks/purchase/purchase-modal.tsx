@@ -11,6 +11,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -352,22 +353,21 @@ function SearchableFromAccountSelect({ form, accounts }: SearchableFromAccountSe
                 <Button
                   variant="outline"
                   role="combobox"
-                  className={cn(
-                    "w-full justify-between",
-                    !formField.value && "text-muted-foreground"
-                  )}
+                  aria-expanded={open}
+                  className="w-full justify-between"
+                  data-testid="select-source-account"
                 >
-                  <span className="truncate">
-                    {selectedAccount ? `${selectedAccount.name} (${selectedAccount.account_number}) - ${selectedAccount.balance} PKR` : "Select source account..."}
-                  </span>
+                  {selectedAccount
+                    ? `${selectedAccount.name}${selectedAccount.account_number ? ` (${selectedAccount.account_number})` : ""}`
+                    : "Select account"}
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </FormControl>
             </PopoverTrigger>
-            <PopoverContent className="w-full p-0" align="start">
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
               <Command>
                 <CommandInput
-                  placeholder="Search account..."
+                  placeholder="Search accounts..."
                   value={searchValue}
                   onValueChange={setSearchValue}
                 />
@@ -377,10 +377,11 @@ function SearchableFromAccountSelect({ form, accounts }: SearchableFromAccountSe
                     {filteredAccounts.map((acc: any) => (
                       <CommandItem
                         key={acc.id}
-                        value={`${acc.name} ${acc.account_number || ''}`}
+                        value={`${acc.name} ${acc.account_number || ""}`}
                         onSelect={() => {
                           formField.onChange(acc.id);
                           setOpen(false);
+                          setSearchValue("");
                         }}
                       >
                         <Check
@@ -389,7 +390,14 @@ function SearchableFromAccountSelect({ form, accounts }: SearchableFromAccountSe
                             formField.value === acc.id ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {acc.name} ({acc.account_number}) - {acc.balance} PKR
+                        <div className="flex flex-col">
+                          <span>{acc.name}</span>
+                          {acc.account_number && (
+                            <span className="text-xs text-muted-foreground">
+                              {acc.account_number}
+                            </span>
+                          )}
+                        </div>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -397,6 +405,97 @@ function SearchableFromAccountSelect({ form, accounts }: SearchableFromAccountSe
               </Command>
             </PopoverContent>
           </Popover>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
+/** Account that pays freight for this purchase batch */
+function SearchableFreightAccountSelect({ form, accounts }: SearchableFromAccountSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const field = form.watch("freight_source_account_id");
+
+  const filteredAccounts = accounts.filter(
+    (acc: any) =>
+      acc.name?.toLowerCase().includes(searchValue.toLowerCase()) ||
+      acc.account_number?.toLowerCase().includes(searchValue.toLowerCase())
+  );
+  const selectedAccount = accounts.find((acc: any) => acc.id === field);
+
+  return (
+    <FormField
+      control={form.control}
+      name="freight_source_account_id"
+      render={({ field: formField }) => (
+        <FormItem>
+          <FormLabel>
+            Freight Paid From Account <span className="text-destructive">*</span>
+          </FormLabel>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <FormControl>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={open}
+                  className="w-full justify-between"
+                  data-testid="select-freight-source-account"
+                >
+                  {selectedAccount
+                    ? `${selectedAccount.name}${selectedAccount.account_number ? ` (${selectedAccount.account_number})` : ""}`
+                    : "Select account that paid freight"}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </FormControl>
+            </PopoverTrigger>
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+              <Command>
+                <CommandInput
+                  placeholder="Search accounts..."
+                  value={searchValue}
+                  onValueChange={setSearchValue}
+                />
+                <CommandList>
+                  <CommandEmpty>No account found.</CommandEmpty>
+                  <CommandGroup>
+                    {filteredAccounts.map((acc: any) => (
+                      <CommandItem
+                        key={acc.id}
+                        value={`${acc.name} ${acc.account_number || ""}`}
+                        onSelect={() => {
+                          formField.onChange(acc.id);
+                          form.clearErrors("freight_source_account_id");
+                          setOpen(false);
+                          setSearchValue("");
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-4 w-4",
+                            formField.value === acc.id ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        <div className="flex flex-col">
+                          <span>{acc.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {[acc.account_number, acc.balance != null ? `Bal: ${acc.balance}` : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+          <FormDescription>
+            Freight amount will be deducted from this cash/bank account
+          </FormDescription>
           <FormMessage />
         </FormItem>
       )}
@@ -738,6 +837,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
       paid_amount: "",
       freight_amount: "0.00",
       freight_paid: false,
+      freight_source_account_id: "",
       remaining_payment: "0.00",
       date: new Date().toISOString().split('T')[0],
       purchase_invoice_number: "",
@@ -828,6 +928,10 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.source_account_id}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.source_account_id}/transactions`] });
       }
+      if (txn?.freight_source_account_id) {
+        queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.freight_source_account_id}`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.freight_source_account_id}/transactions`] });
+      }
       if (txn?.destination_account_id) {
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.destination_account_id}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.destination_account_id}/transactions`] });
@@ -875,6 +979,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
         paid_amount: "0.00",
         freight_amount: "0.00",
         freight_paid: false,
+        freight_source_account_id: "",
         remaining_payment: "0.00",
         date: new Date().toISOString().split('T')[0],
         purchase_invoice_number: "",
@@ -948,12 +1053,33 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
       return;
     }
 
-    // Frontend balance check: prevent advance payment greater than selected source account balance
+    const freightAmountNum = parseFloat(data.freight_amount || "0") || 0;
+    const freightPaidFlag = data.freight_paid === true;
+    if (freightPaidFlag && freightAmountNum > 0 && !(data as any).freight_source_account_id) {
+      toast({
+        title: "Validation Error",
+        description: "Select the account that paid freight for this batch",
+        variant: "destructive",
+      });
+      form.setError("freight_source_account_id" as any, {
+        type: "manual",
+        message: "Freight account is required when freight is paid",
+      });
+      return;
+    }
+
+    // Frontend balance check: prevent advance (+ freight if same account) greater than balance
     if (advancePayment > 0 && data.source_account_id) {
       const sourceAccount = accounts.find((acc: any) => acc.id === data.source_account_id);
       const sourceBalance = sourceAccount ? parseFloat(String(sourceAccount.balance ?? 0)) : 0;
+      const sameAccountFreight =
+        freightPaidFlag &&
+        freightAmountNum > 0 &&
+        (data as any).freight_source_account_id === data.source_account_id
+          ? freightAmountNum
+          : 0;
 
-      if (advancePayment > sourceBalance) {
+      if (advancePayment + sameAccountFreight > sourceBalance) {
         toast({
           title: "Validation Error",
           description: "Transaction can't happen as selected account balance is low",
@@ -965,6 +1091,33 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
           message: "Transaction can't happen as selected account balance is low",
         });
 
+        return;
+      }
+    }
+
+    if (
+      freightPaidFlag &&
+      freightAmountNum > 0 &&
+      (data as any).freight_source_account_id &&
+      !(
+        advancePayment > 0 &&
+        data.source_account_id === (data as any).freight_source_account_id
+      )
+    ) {
+      const freightAccount = accounts.find(
+        (acc: any) => acc.id === (data as any).freight_source_account_id
+      );
+      const freightBalance = freightAccount ? parseFloat(String(freightAccount.balance ?? 0)) : 0;
+      if (freightAmountNum > freightBalance) {
+        toast({
+          title: "Validation Error",
+          description: "Freight can't be paid — selected freight account balance is low",
+          variant: "destructive",
+        });
+        form.setError("freight_source_account_id" as any, {
+          type: "manual",
+          message: "Insufficient balance in freight account",
+        });
         return;
       }
     }
@@ -1030,6 +1183,10 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
       paid_amount: paidAmount, // Default to "0.00" if empty
       freight_amount: freightAmount,
       freight_paid: freightPaid,
+      freight_source_account_id:
+        freightPaid && parseFloat(freightAmount || "0") > 0
+          ? (data as any).freight_source_account_id || null
+          : null,
       stock_destination: destination,
       account_receivable_id: destination === 'client' ? data.account_receivable_id : null,
     };
@@ -1037,7 +1194,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
     // Convert empty strings to null for foreign key fields
     const foreignKeyFields = [
       'account_payable_id', 'account_receivable_id', 'purchaser_id', 
-      'source_account_id', 'destination_account_id'
+      'source_account_id', 'destination_account_id', 'freight_source_account_id'
     ];
     
     foreignKeyFields.forEach(field => {
@@ -1262,6 +1419,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
         paid_amount: "",
         freight_amount: "0.00",
         freight_paid: false,
+        freight_source_account_id: "",
         remaining_payment: "0.00",
         date: new Date().toISOString().split('T')[0],
         purchase_invoice_number: "",
@@ -1569,6 +1727,10 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                         onCheckedChange={(checked) => {
                           const isPaid = checked === true;
                           field.onChange(isPaid);
+                          if (!isPaid) {
+                            form.setValue("freight_source_account_id" as any, "");
+                            form.clearErrors("freight_source_account_id" as any);
+                          }
                           const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
                           const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
                           const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, isPaid);
@@ -1609,6 +1771,10 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                           const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
                           setRemainingPayment(remaining);
                           form.setValue('remaining_payment', remaining.toFixed(2));
+                          if (freightAmount <= 0 || !freightPaid) {
+                            form.setValue("freight_source_account_id" as any, "");
+                            form.clearErrors("freight_source_account_id" as any);
+                          }
                         }}
                       />
                     </FormControl>
@@ -1616,6 +1782,10 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                   </FormItem>
                 )}
               />
+              {form.watch("freight_paid") === true &&
+                parseFloat(form.watch("freight_amount") || "0") > 0 && (
+                  <SearchableFreightAccountSelect form={form} accounts={accounts} />
+                )}
             </div>
 
             {/* Paid Amount (Advance Payment) and From Account */}
@@ -1714,6 +1884,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                     paid_amount: "0.00",
                     freight_amount: "0.00",
                     freight_paid: false,
+                    freight_source_account_id: "",
                     remaining_payment: "0.00",
                     date: new Date().toISOString().split('T')[0],
                     source_account_id: "",
@@ -1831,6 +2002,15 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                 {pendingTransaction?.freight_amount || '0.00'}
                 {pendingTransaction?.freight_paid ? ' (paid)' : ' (unpaid)'}
               </p>
+              {pendingTransaction?.freight_paid &&
+                pendingTransaction?.freight_source_account_id && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    From{" "}
+                    {accounts.find(
+                      (a: any) => a.id === pendingTransaction.freight_source_account_id
+                    )?.name || "selected account"}
+                  </p>
+                )}
             </div>
             <div>
               <p className="text-muted-foreground">Remaining</p>

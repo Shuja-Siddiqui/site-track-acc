@@ -17,8 +17,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit, Trash2, Phone, MapPin, Eye, User, ShoppingCart } from "lucide-react";
+import { MoreHorizontal, Edit, Trash2, Phone, MapPin, Eye, User, ShoppingCart, Building2 } from "lucide-react";
 import { format } from "date-fns";
+import { useAuth } from "@/contexts/auth-context";
 
 interface Purchaser {
   id: string;
@@ -27,6 +28,8 @@ interface Purchaser {
   cnic?: string;
   city?: string;
   status: 'active' | 'inactive';
+  company_id?: string | null;
+  company_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +43,8 @@ interface PurchasersTableProps {
 }
 
 export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelete }: PurchasersTableProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [sortField, setSortField] = useState<keyof Purchaser>('created_at');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
@@ -108,6 +113,14 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
                 </div>
               </TableHead>
               <TableHead>Contact</TableHead>
+              {isAdmin && (
+                <TableHead>
+                  <div className="flex items-center gap-2">
+                    <Building2 className="h-4 w-4" />
+                    Company
+                  </div>
+                </TableHead>
+              )}
               <TableHead>Location</TableHead>
               <TableHead 
                 className="cursor-pointer hover:bg-muted/50"
@@ -152,6 +165,18 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
                     <span className="text-muted-foreground">No contact</span>
                   )}
                 </TableCell>
+                {isAdmin && (
+                  <TableCell>
+                    {purchaser.company_name ? (
+                      <div className="flex items-center gap-2">
+                        <Building2 className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">{purchaser.company_name}</span>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                )}
                 <TableCell>
                   {purchaser.city ? (
                     <div className="flex items-center gap-2">
@@ -256,6 +281,21 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
                   )}
                 </div>
               </div>
+              {isAdmin && (
+                <div className="col-span-2">
+                  <span className="text-xs text-muted-foreground">Company</span>
+                  <div className="text-xs mt-0.5">
+                    {purchaser.company_name ? (
+                      <div className="flex items-center gap-1">
+                        <Building2 className="h-3 w-3" />
+                        {purchaser.company_name}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-between pt-2 border-t">
               <div>

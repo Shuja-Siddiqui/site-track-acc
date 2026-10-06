@@ -116,8 +116,12 @@ export function ProductSelection({ selectedProducts, onProductsChange, disabled 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Products</CardTitle>
-        <CardDescription>Select products that this purchaser deals with</CardDescription>
+        <CardTitle>
+          Products <span className="text-destructive">*</span>
+        </CardTitle>
+        <CardDescription>
+          Select products this purchaser deals with. Vendors (APs) and purchases will only allow this purchaser for these products.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Product Search and Selection */}
