@@ -1,0 +1,412 @@
+import type { Company } from "@shared/schema";
+
+export type LetterheadKey = "adil-steel" | "maknisa" | "hafiz-daniyal" | "maqbool";
+
+export interface LetterheadConfig {
+  key: LetterheadKey;
+  name: string;
+  address?: string | null;
+  city?: string | null;
+  taxNumber?: string | null;
+  imageBase: string;
+}
+
+const DEFAULT_KEY: LetterheadKey = "maknisa";
+
+export function normalizeLetterheadKey(raw?: string | null): LetterheadKey {
+  const k = (raw || "").trim().toLowerCase();
+  if (k === "adil-steel" || k === "maknisa" || k === "hafiz-daniyal" || k === "maqbool") {
+    return k;
+  }
+  return DEFAULT_KEY;
+}
+
+/** Infer letterhead folder key from a product/company display name (legacy fallback). */
+export function inferLetterheadKeyFromName(name?: string | null): LetterheadKey {
+  const n = (name || "").toLowerCase();
+  if (n.includes("adil steel")) return "adil-steel";
+  if (n.includes("hafiz daniyal")) return "hafiz-daniyal";
+  if (n.includes("maqbool")) return "maqbool";
+  if (n.includes("syed sanitary") || n.includes("maknisa")) return "maknisa";
+  return DEFAULT_KEY;
+}
+
+export function companyToLetterhead(
+  company: Pick<Company, "company_name" | "company_address" | "city" | "tax_number" | "letterhead_key">,
+  baseOrigin: string,
+): LetterheadConfig {
+  const key = normalizeLetterheadKey(company.letterhead_key || inferLetterheadKeyFromName(company.company_name));
+  return {
+    key,
+    name: company.company_name,
+    address: company.company_address,
+    city: company.city,
+    taxNumber: company.tax_number,
+    imageBase: `${baseOrigin}/images/${key}/`,
+  };
+}
+
+export function letterheadConfigFromKey(
+  key: LetterheadKey,
+  companies: Company[],
+  baseOrigin: string,
+): LetterheadConfig {
+  const match =
+    companies.find((c) => normalizeLetterheadKey(c.letterhead_key) === key) ||
+    companies.find((c) => inferLetterheadKeyFromName(c.company_name) === key);
+  if (match) {
+    return companyToLetterhead(match, baseOrigin);
+  }
+  return {
+    key,
+    name: key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    address: null,
+    city: null,
+    taxNumber: null,
+    imageBase: `${baseOrigin}/images/${key}/`,
+  };
+}
+
+export function resolveLetterheadFromProducts(
+  products: Array<{ product?: { company_id?: string | null; company_name?: string | null } | null }>,
+  companies: Company[],
+  baseOrigin: string,
+): LetterheadConfig {
+  const first = products[0]?.product;
+  if (first?.company_id) {
+    const byId = companies.find((c) => c.id === first.company_id);
+    if (byId) return companyToLetterhead(byId, baseOrigin);
+  }
+  const name = first?.company_name;
+  if (name) {
+    const byName = companies.find(
+      (c) => c.company_name.toLowerCase() === name.toLowerCase(),
+    );
+    if (byName) return companyToLetterhead(byName, baseOrigin);
+  }
+  const key = inferLetterheadKeyFromName(name);
+  return letterheadConfigFromKey(key, companies, baseOrigin);
+}
+
+function footerAddressLines(config: LetterheadConfig): string[] {
+  const lines: string[] = [];
+  if (config.address) lines.push(config.address);
+  if (config.city) lines.push(config.city);
+  if (config.taxNumber) lines.push(`NTN: ${config.taxNumber}`);
+  return lines;
+}
+
+export function getTextLetterheadHeader(config: LetterheadConfig): string {
+  const lines = footerAddressLines(config);
+  const details = lines.length > 0 ? lines.join("<br>") : "";
+  return `
+      <div class="header">
+        <div class="company-name">${escapeHtml(config.name)}</div>
+        ${details ? `<div class="company-details">${details}</div>` : ""}
+      </div>
+    `;
+}
+
+export function getPrintLetterheadHeader(config: LetterheadConfig, baseUrl: string): string {
+  const base = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+  const imageBase = `${base}/images/${config.key}/`;
+
+  switch (config.key) {
+    case "adil-steel":
+      return `
+      <div class="adil-header">
+        <div class="adil-header-content">
+          <div class="adil-logo-section">
+            <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="adil-logo" onerror="this.style.display='none'">
+          </div>
+          <div class="adil-center-section">
+            <div class="adil-company-name">${escapeHtml(config.name)}</div>
+            <div class="adil-company-tagline">All kind of Graded Steel (Brands) Deformed G-60,G-40</div>
+          </div>
+          <div class="adil-image-section">
+            <img src="${imageBase}header-image.png" alt="Header" class="adil-header-image" onerror="this.style.display='none'">
+          </div>
+        </div>
+      </div>
+    `;
+    case "maknisa":
+      return `
+      <div class="maknisa-header">
+        <div class="maknisa-header-content">
+          <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="maknisa-logo" onerror="this.style.display='none'">
+          <img src="${imageBase}text.png" alt="${escapeHtml(config.name)}" class="maknisa-text" onerror="this.style.display='none'">
+        </div>
+      </div>
+    `;
+    case "hafiz-daniyal":
+      return `
+      <div class="hafiz-daniyal-header">
+        <div class="hafiz-daniyal-header-content">
+          <div class="hafiz-daniyal-logo-section">
+            <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="hafiz-daniyal-logo" onerror="this.style.display='none'">
+          </div>
+          <div class="hafiz-daniyal-text-section">
+            <div class="hafiz-daniyal-company-name">${escapeHtml(config.name.toUpperCase())}</div>
+            <div class="hafiz-daniyal-company-subtitle">BUILDING MATERIAL & SUPPLIES</div>
+            <div class="hafiz-daniyal-company-tagline">We Deals All Kind of Building Material</div>
+          </div>
+        </div>
+      </div>
+    `;
+    case "maqbool":
+      return `
+      <div class="maqbool-header">
+        <div class="maqbool-header-content">
+          <div class="maqbool-logo-section">
+            <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="maqbool-logo" onerror="this.style.display='none'">
+          </div>
+          <div class="maqbool-text-section">
+            <h1 class="maqbool-company-name">${escapeHtml(config.name.split(" ")[0] || config.name).toUpperCase()}</h1>
+            <h3 class="maqbool-company-subtitle">BUILDING MATERIAL</h3>
+          </div>
+        </div>
+      </div>
+    `;
+    default:
+      return getTextLetterheadHeader(config);
+  }
+}
+
+export function getPrintLetterheadFooter(config: LetterheadConfig): string {
+  const lines = footerAddressLines(config);
+  const lineHtml = lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("");
+
+  switch (config.key) {
+    case "adil-steel":
+      return `
+      <div class="adil-footer">
+        <div class="adil-footer-content">
+          ${lineHtml || "<p>Godown: Dera Chahal Opposite Elite Police Academy Bedian Road Lahore,</p><p>Phone: 0333489944 (Jameel Siddique) 03004835067 (Asif Noor)</p>"}
+        </div>
+      </div>
+    `;
+    case "hafiz-daniyal":
+      return `
+      <div class="hafiz-daniyal-footer">
+        <div class="hafiz-daniyal-footer-content">
+          ${lineHtml || "<p>M-16 First Floor 11-12 K1 Commercial Zone Valencia Society, Lahore</p><p>03009504048 / 03034046948</p>"}
+        </div>
+      </div>
+    `;
+    case "maqbool":
+      return `
+      <div class="maqbool-footer">
+        <div class="maqbool-footer-content">
+          ${lineHtml || "<p>Phone: 03034046948</p><p>4th Floor Plaza No 1/ 1CCA Commercial</p><p>Near Jalal Sons Phase 5 DHA</p>"}
+        </div>
+      </div>
+    `;
+    default:
+      return `
+      <div class="footer">
+        <p>Thank you for your business!</p>
+        ${lines.length ? lineHtml : ""}
+        <p>Generated on ${new Date().toLocaleString()}</p>
+      </div>
+    `;
+  }
+}
+
+/** Shared CSS for branded letterheads in invoice print layouts */
+export function getBrandedLetterheadStyles(): string {
+  return `
+          .header {
+            text-align: center;
+            border-bottom: 2px solid #333;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+          }
+          .company-name {
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+          }
+          .company-details {
+            font-size: 14px;
+            color: #666;
+            line-height: 1.5;
+          }
+          .maknisa-header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #333;
+          }
+          .maknisa-header-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+          }
+          .maknisa-logo {
+            max-width: 150px;
+            height: auto;
+            max-height: 100px;
+            object-fit: contain;
+          }
+          .maknisa-text {
+            max-width: 200px;
+            height: auto;
+            max-height: 50px;
+            object-fit: contain;
+          }
+          .hafiz-daniyal-header {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #333;
+          }
+          .hafiz-daniyal-header-content {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+          }
+          .hafiz-daniyal-logo-section { width: 30%; }
+          .hafiz-daniyal-logo {
+            max-width: 100%;
+            height: auto;
+            max-height: 180px;
+            object-fit: contain;
+          }
+          .hafiz-daniyal-text-section {
+            width: 70%;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+          }
+          .hafiz-daniyal-company-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+          }
+          .hafiz-daniyal-company-subtitle {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            text-transform: uppercase;
+          }
+          .hafiz-daniyal-company-tagline { font-size: 14px; color: #555; }
+          .hafiz-daniyal-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+          }
+          .hafiz-daniyal-footer-content {
+            text-align: center;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+          }
+          .hafiz-daniyal-footer-content p { margin: 4px 0; }
+          .maqbool-header {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #333;
+          }
+          .maqbool-header-content {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 30px;
+          }
+          .maqbool-logo {
+            max-width: 100%;
+            height: auto;
+            max-height: 150px;
+            object-fit: contain;
+          }
+          .maqbool-company-name {
+            font-size: 32px;
+            font-weight: bold;
+            color: #f97316;
+            text-transform: uppercase;
+            margin: 0;
+          }
+          .maqbool-company-subtitle {
+            font-size: 20px;
+            font-weight: bold;
+            color: #333;
+            text-transform: uppercase;
+            margin: 0;
+          }
+          .maqbool-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+          }
+          .maqbool-footer-content {
+            text-align: center;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+          }
+          .maqbool-footer-content p { margin: 4px 0; }
+          .adil-header {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #333;
+          }
+          .adil-header-content {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+          }
+          .adil-logo-section { flex: 0 0 auto; width: 120px; }
+          .adil-logo { max-width: 100%; height: auto; max-height: 100px; }
+          .adil-center-section { flex: 1; text-align: center; padding: 0 20px; }
+          .adil-company-name {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            font-family: 'Times New Roman', serif;
+            margin-bottom: 8px;
+          }
+          .adil-company-tagline {
+            font-size: 14px;
+            color: #333;
+            font-family: 'Times New Roman', serif;
+          }
+          .adil-image-section { flex: 0 0 auto; width: 150px; text-align: right; }
+          .adil-header-image { max-width: 100%; height: auto; max-height: 100px; }
+          .adil-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+          }
+          .adil-footer-content {
+            text-align: center;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+          }
+          .adil-footer-content p { margin: 4px 0; }
+          .footer {
+            margin-top: 40px;
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+            border-top: 1px solid #ddd;
+            padding-top: 20px;
+          }
+  `;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function companiesWithLetterhead(companies: Company[]): Company[] {
+  return companies.filter((c) => c.letterhead_key);
+}
