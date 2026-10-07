@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getApiUrl } from "@/lib/queryClient";
 
@@ -101,11 +101,10 @@ export function ProductSelection({
   if (productsLoading) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle>Products</CardTitle>
-          <CardDescription>Select products that this vendor supplies</CardDescription>
+        <CardHeader className="py-3">
+          <CardTitle className="text-sm">Products</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-2">
           <Skeleton className="h-10 w-full" />
           <div className="space-y-2">
             <Skeleton className="h-6 w-24" />
@@ -118,17 +117,12 @@ export function ProductSelection({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>
+      <CardHeader className="py-3">
+        <CardTitle className="text-sm">
           Products <span className="text-destructive">*</span>
-        </CardTitle>
-        <CardDescription>
-          {companyId
-            ? "Select products from the chosen company that this vendor supplies"
-            : "Select products this vendor supplies (pick a company above to narrow the list)"}
-        </CardDescription>
+        </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-2">
         {/* Product Search and Selection */}
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
@@ -244,10 +238,10 @@ export function ProductSelection({
         )}
 
         {selectedProducts.length === 0 && (
-          <div className="text-center py-6 text-muted-foreground">
+          <div className="text-center py-3 text-muted-foreground text-sm">
             <Search className="h-8 w-8 mx-auto mb-2" />
             <p>No products selected</p>
-            <p className="text-sm">Search and select products above</p>
+            
           </div>
         )}
       </CardContent>

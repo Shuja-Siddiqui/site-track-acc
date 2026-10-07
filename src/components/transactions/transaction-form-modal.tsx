@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient,
+  useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +19,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -752,11 +755,6 @@ export function TransactionFormModal({ isOpen, onClose, mode, transaction }: Tra
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New Transaction' : 'Edit Transaction'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? `Fill in the details to create a new ${selectedType} transaction` 
-              : 'Update the transaction information'}
-          </p>
           {selectedType === 'deposit' && (
             <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-md">
               <p className="text-sm text-blue-800">
@@ -788,10 +786,10 @@ export function TransactionFormModal({ isOpen, onClose, mode, transaction }: Tra
         </DialogHeader>
         
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="transaction-form">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="transaction-form">
             {selectedType === 'purchase' || selectedType === 'sale' ? (
               // Custom field order for purchase/sale transactions
-              <div className="space-y-6">
+              <div className="space-y-3">
                 {/* 1. Transaction Type & Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
                   <FormField
@@ -1651,7 +1649,7 @@ export function TransactionFormModal({ isOpen, onClose, mode, transaction }: Tra
             </div>
             )}
 
-            <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-6 border-t border-border">
+            <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

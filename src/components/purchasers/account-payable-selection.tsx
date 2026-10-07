@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getApiUrl } from "@/lib/queryClient";
 
@@ -181,7 +181,7 @@ export function AccountPayableSelection({ selectedAccountPayables, onAccountPaya
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <div>
         <label className="text-sm font-medium">Associated Vendors (Account Payables)</label>
         <p className="text-sm text-muted-foreground">
@@ -284,10 +284,7 @@ export function AccountPayableSelection({ selectedAccountPayables, onAccountPaya
       {selectedAccountPayables.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm">Selected AccountPayables ({selectedAccountPayables.length})</CardTitle>
-            <CardDescription className="text-xs">
-              Click the X to remove a accountPayable
-            </CardDescription>
+            <CardTitle className="text-sm">Selected AccountPayables ({selectedAccountPayables.length})</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             <div className="flex flex-wrap gap-2">

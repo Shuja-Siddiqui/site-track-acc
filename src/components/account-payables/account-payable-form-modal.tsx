@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient,
+  useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +19,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -389,23 +392,11 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New AccountPayable' : 'Edit AccountPayable'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new accountPayable' 
-              : 'Update the accountPayable information'}
-          </p>
         </DialogHeader>
 
-        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
-          <p className="font-medium">Relationship order</p>
-          <p className="text-muted-foreground">
-            Company → Product → Purchaser → Vendor (this AP). Purchasers must already be linked to the products you select.
-          </p>
-        </div>
-        
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="accountPayable-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="accountPayable-form">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {mode === 'edit' && accountPayable && (
                 <div className="md:col-span-2 flex items-center justify-between rounded-md border p-3 bg-muted/40">
                   <div>
@@ -437,9 +428,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                         data-testid="input-accountPayable-name"
                       />
                     </FormControl>
-                    <FormDescription>
-                      The name of the accountPayable company or individual
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -458,9 +446,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                         data-testid="input-accountPayable-number"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Phone number for contacting the accountPayable
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -496,9 +481,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                       onValueChange={field.onChange}
                       data-testid="select-accountPayable-city"
                     />
-                    <FormDescription>
-                      City where the accountPayable is located
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -521,9 +503,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                         <SelectItem value="inactive">Inactive</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Current status of the accountPayable relationship
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -550,9 +529,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                           data-testid="input-accountPayable-initial-balance"
                         />
                       </FormControl>
-                      <FormDescription>
-                        Starting balance for this account payable. Can be negative (e.g., -100). If not provided, defaults to 0.00.
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -574,17 +550,14 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                       data-testid="input-accountPayable-address"
                     />
                   </FormControl>
-                  <FormDescription>
-                    Complete address of the accountPayable
-                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
             {/* Relationships */}
-            <div className="pt-6 border-t border-border space-y-6">
-              <div className="space-y-2">
+            <div className="pt-3 border-t border-border space-y-3">
+              <div className="space-y-1">
                 <label className="text-sm font-medium">Company filter</label>
                 <Select
                   value={companyFilterId || "all"}
@@ -603,9 +576,6 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-sm text-muted-foreground">
-                  Narrow products to one company, then pick products and their linked purchasers.
-                </p>
               </div>
 
               <ProductSelection
@@ -632,7 +602,7 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
               )}
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

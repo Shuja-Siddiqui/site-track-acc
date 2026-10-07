@@ -1,17 +1,21 @@
-import { useEffect, useState, useMemo } from "react";
+import {
+  useEffect,
+  useState,
+  useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient,
+  useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -412,9 +416,6 @@ function SearchableFreightAccountSelect({ form, accounts }: SearchableToAccountS
               </Command>
             </PopoverContent>
           </Popover>
-          <FormDescription>
-            Freight amount will be deducted from this cash/bank account
-          </FormDescription>
           <FormMessage />
         </FormItem>
       )}
@@ -1526,7 +1527,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
           <DialogTitle>Create Sale</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
             <>
             {/* Transaction Date and Company Selection */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1710,22 +1711,18 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                       />
                     </FormControl>
                     <FormMessage />
-                    <p className="text-xs text-muted-foreground">
-                      Negative values indicate overpayment (credit)
-                    </p>
                   </FormItem>
                 )}
               />
             </div>
 
-            {/* Freight section (full width) */}
-            <div className="w-full rounded-md border p-4 space-y-3">
+            {/* Freight section — single row */}
+            <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <FormField
                 control={form.control}
                 name="freight_paid"
                 render={({ field }) => (
-                  <FormItem className="flex flex-row items-center justify-between">
-                    <FormLabel className="text-sm font-medium mb-0">Freight Paid</FormLabel>
+                  <FormItem className="flex flex-row items-center gap-2 space-y-0 pb-2">
                     <FormControl>
                       <Checkbox
                         checked={field.value === true}
@@ -1744,6 +1741,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                         }}
                       />
                     </FormControl>
+                    <FormLabel className="text-sm font-medium mb-0">Freight Paid</FormLabel>
                   </FormItem>
                 )}
               />
@@ -1751,7 +1749,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                 control={form.control}
                 name="freight_amount"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Freight Amount</FormLabel>
                     <FormControl>
                       <Input

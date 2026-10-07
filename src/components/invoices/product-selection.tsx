@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Command,
   CommandEmpty,
@@ -171,12 +171,7 @@ export function ProductSelection({ selectedProducts, onProductsChange, disabled 
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <CardTitle className="text-base">{product.name}</CardTitle>
-                    <CardDescription>
-                      {product.brand && `${product.brand} • `}
-                      {product.unit && `${product.unit} • `}
-                      {product.construction_category && `${product.construction_category}`}
-                    </CardDescription>
+                    <CardTitle className="text-base">{product.name}</CardTitle>
                   </div>
                   <Button
                     variant="ghost"

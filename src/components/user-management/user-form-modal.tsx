@@ -1,13 +1,15 @@
-import { useEffect } from "react";
+import {
+  useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +17,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -171,16 +172,11 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
           <DialogTitle>
             {mode === 'create' ? 'Create New User' : 'Edit User'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new user' 
-              : 'Update the user information'}
-          </p>
         </DialogHeader>
         
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="name"
@@ -229,10 +225,7 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
                         {...field}
                         value={field.value || ''}
                       />
-                    </FormControl>
-                    <FormDescription>
-                      Optional - Phone number for login
-                    </FormDescription>
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -254,10 +247,7 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
                           {...field}
                           value={field.value || ''}
                         />
-                      </FormControl>
-                      <FormDescription>
-                        Minimum 8 characters
-                      </FormDescription>
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -282,10 +272,7 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
                         <SelectItem value="purchaser">Purchaser</SelectItem>
                         <SelectItem value="accountant">Accountant</SelectItem>
                       </SelectContent>
-                    </Select>
-                    <FormDescription>
-                      Admin can manage users and access all features
-                    </FormDescription>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -314,7 +301,7 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
               />
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

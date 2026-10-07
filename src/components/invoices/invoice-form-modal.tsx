@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation,
+  useQuery,
+  useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +19,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -263,16 +266,11 @@ export function InvoiceFormModal({ isOpen, onClose, mode, invoice, onSuccess }: 
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New Invoice' : 'Edit Invoice'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new invoice' 
-              : 'Update the invoice information'}
-          </p>
         </DialogHeader>
         
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="invoice-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="invoice-form">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="account_receivable_id"
@@ -292,10 +290,7 @@ export function InvoiceFormModal({ isOpen, onClose, mode, invoice, onSuccess }: 
                           </SelectItem>
                         ))}
                       </SelectContent>
-                    </Select>
-                    <FormDescription>
-                      Select the account receivable for this invoice
-                    </FormDescription>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -313,10 +308,7 @@ export function InvoiceFormModal({ isOpen, onClose, mode, invoice, onSuccess }: 
                         {...field}
                         data-testid="input-invoice-number"
                       />
-                    </FormControl>
-                    <FormDescription>
-                      Unique invoice number
-                    </FormDescription>
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -339,10 +331,7 @@ export function InvoiceFormModal({ isOpen, onClose, mode, invoice, onSuccess }: 
                         <SelectItem value="paid">Paid</SelectItem>
                         <SelectItem value="cancelled">Cancelled</SelectItem>
                       </SelectContent>
-                    </Select>
-                    <FormDescription>
-                      Current status of the invoice
-                    </FormDescription>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -375,7 +364,7 @@ export function InvoiceFormModal({ isOpen, onClose, mode, invoice, onSuccess }: 
               />
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient,
+  useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +19,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -436,22 +439,10 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New Purchaser' : 'Edit Purchaser'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create'
-              ? 'Fill in the details to create a new purchaser'
-              : 'Update the purchaser information'}
-          </p>
         </DialogHeader>
-        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
-          <p className="font-medium">Relationship order</p>
-          <p className="text-muted-foreground">
-            Company → Product → this Purchaser → Vendor (AP). Link products first; only vendors that already supply those products can be linked.
-          </p>
-        </div>
-        
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="purchaser-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="purchaser-form">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="name"
@@ -465,9 +456,6 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
                         data-testid="input-purchaser-name"
                       />
                     </FormControl>
-                    <FormDescription>
-                      The name of the purchaser or company
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -486,9 +474,6 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
                         data-testid="input-purchaser-number"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Phone number for contacting the purchaser
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -507,9 +492,6 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
                         data-testid="input-purchaser-cnic"
                       />
                     </FormControl>
-                    <FormDescription>
-                      CNIC number of the purchaser
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -526,9 +508,6 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
                       onValueChange={field.onChange}
                       data-testid="select-purchaser-city"
                     />
-                    <FormDescription>
-                      City where the purchaser is located
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -551,9 +530,6 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
                         <SelectItem value="inactive">Inactive</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Current status of the purchaser relationship
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -561,7 +537,7 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
             </div>
 
             {/* Product Selection */}
-            <div className="pt-6 border-t border-border">
+            <div className="pt-3 border-t border-border">
               <ProductSelection
                 selectedProducts={selectedProducts}
                 onProductsChange={setSelectedProducts}
@@ -570,7 +546,7 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
             </div>
 
             {/* Account Payable Selection — only vendors already linked to selected products */}
-            <div className="pt-6 border-t border-border">
+            <div className="pt-3 border-t border-border">
               <AccountPayableSelection
                 selectedAccountPayables={selectedAccountPayables}
                 onAccountPayablesChange={setSelectedAccountPayables}
@@ -579,7 +555,7 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
               />
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

@@ -1,14 +1,17 @@
-import { useEffect } from "react";
+import {
+  useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation,
+  useQuery,
+  useQueryClient } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -16,7 +19,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -186,22 +188,10 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New Account Receivable' : 'Edit Account Receivable'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new account receivable' 
-              : 'Update the account receivable information'}
-          </p>
         </DialogHeader>
-        <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
-          <p className="font-medium">How this client connects</p>
-          <p className="text-muted-foreground">
-            Clients (AR) are not linked to vendors/purchasers. Set Construction Category (required) so sales match the right product types; Agency is optional for grouping sites.
-          </p>
-        </div>
-        
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="account-receivable-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="account-receivable-form">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="name"
@@ -215,9 +205,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                         data-testid="input-account-receivable-name"
                       />
                     </FormControl>
-                    <FormDescription>
-                      The name of the account receivable or company
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -236,9 +223,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                         data-testid="input-account-receivable-number"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Phone number for contacting the account receivable
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -255,9 +239,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                       onValueChange={field.onChange}
                       data-testid="select-account-receivable-city"
                     />
-                    <FormDescription>
-                      City where the account receivable is located
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -280,9 +261,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                         <SelectItem value="inactive">Inactive</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Current status of the account receivable relationship
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -312,7 +290,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormDescription>Optional — link this site to an agency</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -344,9 +321,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                         <SelectItem value="both">Both</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Required — used to match this client with sale products of the same type
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -373,9 +347,6 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                           data-testid="input-account-receivable-initial-balance"
                         />
                       </FormControl>
-                      <FormDescription>
-                        Starting balance for this account receivable. Can be negative (e.g., -100). If not provided, defaults to 0.00.
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -397,15 +368,12 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                       data-testid="input-account-receivable-address"
                     />
                   </FormControl>
-                  <FormDescription>
-                    Complete address of the account receivable
-                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"

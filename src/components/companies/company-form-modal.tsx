@@ -1,13 +1,16 @@
-import { useEffect } from "react";
+import {
+  useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation,
+  useQuery,
+  useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +18,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -237,10 +239,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                       placeholder="e.g. adil-steel"
                       data-testid="input-company-letterhead"
                     />
-                  </FormControl>
-                  <FormDescription>
-                    Folder name under /images/ used for invoice letterheads
-                  </FormDescription>
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -269,10 +268,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                         </SelectItem>
                       ))}
                     </SelectContent>
-                  </Select>
-                  <FormDescription>
-                    Recommended — one company maps to one purchaser. Products under this company then cascade to that purchaser in vendor/purchase forms.
-                  </FormDescription>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}

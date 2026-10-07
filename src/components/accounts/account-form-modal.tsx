@@ -1,13 +1,15 @@
-import { useEffect } from "react";
+import {
+  useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation,
+  useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+  } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -15,7 +17,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -170,16 +171,11 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
           <DialogTitle data-testid="modal-title">
             {mode === 'create' ? 'Create New Account' : 'Edit Account'}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new account' 
-              : 'Update the account information'}
-          </p>
         </DialogHeader>
         
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="account-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" data-testid="account-form">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="account_number"
@@ -193,9 +189,6 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                         data-testid="input-account-number"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Must be unique across the system
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -232,9 +225,6 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                         data-testid="input-account-handler"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Optional - Person responsible for this account
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -258,9 +248,6 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                         <SelectItem value="cash">Cash Account</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Type of account for categorization
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -298,11 +285,6 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                         data-testid="input-balance"
                       />
                     </FormControl>
-                    {mode === 'edit' && (
-                      <FormDescription className="text-xs text-muted-foreground">
-                        Initial balance cannot be changed after account creation
-                      </FormDescription>
-                    )}
                     <FormMessage />
                   </FormItem>
                 )}
@@ -319,9 +301,6 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                       onValueChange={field.onChange}
                       data-testid="select-city"
                     />
-                    <FormDescription>
-                      Select the city where this account is located
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -351,7 +330,7 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
               />
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"
