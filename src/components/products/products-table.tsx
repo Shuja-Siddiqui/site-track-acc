@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Table,
@@ -25,6 +25,11 @@ import { Edit, Trash2, AlertTriangle, Eye, MoreHorizontal } from "lucide-react";
 import type { Product } from "@shared/schema";
 import { useAuth } from "@/contexts/auth-context";
 import { getApiUrl } from "@/lib/queryClient";
+
+interface PurchaserProductLink {
+  product_id: string;
+  purchaser?: { id: string; name: string | null } | null;
+}
 
 interface ProductFilters {
   search?: string;
@@ -67,6 +72,56 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
   });
 
   const companies = companiesResponse?.data || [];
+
+  // Purchaser ↔ product links for the Purchaser column
+  const { data: purchaserLinksResponse } = useQuery<{
+    success: boolean;
+    data: PurchaserProductLink[];
+  }>({
+    queryKey: ["/api/purchaser-products"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/purchaser-products"), {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to fetch purchaser-product links");
+      }
+      return await response.json();
+    },
+  });
+
+  const purchasersByProductId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const link of purchaserLinksResponse?.data || []) {
+      const name = link.purchaser?.name?.trim();
+      if (!link.product_id || !name) continue;
+      const existing = map.get(link.product_id) || [];
+      if (!existing.includes(name)) {
+        existing.push(name);
+      }
+      map.set(link.product_id, existing);
+    }
+    return map;
+  }, [purchaserLinksResponse?.data]);
+
+  const renderPurchasers = (productId: string) => {
+    const names = purchasersByProductId.get(productId) || [];
+    if (names.length === 0) {
+      return <span className="text-muted-foreground">—</span>;
+    }
+    if (names.length === 1) {
+      return <span className="text-sm">{names[0]}</span>;
+    }
+    return (
+      <div className="flex flex-wrap gap-1 max-w-[200px]">
+        {names.map((name) => (
+          <Badge key={name} variant="secondary" className="text-xs font-normal">
+            {name}
+          </Badge>
+        ))}
+      </div>
+    );
+  };
 
   // Update all filters, debouncing only search
   useEffect(() => {
@@ -239,6 +294,9 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
                         Company
                       </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Purchaser
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                         Quantity
                       </TableHead>
                       {/* <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -284,6 +342,9 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {product.company_name || '-'}
+                        </TableCell>
+                        <TableCell className="text-sm text-foreground">
+                          {renderPurchasers(product.id)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-foreground">
                           <div>
@@ -365,6 +426,10 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
                       <div>
                         <span className="text-xs text-muted-foreground">Company</span>
                         <div>{product.company_name || '-'}</div>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-xs text-muted-foreground">Purchaser</span>
+                        <div className="mt-0.5">{renderPurchasers(product.id)}</div>
                       </div>
                       <div>
                         <span className="text-xs text-muted-foreground">Quantity</span>

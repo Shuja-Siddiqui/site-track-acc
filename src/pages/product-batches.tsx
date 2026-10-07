@@ -15,6 +15,7 @@ interface Batch {
   batch_number: string;
   original_quantity: string;
   available_quantity: string;
+  /** Net price after discount (what was paid / costed). */
   purchase_price_per_unit: string;
   purchase_total_price: string;
   transaction_id: string;
@@ -25,6 +26,8 @@ interface Batch {
   created_at: string;
   updated_at: string;
   product_name: string;
+  discount?: string | number | null;
+  discount_per_unit?: string | number | null;
 }
 
 export default function ProductBatches() {
@@ -72,9 +75,23 @@ export default function ProductBatches() {
     });
   };
 
-  const formatNumber = (value: string) => {
-    const num = parseFloat(value || "0");
-    return isNaN(num) ? "0.00" : num.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formatNumber = (value: string | number | null | undefined) => {
+    const num = typeof value === "number" ? value : parseFloat(String(value ?? "0"));
+    return Number.isFinite(num)
+      ? num.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "0.00";
+  };
+
+  const toNum = (value: string | number | null | undefined) => {
+    const n = typeof value === "number" ? value : parseFloat(String(value ?? "0"));
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  /** Batch stores net (after discount); original = net + discount/unit. */
+  const getOriginalPricePerUnit = (batch: Batch) => {
+    const net = toNum(batch.purchase_price_per_unit);
+    const discountPerUnit = toNum(batch.discount_per_unit);
+    return net + discountPerUnit;
   };
 
   const getStatusBadge = (status: Batch["status"]) => {
@@ -176,14 +193,19 @@ export default function ProductBatches() {
                     <TableHead>Original Quantity</TableHead>
                     <TableHead>Available Quantity</TableHead>
                     <TableHead>Unit</TableHead>
-                    <TableHead>Price / Unit</TableHead>
-                    <TableHead>Total Price</TableHead>
+                    <TableHead className="text-right">Original Price / Unit</TableHead>
+                    <TableHead className="text-right">Discount / Unit</TableHead>
+                    <TableHead className="text-right">Price After Discount</TableHead>
+                    <TableHead className="text-right">Total Price</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Purchase Date</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {batches.map((batch) => (
+                  {batches.map((batch) => {
+                    const discountPerUnit = toNum(batch.discount_per_unit);
+                    const hasDiscount = discountPerUnit > 0;
+                    return (
                     <TableRow key={batch.id}>
                       <TableCell>{batch.batch_number}</TableCell>
                       <TableCell>
@@ -199,8 +221,22 @@ export default function ProductBatches() {
                         </div>
                       </TableCell>
                       <TableCell>{batch.unit || "-"}</TableCell>
-                      <TableCell>{formatNumber(batch.purchase_price_per_unit)}</TableCell>
-                      <TableCell>{formatNumber(batch.purchase_total_price)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {formatNumber(getOriginalPricePerUnit(batch))}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {hasDiscount ? (
+                          <span className="text-rose-600">−{formatNumber(discountPerUnit)}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">
+                        {formatNumber(batch.purchase_price_per_unit)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatNumber(batch.purchase_total_price)}
+                      </TableCell>
                       <TableCell>{getStatusBadge(batch.status)}</TableCell>
                       <TableCell>
                         <div className="flex items-center space-x-1">
@@ -209,7 +245,8 @@ export default function ProductBatches() {
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

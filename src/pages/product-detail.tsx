@@ -54,11 +54,17 @@ interface InventoryHistoryRecord {
   quantity_after: string;
   price_per_unit?: string;
   total_amount?: string;
+  freight_amount?: string | number;
+  freight_per_unit?: string;
+  unit_with_freight?: string;
+  freight_for_line?: string;
+  total_with_freight?: string;
   notes?: string;
   created_at: string;
   updated_at: string;
   transaction_type?: string;
   transaction_date?: string;
+  batch_id?: string;
 }
 
 interface AccountPayable {
@@ -141,6 +147,11 @@ export default function ProductDetail() {
           quantity_after: record.quantity_after || '0',
           price_per_unit: record.unit_price || record.per_unit_rate || undefined,
           total_amount: record.total_amount || undefined,
+          freight_amount: record.freight_amount,
+          freight_per_unit: record.freight_per_unit,
+          unit_with_freight: record.unit_with_freight,
+          freight_for_line: record.freight_for_line,
+          total_with_freight: record.total_with_freight,
           notes: record.notes || undefined,
           created_at: record.created_at,
           updated_at: record.updated_at,

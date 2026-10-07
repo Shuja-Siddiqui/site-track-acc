@@ -20,10 +20,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CitySelect } from "@/components/ui/city-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertPurchaserSchema, type InsertPurchaser, type Purchaser } from "@shared/schema";
-import { getCityOptions } from "@/lib/pakistan-cities";
 import { Loader2 } from "lucide-react";
 import { ProductSelection } from "./product-selection";
 import { AccountPayableSelection } from "./account-payable-selection";
@@ -518,41 +518,20 @@ export function PurchaserFormModal({ isOpen, onClose, mode, purchaser, onSuccess
               <FormField
                 control={form.control}
                 name="city"
-                render={({ field }) => {
-                  const cityOptions = getCityOptions();
-                  const currentCity = field.value || "";
-                  const options =
-                    currentCity && !cityOptions.some((c) => c.value === currentCity)
-                      ? [{ value: currentCity, label: currentCity }, ...cityOptions]
-                      : cityOptions;
-
-                  return (
-                    <FormItem>
-                      <FormLabel>City</FormLabel>
-                      <Select
-                        onValueChange={field.onChange}
-                        value={currentCity || undefined}
-                      >
-                        <FormControl>
-                          <SelectTrigger data-testid="select-purchaser-city">
-                            <SelectValue placeholder="Select city" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent className="max-h-60">
-                          {options.map((city) => (
-                            <SelectItem key={city.value} value={city.value}>
-                              {city.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>
-                        City where the purchaser is located
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  );
-                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>City</FormLabel>
+                    <CitySelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      data-testid="select-purchaser-city"
+                    />
+                    <FormDescription>
+                      City where the purchaser is located
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
 
               <FormField

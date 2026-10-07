@@ -11,6 +11,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -330,6 +331,97 @@ function SearchableToAccountSelect({ form, accounts }: SearchableToAccountSelect
   );
 }
 
+/** Account that pays freight for this sale */
+function SearchableFreightAccountSelect({ form, accounts }: SearchableToAccountSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const field = form.watch("freight_source_account_id");
+
+  const filteredAccounts = accounts.filter(
+    (acc: any) =>
+      acc.name?.toLowerCase().includes(searchValue.toLowerCase()) ||
+      acc.account_number?.toLowerCase().includes(searchValue.toLowerCase())
+  );
+  const selectedAccount = accounts.find((acc: any) => acc.id === field);
+
+  return (
+    <FormField
+      control={form.control}
+      name="freight_source_account_id"
+      render={({ field: formField }) => (
+        <FormItem>
+          <FormLabel>
+            Freight Paid From Account <span className="text-destructive">*</span>
+          </FormLabel>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <FormControl>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={open}
+                  className="w-full justify-between"
+                  data-testid="select-freight-source-account"
+                >
+                  {selectedAccount
+                    ? `${selectedAccount.name}${selectedAccount.account_number ? ` (${selectedAccount.account_number})` : ""}`
+                    : "Select account that paid freight"}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </FormControl>
+            </PopoverTrigger>
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+              <Command>
+                <CommandInput
+                  placeholder="Search accounts..."
+                  value={searchValue}
+                  onValueChange={setSearchValue}
+                />
+                <CommandList>
+                  <CommandEmpty>No account found.</CommandEmpty>
+                  <CommandGroup>
+                    {filteredAccounts.map((acc: any) => (
+                      <CommandItem
+                        key={acc.id}
+                        value={`${acc.name} ${acc.account_number || ""}`}
+                        onSelect={() => {
+                          formField.onChange(acc.id);
+                          form.clearErrors("freight_source_account_id");
+                          setOpen(false);
+                          setSearchValue("");
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-4 w-4",
+                            formField.value === acc.id ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        <div className="flex flex-col">
+                          <span>{acc.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {[acc.account_number, acc.balance != null ? `Bal: ${acc.balance}` : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+          <FormDescription>
+            Freight amount will be deducted from this cash/bank account
+          </FormDescription>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
 // Product Row Component for table layout
 interface SaleProductRowProps {
   item: SaleItem;
@@ -484,28 +576,31 @@ function SaleProductRow({
           />
         </td>
         <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
-          <Input
-            placeholder="0.00"
-            value={item.discount_per_unit || "0.00"}
-            readOnly
-            className="h-8 text-xs text-center bg-muted w-full"
-          />
+          <span
+            className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
+            aria-readonly="true"
+            title="Calculated"
+          >
+            {item.discount_per_unit || "0.00"}
+          </span>
         </td>
         <td className="px-2 py-2 w-[100px] min-w-[100px] max-w-[100px]">
-          <Input
-            placeholder="0.00"
-            value={item.discount || "0.00"}
-            readOnly
-            className="h-8 text-xs text-center bg-muted w-full"
-          />
+          <span
+            className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
+            aria-readonly="true"
+            title="Calculated"
+          >
+            {item.discount || "0.00"}
+          </span>
         </td>
         <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
-          <Input
-            placeholder="0.00"
-            value={item.total_amount}
-            readOnly
-            className="h-8 text-xs text-center bg-muted font-medium w-full"
-          />
+          <span
+            className="flex h-8 items-center justify-center text-xs tabular-nums font-medium text-foreground pointer-events-none select-none"
+            aria-readonly="true"
+            title="Calculated"
+          >
+            {item.total_amount || "0.00"}
+          </span>
         </td>
         <td className="px-2 py-2 w-[40px] min-w-[40px] max-w-[40px]">
           <Button
@@ -653,6 +748,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       paid_amount: "0.00",
       freight_amount: "0.00",
       freight_paid: false,
+      freight_source_account_id: "",
       description: "",
       mode_of_payment: "bank_transfer",
       total_payment: "0.00",
@@ -746,6 +842,11 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${data.data.transaction.source_account_id}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${data.data.transaction.source_account_id}/transactions`] });
       }
+
+      if (data?.data?.transaction?.freight_source_account_id) {
+        queryClient.invalidateQueries({ queryKey: [`/api/accounts/${data.data.transaction.freight_source_account_id}`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/accounts/${data.data.transaction.freight_source_account_id}/transactions`] });
+      }
       
       // Invalidate account receivable queries if transaction has account receivable
       if (data?.data?.transaction?.account_receivable_id) {
@@ -773,6 +874,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         remaining_payment: "0.00",
         freight_amount: "0.00",
         freight_paid: false,
+        freight_source_account_id: "",
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
         account_receivable_id: "",
@@ -843,6 +945,71 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       return;
     }
 
+    const freightAmount = parseFloat((data as any).freight_amount || "0") || 0;
+    const freightPaid = (data as any).freight_paid === true;
+    if (freightPaid && freightAmount > 0 && !(data as any).freight_source_account_id) {
+      toast({
+        title: "Validation Error",
+        description: "Select the account that paid freight for this sale",
+        variant: "destructive",
+      });
+      form.setError("freight_source_account_id" as any, {
+        type: "manual",
+        message: "Freight account is required when freight is paid",
+      });
+      return;
+    }
+
+    if (
+      freightPaid &&
+      freightAmount > 0 &&
+      (data as any).freight_source_account_id &&
+      !(
+        advancePayment > 0 &&
+        data.destination_account_id === (data as any).freight_source_account_id
+      )
+    ) {
+      const freightAccount = accounts.find(
+        (acc: any) => acc.id === (data as any).freight_source_account_id
+      );
+      const freightBalance = freightAccount ? parseFloat(String(freightAccount.balance ?? 0)) : 0;
+      if (freightAmount > freightBalance) {
+        toast({
+          title: "Validation Error",
+          description: "Freight can't be paid — selected freight account balance is low",
+          variant: "destructive",
+        });
+        form.setError("freight_source_account_id" as any, {
+          type: "manual",
+          message: "Insufficient balance in freight account",
+        });
+        return;
+      }
+    }
+
+    if (
+      freightPaid &&
+      freightAmount > 0 &&
+      advancePayment > 0 &&
+      data.destination_account_id &&
+      data.destination_account_id === (data as any).freight_source_account_id
+    ) {
+      const destAccount = accounts.find((acc: any) => acc.id === data.destination_account_id);
+      const destBalance = destAccount ? parseFloat(String(destAccount.balance ?? 0)) : 0;
+      if (destBalance + advancePayment - freightAmount < 0) {
+        toast({
+          title: "Validation Error",
+          description: "Account balance too low after receiving payment and paying freight",
+          variant: "destructive",
+        });
+        form.setError("freight_source_account_id" as any, {
+          type: "manual",
+          message: "Insufficient balance after freight deduction",
+        });
+        return;
+      }
+    }
+
     // Convert date to proper format for database
     // Determine transaction type based on payment: if no payment, it's advance_sale_inventory
     const transactionType = advancePayment > 0 ? "sale" : "advance_sale_inventory";
@@ -856,7 +1023,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     // Convert empty strings to null for foreign key fields
     const foreignKeyFields = [
       'account_payable_id', 'account_receivable_id', 'purchaser_id', 
-      'source_account_id', 'destination_account_id'
+      'source_account_id', 'destination_account_id', 'freight_source_account_id'
     ];
     
     foreignKeyFields.forEach(field => {
@@ -870,11 +1037,16 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     
     // Set paid_amount explicitly (always set, even if 0)
     processedData.paid_amount = advancePayment.toFixed(2);
+
+    processedData.freight_amount = freightAmount.toFixed(2);
+    processedData.freight_paid = freightPaid;
+    processedData.freight_source_account_id =
+      freightPaid && freightAmount > 0
+        ? (data as any).freight_source_account_id || null
+        : null;
     
     // Calculate remaining payment correctly
     // Allow negative values for overpayments (handled by backend)
-    const freightAmount = parseFloat((data as any).freight_amount || "0") || 0;
-    const freightPaid = (data as any).freight_paid === true;
     const calculatedRemaining = calculateRemainingWithFreight(calculatedTotal, advancePayment, freightAmount, freightPaid);
     processedData.remaining_payment = calculatedRemaining.toFixed(2);
     
@@ -969,15 +1141,35 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
 
   const isPending = createSaleWithProductsMutation.isPending;
 
+  const recalculateItemFromBatches = (item: SaleItem, selectedBatches: BatchAllocation[]): SaleItem => {
+    const totalQty = selectedBatches.reduce((sum, b) => sum + (parseFloat(b.quantity || "0") || 0), 0);
+    const salePrice = parseFloat(item.sale_price_per_unit || "0") || 0;
+    const discountPercent = parseFloat(item.discount_percentage || "0") || 0;
+    const discountPerUnit = (salePrice * discountPercent) / 100;
+    const totalDiscount = discountPerUnit * totalQty;
+    const totalAmount = salePrice * totalQty - totalDiscount;
+    return {
+      ...item,
+      selectedBatches,
+      total_quantity: totalQty.toFixed(2),
+      discount_per_unit: discountPerUnit.toFixed(2),
+      discount: totalDiscount.toFixed(2),
+      total_amount: totalAmount.toFixed(2),
+    };
+  };
+
   // Fetch batches for a product (warehouse + at_client for selected AR)
-  const fetchBatchesForProduct = async (productId: string, forceRefetch: boolean = false) => {
+  const fetchBatchesForProduct = async (
+    productId: string,
+    forceRefetch: boolean = false
+  ): Promise<BatchWithDetails[]> => {
     if (!productId) {
-      return; // No product selected
+      return [];
     }
     
     // Only skip if already fetched and not forcing refetch
     if (!forceRefetch && productBatches[productId]) {
-      return; // Already fetched
+      return productBatches[productId];
     }
     
     try {
@@ -1000,6 +1192,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         ...prev,
         [productId]: batches
       }));
+      return batches;
     } catch (error) {
       console.error('Error fetching batches:', error);
       toast({
@@ -1007,10 +1200,12 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         description: "Failed to fetch batches for product",
         variant: "destructive",
       });
+      return [];
     }
   };
 
-  // When client (AR) changes, refresh batch lists so at-client stock for that client appears
+  // When client (AR) changes, refresh batch lists for at-client stock.
+  // Keep warehouse sale quantities — only drop selections that are no longer available.
   const selectedReceivableId = form.watch('account_receivable_id');
   useEffect(() => {
     const productIds = Array.from(
@@ -1018,13 +1213,46 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     );
     if (productIds.length === 0) return;
 
-    setSaleItems((items) =>
-      items.map((item) => ({ ...item, selectedBatches: [], total_quantity: "0", total_amount: "0.00" }))
-    );
-    setProductBatches({});
-    productIds.forEach((productId) => {
-      fetchBatchesForProduct(productId, true);
-    });
+    let cancelled = false;
+    (async () => {
+      for (const productId of productIds) {
+        const batches = await fetchBatchesForProduct(productId, true);
+        if (cancelled) return;
+
+        const availableById = new Map(batches.map((b) => [b.id, b]));
+        setSaleItems((items) =>
+          items.map((item) => {
+            if (item.product_id !== productId) return item;
+
+            const kept = item.selectedBatches.filter((sel) => {
+              const batch = availableById.get(sel.batch_id);
+              if (!batch) return false;
+              if (batch.location === "at_client") {
+                return (
+                  !!selectedReceivableId &&
+                  batch.location_account_receivable_id === selectedReceivableId
+                );
+              }
+              return true; // warehouse — keep quantity
+            });
+
+            const unchanged =
+              kept.length === item.selectedBatches.length &&
+              kept.every(
+                (k, i) =>
+                  k.batch_id === item.selectedBatches[i].batch_id &&
+                  k.quantity === item.selectedBatches[i].quantity
+              );
+            if (unchanged) return item;
+            return recalculateItemFromBatches(item, kept);
+          })
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedReceivableId]);
 
@@ -1247,6 +1475,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         remaining_payment: "0.00",
         freight_amount: "0.00",
         freight_paid: false,
+        freight_source_account_id: "",
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
         account_receivable_id: "",
@@ -1503,6 +1732,10 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                         onCheckedChange={(checked) => {
                           const isPaid = checked === true;
                           field.onChange(isPaid);
+                          if (!isPaid) {
+                            form.setValue("freight_source_account_id" as any, "");
+                            form.clearErrors("freight_source_account_id" as any);
+                          }
                           const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
                           const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
                           const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, isPaid);
@@ -1543,6 +1776,10 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                           const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
                           setRemainingPayment(remaining);
                           form.setValue('remaining_payment', remaining.toFixed(2));
+                          if (freightAmount <= 0 || !freightPaid) {
+                            form.setValue("freight_source_account_id" as any, "");
+                            form.clearErrors("freight_source_account_id" as any);
+                          }
                         }}
                       />
                     </FormControl>
@@ -1550,6 +1787,10 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   </FormItem>
                 )}
               />
+              {form.watch("freight_paid") === true &&
+                parseFloat(form.watch("freight_amount") || "0") > 0 && (
+                  <SearchableFreightAccountSelect form={form} accounts={accounts} />
+                )}
             </div>
 
             {/* Amount (Advance Payment) */}
@@ -1680,6 +1921,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                     remaining_payment: "0.00",
                     freight_amount: "0.00",
                     freight_paid: false,
+                    freight_source_account_id: "",
                     date: new Date().toISOString().split('T')[0],
                     destination_account_id: "",
                     account_receivable_id: "",
@@ -1799,6 +2041,15 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                 {pendingTransaction?.freight_amount || '0.00'}
                 {pendingTransaction?.freight_paid ? ' (paid)' : ' (unpaid)'}
               </p>
+              {pendingTransaction?.freight_paid &&
+                pendingTransaction?.freight_source_account_id && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    From{" "}
+                    {accounts.find(
+                      (a: any) => a.id === pendingTransaction.freight_source_account_id
+                    )?.name || "selected account"}
+                  </p>
+                )}
             </div>
             <div>
               <p className="text-muted-foreground">Remaining</p>

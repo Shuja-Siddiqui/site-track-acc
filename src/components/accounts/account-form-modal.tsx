@@ -20,10 +20,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CitySelect } from "@/components/ui/city-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertAccountSchema, type InsertAccount, type Account } from "@shared/schema";
-import { getCityOptions } from "@/lib/pakistan-cities";
 import { Loader2 } from "lucide-react";
 
 interface AccountFormModalProps {
@@ -314,20 +314,11 @@ export function AccountFormModal({ isOpen, onClose, mode, account }: AccountForm
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>City <span className="text-destructive">*</span></FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-city">
-                          <SelectValue placeholder="Select city" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent className="max-h-60">
-                        {getCityOptions().map((city) => (
-                          <SelectItem key={city.value} value={city.value}>
-                            {city.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <CitySelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      data-testid="select-city"
+                    />
                     <FormDescription>
                       Select the city where this account is located
                     </FormDescription>

@@ -689,12 +689,13 @@ function ProductRow({
         />
       </td>
       <td className="px-2 py-2 w-[60px] min-w-[60px] max-w-[60px]">
-        <Input
-          placeholder="kg"
-          value={item.unit}
-          readOnly
-          className="h-8 text-xs text-center bg-muted w-full"
-        />
+        <span
+          className="flex h-8 items-center justify-center text-xs text-muted-foreground pointer-events-none select-none"
+          aria-readonly="true"
+          title="Filled from product"
+        >
+          {item.unit || "—"}
+        </span>
       </td>
       <td className="px-2 py-2 w-[80px] min-w-[80px] max-w-[80px]">
         <Input
@@ -741,28 +742,31 @@ function ProductRow({
         />
       </td>
       <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
-        <Input
-          placeholder="0.00"
-          value={item.discount_per_unit || "0.00"}
-          readOnly
-          className="h-8 text-xs text-center bg-muted w-full"
-        />
+        <span
+          className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
+          aria-readonly="true"
+          title="Calculated"
+        >
+          {item.discount_per_unit || "0.00"}
+        </span>
       </td>
       <td className="px-2 py-2 w-[100px] min-w-[100px] max-w-[100px]">
-        <Input
-          placeholder="0.00"
-          value={item.discount || "0.00"}
-          readOnly
-          className="h-8 text-xs text-center bg-muted w-full"
-        />
+        <span
+          className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
+          aria-readonly="true"
+          title="Calculated"
+        >
+          {item.discount || "0.00"}
+        </span>
       </td>
       <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
-        <Input
-          placeholder="0.00"
-          value={item.total_amount}
-          readOnly
-          className="h-8 text-xs text-center bg-muted font-medium w-full"
-        />
+        <span
+          className="flex h-8 items-center justify-center text-xs tabular-nums font-medium text-foreground pointer-events-none select-none"
+          aria-readonly="true"
+          title="Calculated"
+        >
+          {item.total_amount || "0.00"}
+        </span>
       </td>
       {showSalePrice && (
         <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
@@ -1408,31 +1412,6 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
 
   const filteredAccountPayables = filteredAccountPayablesResponse?.data || [];
 
-  // Reset form when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      form.reset({
-        type: "purchase",
-        total_amount: "0.00",
-        description: "",
-        mode_of_payment: "cash",
-        paid_amount: "",
-        freight_amount: "0.00",
-        freight_paid: false,
-        freight_source_account_id: "",
-        remaining_payment: "0.00",
-        date: new Date().toISOString().split('T')[0],
-        purchase_invoice_number: "",
-        source_account_id: "",
-        account_payable_id: "",
-        purchaser_id: "",
-      });
-      setPurchaseItems([]);
-      setCalculatedTotal(0);
-      setRemainingPayment(0);
-    }
-  }, [isOpen, form]);
-
   // Derived lookups for confirmation modal
   const selectedVendor = useMemo(
     () => accountPayables.find((ap: any) => ap.id === pendingTransaction?.account_payable_id),
@@ -1446,7 +1425,13 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        // Closing via X / overlay keeps draft; reset only on Reset or successful submit
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-lg sm:text-xl">Create Purchase</DialogTitle>

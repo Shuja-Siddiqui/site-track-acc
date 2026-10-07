@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CitySelect } from "@/components/ui/city-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertAgencySchema, type InsertAgency, type Agency } from "@shared/schema";
@@ -140,9 +141,11 @@ export function AgencyFormModal({ isOpen, onClose, mode, agency, onSuccess }: Ag
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input placeholder="City" {...field} value={field.value ?? ""} />
-                    </FormControl>
+                    <CitySelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      data-testid="select-agency-city"
+                    />
                     <FormMessage />
                   </FormItem>
                 )}

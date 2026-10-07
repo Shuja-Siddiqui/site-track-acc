@@ -57,6 +57,7 @@ const TYPE_LABELS: Record<string, string> = {
   lost_and_damage: "Lost / Damage",
   pay_able: "Payment",
   receive_able: "Receipt",
+  freight_paid: "Freight Paid",
   payroll: "Payroll",
   fixed_utility: "Utility",
   fixed_expense: "Fixed Expense",
@@ -116,6 +117,7 @@ function moneyDirection(
   if (tx.type === "transfer_out" && isSource) return "out";
   if (tx.type === "receive_able" && isDest) return "in";
   if (tx.type === "pay_able" && isSource) return "out";
+  if (tx.type === "freight_paid" && isSource) return "out";
 
   if (isDest && !isSource) return "in";
   if (isSource && !isDest) return "out";
@@ -303,16 +305,11 @@ function openSlipPrintWindow(opts: {
     </div>
     <p class="id">#${escapeHtml(opts.shortId)}</p>
   </div>
-  <script>
-    window.onload = function () {
-      window.focus();
-      window.print();
-    };
-  </script>
 </body>
 </html>`;
 
-  const printWindow = window.open("", "_blank", "noopener,noreferrer,width=480,height=720");
+  // Do not use noopener — browsers return null and the slip never writes.
+  const printWindow = window.open("", "_blank", "width=480,height=720");
   if (!printWindow) {
     window.alert("Please allow pop-ups to print the slip.");
     return;
@@ -320,6 +317,15 @@ function openSlipPrintWindow(opts: {
   printWindow.document.open();
   printWindow.document.write(html);
   printWindow.document.close();
+  printWindow.focus();
+  // document.write + onload is unreliable; print after the document settles.
+  setTimeout(() => {
+    try {
+      printWindow.print();
+    } catch {
+      // ignore — user can still print from the opened window
+    }
+  }, 250);
 }
 
 export function AccountTransactionSlipModal({
@@ -328,9 +334,20 @@ export function AccountTransactionSlipModal({
   transaction,
   currentAccountId,
   currentAccountName,
-  formatCurrency,
 }: AccountTransactionSlipModalProps) {
   if (!isOpen || !transaction) return null;
+
+  // Always use real figures for the slip / print (ignore UI balance masking).
+  const slipMoney = (amount: number | string | null | undefined) => {
+    if (amount === null || amount === undefined || amount === "") return "Rs 0.00";
+    const n = typeof amount === "string" ? parseFloat(amount) : Number(amount);
+    if (!Number.isFinite(n)) return "Rs 0.00";
+    return new Intl.NumberFormat("en-PK", {
+      style: "currency",
+      currency: "PKR",
+      minimumFractionDigits: 2,
+    }).format(n);
+  };
 
   const amount = amountValue(transaction);
   const direction = moneyDirection(transaction, currentAccountId);
@@ -339,7 +356,7 @@ export function AccountTransactionSlipModal({
   const remaining =
     transaction.remaining_payment != null &&
     parseFloat(String(transaction.remaining_payment)) !== 0
-      ? formatCurrency(transaction.remaining_payment)
+      ? slipMoney(transaction.remaining_payment)
       : null;
 
   const otherAccountName =
@@ -356,7 +373,7 @@ export function AccountTransactionSlipModal({
         ? transaction.source_account_number
         : transaction.source_account_number || transaction.destination_account_number;
 
-  const amountText = `${direction === "out" ? "−" : direction === "in" ? "+" : ""}${formatCurrency(amount).replace(/^Rs\s?|^PKR\s?/, "Rs ")}`;
+  const amountText = `${direction === "out" ? "−" : direction === "in" ? "+" : ""}${slipMoney(amount).replace(/^Rs\s?|^PKR\s?/, "Rs ")}`;
   const otherLabel =
     direction === "out" ? "Sent to" : direction === "in" ? "From" : "Other account";
 
@@ -377,7 +394,7 @@ export function AccountTransactionSlipModal({
       remaining,
       balanceAfter:
         transaction.closing_balance != null && transaction.closing_balance !== ""
-          ? formatCurrency(transaction.closing_balance)
+          ? slipMoney(transaction.closing_balance)
           : null,
       shortId: transaction.id.slice(0, 8),
     });
@@ -489,7 +506,7 @@ export function AccountTransactionSlipModal({
             {transaction.closing_balance != null && transaction.closing_balance !== "" && (
               <SlipRow
                 label="Balance after"
-                value={formatCurrency(transaction.closing_balance)}
+                value={slipMoney(transaction.closing_balance)}
                 emphasize
               />
             )}

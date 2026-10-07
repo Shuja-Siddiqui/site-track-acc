@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CitySelect } from "@/components/ui/city-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
@@ -490,13 +491,11 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Enter city"
-                        {...field}
-                        data-testid="input-accountPayable-city"
-                      />
-                    </FormControl>
+                    <CitySelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      data-testid="select-accountPayable-city"
+                    />
                     <FormDescription>
                       City where the accountPayable is located
                     </FormDescription>

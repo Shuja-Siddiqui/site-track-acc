@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CitySelect } from "@/components/ui/city-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertCompanySchema, type InsertCompany, type Company } from "@shared/schema";
@@ -199,9 +200,11 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input {...field} value={field.value || ""} data-testid="input-company-city" />
-                    </FormControl>
+                    <CitySelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      data-testid="select-company-city"
+                    />
                     <FormMessage />
                   </FormItem>
                 )}

@@ -47,6 +47,12 @@ interface Transaction {
   payment_invoice_number?: string | null;
   receipt_invoice_number?: string | null;
   sale_invoice_number?: string | null;
+  /** Synthetic freight cash-out row from purchase/sale */
+  row_kind?: "primary" | "freight";
+  row_key?: string;
+  parent_transaction_id?: string;
+  freight_amount?: string | number | null;
+  freight_paid?: boolean | null;
 }
 
 export default function AccountDetail() {
@@ -152,6 +158,7 @@ export default function AccountDetail() {
       'lost_and_damage': 'bg-red-50 border-red-200 text-red-800',
       'pay_able': 'bg-rose-50 border-rose-200 text-rose-800',
       'receive_able': 'bg-pink-50 border-pink-200 text-pink-800',
+      'freight_paid': 'bg-sky-50 border-sky-200 text-sky-800',
     };
     return colorMap[type] || 'bg-gray-50 border-gray-200 text-gray-800';
   };
@@ -177,6 +184,7 @@ export default function AccountDetail() {
       'lost_and_damage': 'bg-red-600 text-white border-red-600 hover:bg-red-700',
       'pay_able': 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700',
       'receive_able': 'bg-pink-600 text-white border-pink-600 hover:bg-pink-700',
+      'freight_paid': 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700',
     };
     return colorMap[type] || 'bg-gray-600 text-white border-gray-600 hover:bg-gray-700';
   };
@@ -202,8 +210,39 @@ export default function AccountDetail() {
       'lost_and_damage': '❌',
       'pay_able': '📤',
       'receive_able': '📥',
+      'freight_paid': '🚚',
     };
     return iconMap[type] || '📄';
+  };
+
+  const getTransactionTypeLabel = (type: string) => {
+    if (type === "freight_paid") return "Freight Paid";
+    return type.replace(/_/g, " ");
+  };
+
+  /**
+   * Table shows a short label; full system note stays on the slip (click row).
+   * e.g. "Note: 509 lake city (Account Receivable) balance at time of receipt…" → "509 lake city"
+   */
+  const getShortDescription = (transaction: Transaction): string => {
+    const raw = (transaction.description || "").trim();
+    if (!raw) return "—";
+
+    if (transaction.type === "freight_paid" || transaction.row_kind === "freight") {
+      const oneLine = raw.replace(/\s+/g, " ");
+      return oneLine.length > 72 ? `${oneLine.slice(0, 72).trimEnd()}…` : oneLine;
+    }
+
+    const balanceNote = raw.match(
+      /^Note:\s*(.+?)\s*\((?:Account Receivable|Account Payable)\)\s*balance at time of (?:receipt|payment)/i
+    );
+    if (balanceNote?.[1]) {
+      return balanceNote[1].trim();
+    }
+
+    const oneLine = raw.replace(/\s+/g, " ");
+    if (oneLine.length <= 64) return oneLine;
+    return `${oneLine.slice(0, 64).trimEnd()}…`;
   };
 
   const formatDate = (date: string) => {
@@ -482,7 +521,9 @@ export default function AccountDetail() {
                 
                 {/* Withdrawals Summary */}
                 {(() => {
-                  const withdrawalTransactions = transactions.filter(t => ['transfer_out'].includes(t.type));
+                  const withdrawalTransactions = transactions.filter(t =>
+                    ['transfer_out', 'freight_paid'].includes(t.type)
+                  );
                   const totalWithdrawals = withdrawalTransactions.reduce((sum, t) => {
                     return sum + getTransactionAmount(t);
                   }, 0);
@@ -507,7 +548,9 @@ export default function AccountDetail() {
                 {/* Net Flow Summary */}
                 {(() => {
                   const depositTransactions = transactions.filter(t => ['deposit', 'transfer_in'].includes(t.type));
-                  const withdrawalTransactions = transactions.filter(t => ['transfer_out'].includes(t.type));
+                  const withdrawalTransactions = transactions.filter(t =>
+                    ['transfer_out', 'freight_paid'].includes(t.type)
+                  );
                   
                   const totalDeposits = depositTransactions.reduce((sum, t) => {
                     return sum + getTransactionAmount(t);
@@ -552,7 +595,7 @@ export default function AccountDetail() {
                 {transactions.filter(t => ['deposit', 'transfer_in'].includes(t.type)).length} Deposits
               </Badge>
               <Badge variant="outline" className="text-xs">
-                {transactions.filter(t => ['transfer_out'].includes(t.type)).length} Withdrawals
+                {transactions.filter(t => ['transfer_out', 'freight_paid'].includes(t.type)).length} Withdrawals
               </Badge>
             </div>
           </div>
@@ -584,6 +627,7 @@ export default function AccountDetail() {
                     <SelectItem value="transfer_in">Transfer In</SelectItem>
                     <SelectItem value="transfer_out">Transfer Out</SelectItem>
                     <SelectItem value="transfer">Transfer</SelectItem>
+                    <SelectItem value="freight_paid">Freight Paid</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -646,24 +690,33 @@ export default function AccountDetail() {
                   <tbody>
                     {filteredTransactions.map((transaction) => (
                       <tr 
-                        key={transaction.id} 
+                        key={transaction.row_key || transaction.id} 
                         className={`border-b ${getTransactionTypeColor(transaction.type)} hover:opacity-80 transition-colors cursor-pointer`}
                         onClick={() => handleViewTransaction(transaction)}
                         title="Click to view transaction details"
                       >
                         <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          <CopyableId id={transaction.id} />
+                          <CopyableId id={transaction.parent_transaction_id || transaction.id} />
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center space-x-2">
                             <span className="text-lg">{getTransactionTypeIcon(transaction.type)}</span>
                             <span className={`font-medium capitalize text-sm px-3 py-1 rounded-full border ${getTransactionTypeBadgeColor(transaction.type)}`}>
-                              {transaction.type.replace('_', ' ')}
+                              {getTransactionTypeLabel(transaction.type)}
                             </span>
                           </div>
                         </td>
-                        <td className="py-3 px-4">
-                          <p className="text-sm text-foreground">{transaction.description || '-'}</p>
+                        <td className="py-3 px-4 max-w-[220px]">
+                          <p
+                            className="text-sm text-foreground truncate"
+                            title={
+                              transaction.description
+                                ? `${transaction.description}\n\nClick row for full note`
+                                : undefined
+                            }
+                          >
+                            {getShortDescription(transaction)}
+                          </p>
                         </td>
                         <td className="py-3 px-4 text-right">
                           <span className="font-medium text-sm">
@@ -739,7 +792,7 @@ export default function AccountDetail() {
               <div className="lg:hidden space-y-2 ">
                 {filteredTransactions.map((transaction) => (
                   <div 
-                    key={transaction.id} 
+                    key={transaction.row_key || transaction.id} 
                     className="border rounded-lg p-4 space-y-2 bg-card cursor-pointer hover:bg-muted/50 transition-colors"
                     onClick={() => handleViewTransaction(transaction)}
                     title="Click to view transaction details"
@@ -750,20 +803,29 @@ export default function AccountDetail() {
                           variant="outline" 
                           className={`capitalize font-medium text-xs ${getTransactionTypeBadgeColor(transaction.type)}`}
                         >
-                          {transaction.type.replace('_', ' ')}
+                          {getTransactionTypeLabel(transaction.type)}
                         </Badge>
                       </div>
                     </div>
                     
                     <div className="flex items-center justify-between pt-2 border-t" onClick={(e) => e.stopPropagation()}>
                       <span className="text-xs text-muted-foreground">Transaction ID</span>
-                      <CopyableId id={transaction.id} />
+                      <CopyableId id={transaction.parent_transaction_id || transaction.id} />
                     </div>
                     
-                    {transaction.description && (
+                    {(transaction.description || getShortDescription(transaction) !== "—") && (
                       <div className="pt-2 border-t">
                         <span className="text-xs text-muted-foreground mb-1 block">Description</span>
-                        <p className="text-sm text-foreground">{transaction.description}</p>
+                        <p
+                          className="text-sm text-foreground truncate"
+                          title={
+                            transaction.description
+                              ? `${transaction.description}\n\nTap row for full note`
+                              : undefined
+                          }
+                        >
+                          {getShortDescription(transaction)}
+                        </p>
                       </div>
                     )}
 

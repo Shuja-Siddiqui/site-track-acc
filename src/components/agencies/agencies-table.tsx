@@ -15,11 +15,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit, Trash2, Landmark } from "lucide-react";
+import { MoreHorizontal, Edit, Trash2, Landmark, Eye } from "lucide-react";
+import { Link } from "wouter";
 import type { Agency } from "@shared/schema";
 
+export type AgencyListItem = Agency & { ar_count?: number };
+
 interface AgenciesTableProps {
-  agencies: Agency[];
+  agencies: AgencyListItem[];
   isLoading: boolean;
   onEdit: (agency: Agency) => void;
   onDelete: (agency: Agency) => void;
@@ -54,6 +57,7 @@ export function AgenciesTable({ agencies, isLoading, onEdit, onDelete }: Agencie
             <TableHead>Agency</TableHead>
             <TableHead>City</TableHead>
             <TableHead>Phone</TableHead>
+            <TableHead className="text-right">AR sites</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="w-[70px]" />
           </TableRow>
@@ -62,13 +66,21 @@ export function AgenciesTable({ agencies, isLoading, onEdit, onDelete }: Agencie
           {agencies.map((agency) => (
             <TableRow key={agency.id} data-testid={`agency-row-${agency.id}`}>
               <TableCell>
-                <div className="font-medium">{agency.agency_name}</div>
+                <Link
+                  href={`/agencies/${agency.id}`}
+                  className="font-medium hover:underline text-left"
+                >
+                  {agency.agency_name}
+                </Link>
                 {agency.address ? (
                   <div className="text-sm text-muted-foreground truncate max-w-xs">{agency.address}</div>
                 ) : null}
               </TableCell>
               <TableCell>{agency.city || "—"}</TableCell>
               <TableCell>{agency.phone || "—"}</TableCell>
+              <TableCell className="text-right font-medium tabular-nums">
+                {agency.ar_count ?? 0}
+              </TableCell>
               <TableCell>
                 <Badge variant={agency.status === "active" ? "default" : "secondary"}>
                   {agency.status}
@@ -82,6 +94,12 @@ export function AgenciesTable({ agencies, isLoading, onEdit, onDelete }: Agencie
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                      <Link href={`/agencies/${agency.id}`} className="flex items-center cursor-pointer">
+                        <Eye className="mr-2 h-4 w-4" />
+                        View Details
+                      </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onEdit(agency)}>
                       <Edit className="mr-2 h-4 w-4" />
                       Edit

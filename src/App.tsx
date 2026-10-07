@@ -17,6 +17,7 @@ import Purchasers from "@/pages/purchasers";
 import PurchaserDetail from "@/pages/purchaser-detail";
 import Companies from "@/pages/companies";
 import Agencies from "@/pages/agencies";
+import AgencyDetail from "@/pages/agency-detail";
 // import Invoices from "@/pages/invoices";
 import InvoiceDetail from "@/pages/invoice-detail";
 import Transactions from "@/pages/transactions";
@@ -117,6 +118,11 @@ function Router() {
                 <Route path="/agencies">
                   <ProtectedRoute>
                     <Agencies />
+                  </ProtectedRoute>
+                </Route>
+                <Route path="/agencies/:id">
+                  <ProtectedRoute>
+                    <AgencyDetail />
                   </ProtectedRoute>
                 </Route>
                 <Route path="/purchasers">

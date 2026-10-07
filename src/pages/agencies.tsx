@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Plus, Search, Landmark, MapPin } from "lucide-react";
-import { AgenciesTable } from "@/components/agencies/agencies-table";
+import { AgenciesTable, type AgencyListItem } from "@/components/agencies/agencies-table";
 import { AgencyFormModal } from "@/components/agencies/agency-form-modal";
 import { AgencyDeleteModal } from "@/components/agencies/agency-delete-modal";
 import type { Agency } from "@shared/schema";
@@ -17,6 +17,7 @@ interface AgencyStats {
 }
 
 export default function AgenciesPage() {
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -39,6 +40,20 @@ export default function AgenciesPage() {
     },
   });
 
+  const { data: arListData } = useQuery<{
+    success: boolean;
+    data: { agency_id?: string | null }[];
+  }>({
+    queryKey: ["/api/account-receivables", "agency-ar-counts"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/account-receivables"), {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      return response.json();
+    },
+  });
+
   const { data: statsData } = useQuery<{ success: boolean; data: AgencyStats }>({
     queryKey: ["/api/agencies/stats"],
     queryFn: async () => {
@@ -51,6 +66,19 @@ export default function AgenciesPage() {
   const agencies = agenciesData?.data || [];
   const stats = statsData?.data || { totalAgencies: 0, activeAgencies: 0, linkedSites: 0 };
 
+  const agenciesWithCounts = useMemo((): AgencyListItem[] => {
+    const countsByAgency = new Map<string, number>();
+    for (const ar of arListData?.data ?? []) {
+      if (ar.agency_id) {
+        countsByAgency.set(ar.agency_id, (countsByAgency.get(ar.agency_id) ?? 0) + 1);
+      }
+    }
+    return agencies.map((agency) => ({
+      ...agency,
+      ar_count: countsByAgency.get(agency.id) ?? (agency as AgencyListItem).ar_count ?? 0,
+    }));
+  }, [agencies, arListData]);
+
   const handleModalClose = () => {
     setIsCreateModalOpen(false);
     setIsEditModalOpen(false);
@@ -60,6 +88,7 @@ export default function AgenciesPage() {
 
   const handleSuccess = () => {
     refetch();
+    queryClient.invalidateQueries({ queryKey: ["/api/account-receivables", "agency-ar-counts"] });
     handleModalClose();
   };
 
@@ -129,7 +158,7 @@ export default function AgenciesPage() {
           </CardHeader>
           <CardContent>
             <AgenciesTable
-              agencies={agencies}
+              agencies={agenciesWithCounts}
               isLoading={isLoading}
               onEdit={(a) => {
                 setSelectedAgency(a);

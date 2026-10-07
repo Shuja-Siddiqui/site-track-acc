@@ -9,17 +9,17 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { 
-  TrendingUp, 
-  TrendingDown, 
-  Minus, 
+import {
+  TrendingUp,
+  TrendingDown,
+  Minus,
   AlertTriangle,
   Package,
   Calendar,
   Hash,
-  DollarSign
 } from "lucide-react";
 import { CopyableId } from "@/components/ui/copyable-id";
+
 interface InventoryHistoryRecord {
   id: string;
   product_id: string;
@@ -30,6 +30,11 @@ interface InventoryHistoryRecord {
   quantity_after: string;
   price_per_unit?: string;
   total_amount?: string;
+  freight_amount?: string | number;
+  freight_per_unit?: string;
+  unit_with_freight?: string;
+  freight_for_line?: string;
+  total_with_freight?: string;
   notes?: string;
   created_at: string;
   updated_at: string;
@@ -43,43 +48,46 @@ interface InventoryHistoryTableProps {
 }
 
 export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTableProps) {
-  const formatCurrency = (amount: string) => {
-    return new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
+  const formatCurrency = (amount: string | number | undefined | null) => {
+    if (amount === undefined || amount === null || amount === "") return "-";
+    const n = parseFloat(String(amount));
+    if (!Number.isFinite(n)) return "-";
+    return new Intl.NumberFormat("en-PK", {
+      style: "currency",
+      currency: "PKR",
       minimumFractionDigits: 2,
-    }).format(parseFloat(amount));
+    }).format(n);
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    return new Date(date).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   };
 
   const getMovementTypeDetails = (quantityChange: string) => {
     const quantity = parseFloat(quantityChange);
     if (quantity > 0) {
-      return { 
-        color: 'bg-emerald-100 text-emerald-800', 
-        icon: <TrendingUp className="w-4 h-4" />, 
-        label: 'In' 
+      return {
+        color: "bg-emerald-100 text-emerald-800",
+        icon: <TrendingUp className="w-4 h-4" />,
+        label: "In",
       };
     } else if (quantity < 0) {
-      return { 
-        color: 'bg-red-100 text-red-800', 
-        icon: <TrendingDown className="w-4 h-4" />, 
-        label: 'Out' 
+      return {
+        color: "bg-red-100 text-red-800",
+        icon: <TrendingDown className="w-4 h-4" />,
+        label: "Out",
       };
     } else {
-      return { 
-        color: 'bg-gray-100 text-gray-800', 
-        icon: <Minus className="w-4 h-4" />, 
-        label: 'No Change' 
+      return {
+        color: "bg-gray-100 text-gray-800",
+        icon: <Minus className="w-4 h-4" />,
+        label: "No Change",
       };
     }
   };
@@ -143,11 +151,20 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       After
                     </TableHead>
-                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">
                       Unit Rate
                     </TableHead>
-                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Total Amount
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">
+                      Freight / Unit
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">
+                      Unit + Freight
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">
+                      Product Amount
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">
+                      Total + Freight
                     </TableHead>
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Date
@@ -157,8 +174,9 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                 <TableBody>
                   {history.map((record) => {
                     const movementDetails = getMovementTypeDetails(record.quantity_change);
+                    const isPurchase = record.type === "purchase";
                     return (
-                      <TableRow 
+                      <TableRow
                         key={record.id}
                         className="hover:bg-muted/30 transition-colors"
                         data-testid={`history-row-${record.id}`}
@@ -173,11 +191,14 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
                           <div className="flex items-center space-x-2">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${movementDetails.color}`}>
+                            <div
+                              className={`w-8 h-8 rounded-full flex items-center justify-center ${movementDetails.color}`}
+                            >
                               {movementDetails.icon}
                             </div>
                             <span className="text-sm font-medium text-foreground">
-                              {parseFloat(record.quantity_change) > 0 ? '+' : ''}{record.quantity_change}
+                              {parseFloat(record.quantity_change) > 0 ? "+" : ""}
+                              {record.quantity_change}
                             </span>
                           </div>
                         </TableCell>
@@ -187,11 +208,28 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {record.quantity_after}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm font-medium text-foreground">
-                          {record.price_per_unit ? formatCurrency(record.price_per_unit) : '-'}
+                        <TableCell className="whitespace-nowrap text-sm font-medium text-foreground text-right tabular-nums">
+                          {record.price_per_unit ? formatCurrency(record.price_per_unit) : "-"}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm font-medium text-foreground">
-                          {record.total_amount ? formatCurrency(record.total_amount) : '-'}
+                        <TableCell className="whitespace-nowrap text-sm text-right tabular-nums">
+                          {isPurchase ? formatCurrency(record.freight_per_unit ?? "0") : "-"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm font-medium text-right tabular-nums">
+                          {isPurchase && record.unit_with_freight
+                            ? formatCurrency(record.unit_with_freight)
+                            : record.price_per_unit
+                              ? formatCurrency(record.price_per_unit)
+                              : "-"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm font-medium text-foreground text-right tabular-nums">
+                          {record.total_amount ? formatCurrency(record.total_amount) : "-"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm font-medium text-right tabular-nums">
+                          {isPurchase && record.total_with_freight
+                            ? formatCurrency(record.total_with_freight)
+                            : record.total_amount
+                              ? formatCurrency(record.total_amount)
+                              : "-"}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           <div className="flex items-center space-x-1">
@@ -210,6 +248,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
             <div className="md:hidden space-y-3">
               {history.map((record) => {
                 const movementDetails = getMovementTypeDetails(record.quantity_change);
+                const isPurchase = record.type === "purchase";
                 return (
                   <div key={record.id} className="border rounded-lg p-4 space-y-2 bg-card">
                     <div className="flex items-center justify-between">
@@ -220,11 +259,14 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                       <Badge variant="outline" className="capitalize text-xs">
                         {record.type}
                       </Badge>
-                      <div className={`w-6 h-6 rounded-full flex items-center justify-center ${movementDetails.color}`}>
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center ${movementDetails.color}`}
+                      >
                         {movementDetails.icon}
                       </div>
                       <span className="text-sm font-medium text-foreground">
-                        {parseFloat(record.quantity_change) > 0 ? '+' : ''}{record.quantity_change}
+                        {parseFloat(record.quantity_change) > 0 ? "+" : ""}
+                        {record.quantity_change}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">
@@ -239,13 +281,39 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                       <div>
                         <span className="text-xs text-muted-foreground">Unit Rate</span>
                         <div className="text-xs font-medium">
-                          {record.price_per_unit ? formatCurrency(record.price_per_unit) : '-'}
+                          {record.price_per_unit ? formatCurrency(record.price_per_unit) : "-"}
                         </div>
                       </div>
                       <div>
-                        <span className="text-xs text-muted-foreground">Total Amount</span>
+                        <span className="text-xs text-muted-foreground">Freight / Unit</span>
                         <div className="text-xs font-medium">
-                          {record.total_amount ? formatCurrency(record.total_amount) : '-'}
+                          {isPurchase ? formatCurrency(record.freight_per_unit ?? "0") : "-"}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground">Unit + Freight</span>
+                        <div className="text-xs font-medium">
+                          {isPurchase && record.unit_with_freight
+                            ? formatCurrency(record.unit_with_freight)
+                            : record.price_per_unit
+                              ? formatCurrency(record.price_per_unit)
+                              : "-"}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground">Product Amount</span>
+                        <div className="text-xs font-medium">
+                          {record.total_amount ? formatCurrency(record.total_amount) : "-"}
+                        </div>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-xs text-muted-foreground">Total + Freight</span>
+                        <div className="text-xs font-medium">
+                          {isPurchase && record.total_with_freight
+                            ? formatCurrency(record.total_with_freight)
+                            : record.total_amount
+                              ? formatCurrency(record.total_amount)
+                              : "-"}
                         </div>
                       </div>
                     </div>
@@ -264,7 +332,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
             </div>
           </>
         )}
-        
+
         {history.length > 0 && (
           <div className="mt-4 pt-4 border-t border-border">
             <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -293,8 +361,3 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
     </Card>
   );
 }
-
-
-
-
-
