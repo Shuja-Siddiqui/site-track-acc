@@ -11,7 +11,6 @@ import {
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -41,7 +40,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
-import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide-react";
+import { Loader2, Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface PurchaseItem {
@@ -87,7 +86,7 @@ function SearchableVendorSelect({ form, accountPayables }: SearchableVendorSelec
       control={form.control}
       name="account_payable_id"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>Account Payable (Vendor) <span className="text-destructive">*</span></FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -170,7 +169,7 @@ function SearchablePurchaserSelect({ form, purchasers, selectedAccountPayableId 
       control={form.control}
       name="purchaser_id"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>Purchaser <span className="text-destructive">*</span></FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -261,7 +260,7 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
       control={form.control}
       name="account_receivable_id"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>Account Receivable (Client) <span className="text-destructive">*</span></FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -345,7 +344,7 @@ function SearchableFromAccountSelect({ form, accounts }: SearchableFromAccountSe
       control={form.control}
       name="source_account_id"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>From Account <span className="text-destructive">*</span></FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -430,7 +429,7 @@ function SearchableFreightAccountSelect({ form, accounts }: SearchableFromAccoun
       control={form.control}
       name="freight_source_account_id"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>
             Freight Paid From Account <span className="text-destructive">*</span>
           </FormLabel>
@@ -493,9 +492,6 @@ function SearchableFreightAccountSelect({ form, accounts }: SearchableFromAccoun
               </Command>
             </PopoverContent>
           </Popover>
-          <FormDescription>
-            Freight amount will be deducted from this cash/bank account
-          </FormDescription>
           <FormMessage />
         </FormItem>
       )}
@@ -524,7 +520,7 @@ function SearchablePaymentModeSelect({ form }: SearchablePaymentModeSelectProps)
       control={form.control}
       name="mode_of_payment"
       render={({ field: formField }) => (
-        <FormItem>
+        <FormItem className="space-y-1">
           <FormLabel>Payment Mode</FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -1432,20 +1428,20 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
         if (!open) onClose();
       }}
     >
-      <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
-        <DialogHeader>
+      <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto p-3 sm:p-4">
+        <DialogHeader className="pb-1">
           <DialogTitle className="text-lg sm:text-xl">Create Purchase</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
             <>
             {/* Transaction Date and Purchase Invoice Number */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField
               control={form.control}
               name="date"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1">
                   <FormLabel>Transaction Date <span className="text-destructive">*</span></FormLabel>
                   <FormControl>
                     <Input
@@ -1463,7 +1459,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
               control={form.control}
               name="purchase_invoice_number"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1">
                   <FormLabel>Purchase Invoice Number</FormLabel>
                   <FormControl>
                     <Input
@@ -1473,16 +1469,13 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                     />
                   </FormControl>
                   <FormMessage />
-                  <p className="text-sm text-muted-foreground">
-                    Leave empty to auto-generate from transaction ID
-                  </p>
                 </FormItem>
               )}
             />
           </div>
 
           {/* Account Payable (Vendor) and Purchaser */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SearchableVendorSelect
               form={form}
               accountPayables={accountPayables}
@@ -1496,12 +1489,12 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
           </div>
 
           {/* Stock destination: Client (dispatch) vs Warehouse */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField
               control={form.control}
               name="stock_destination"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1">
                   <FormLabel>Stock Destination <span className="text-destructive">*</span></FormLabel>
                   <Select
                     onValueChange={(value) => {
@@ -1523,9 +1516,6 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                       <SelectItem value="warehouse">Warehouse (preserve)</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Client leaves warehouse stock and tags the purchase to AR for ledger filters.
-                  </p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -1540,7 +1530,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
           </div>
 
           {stockDestination === 'client' && (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-md border p-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-md border px-3 py-2">
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="record-sale-now"
@@ -1564,7 +1554,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                       value = value.replace(/[^0-9.]/g, '');
                       setSalePaidAmount(value);
                     }}
-                    className="max-w-[160px]"
+                    className="max-w-[160px] h-9"
                   />
                 </div>
               )}
@@ -1574,7 +1564,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
           {/* Purchase Section - only when Account Payable is selected */}
           {selectedAccountPayableId && (
             <Card>
-              <CardHeader>
+              <CardHeader className="py-3 px-4">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base">Purchase Section</CardTitle>
                   <Button
@@ -1591,9 +1581,8 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
               </CardHeader>
               <CardContent className="p-0">
                 {purchaseItems.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground px-4">
-                    <Calculator className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p className="text-sm">No products added yet. Click "Add Product" to start adding items to your purchase.</p>
+                  <div className="text-center py-4 text-muted-foreground px-4">
+                    <p className="text-sm">No products yet. Click "Add Product".</p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto -mx-4 sm:mx-0">
@@ -1643,12 +1632,12 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
           )}
 
             {/* Total Amount & Remaining Payment */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="total_amount"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Total Amount</FormLabel>
                     <FormControl>
                       <Input
@@ -1668,7 +1657,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                 control={form.control}
                 name="remaining_payment"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Remaining Payment</FormLabel>
                     <FormControl>
                       <Input
@@ -1690,22 +1679,18 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                       />
                     </FormControl>
                     <FormMessage />
-                    <p className="text-xs text-muted-foreground">
-                      Negative values indicate overpayment (credit)
-                    </p>
                   </FormItem>
                 )}
               />
             </div>
 
-            {/* Freight section (full width) */}
-            <div className="w-full rounded-md border p-4 space-y-3">
+            {/* Freight section */}
+            <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <FormField
                 control={form.control}
                 name="freight_paid"
                 render={({ field }) => (
-                  <FormItem className="flex flex-row items-center justify-between">
-                    <FormLabel className="text-sm font-medium mb-0">Freight Paid</FormLabel>
+                  <FormItem className="flex flex-row items-center gap-2 space-y-0 pb-2">
                     <FormControl>
                       <Checkbox
                         checked={field.value === true}
@@ -1724,6 +1709,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                         }}
                       />
                     </FormControl>
+                    <FormLabel className="text-sm font-medium mb-0">Freight Paid</FormLabel>
                   </FormItem>
                 )}
               />
@@ -1731,7 +1717,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                 control={form.control}
                 name="freight_amount"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Freight Amount</FormLabel>
                     <FormControl>
                       <Input
@@ -1774,12 +1760,12 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
             </div>
 
             {/* Paid Amount (Advance Payment) and From Account */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="paid_amount"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Paid Amount (Advance Payment)</FormLabel>
                     <FormControl>
                       <Input
@@ -1814,9 +1800,6 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                       />
                     </FormControl>
                     <FormMessage />
-                    <p className="text-xs text-muted-foreground">
-                      Enter the advance payment amount. The remaining amount will be calculated automatically.
-                    </p>
                   </FormItem>
                 )}
               />
@@ -1831,7 +1814,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
             </div>
 
             {/* Payment Mode and Description */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <SearchablePaymentModeSelect
                 form={form}
               />
@@ -1840,13 +1823,15 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
                 control={form.control}
                 name="description"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Description</FormLabel>
                     <FormControl>
                       <Textarea
                         placeholder="Transaction description..."
+                        rows={2}
                         {...field}
                         data-testid="input-description"
+                        className="min-h-[60px] resize-none"
                       />
                     </FormControl>
                     <FormMessage />
@@ -1856,7 +1841,7 @@ export function PurchaseModal({ isOpen, onClose, onSuccess }: PurchaseModalProps
             </div>
             </>
 
-            <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-6 border-t border-border">
+            <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"
