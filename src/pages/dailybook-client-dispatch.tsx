@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { PurchaseModal } from "@/components/dailybooks/purchase/purchase-modal";
+import { ClientDispatchReturnModal } from "@/components/dailybooks/purchase/client-dispatch-return-modal";
 import { PayablesTable } from "@/components/dailybooks/purchase/payables-table";
 import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payable-invoice-view-modal";
 import { PayablePrintModal } from "@/components/dailybooks/purchase/payable-print-modal";
@@ -11,7 +12,7 @@ import { PayableDeleteModal } from "@/components/dailybooks/purchase/payable-del
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CreditCard, Plus, Truck } from "lucide-react";
+import { CreditCard, Plus, Truck, Undo2 } from "lucide-react";
 
 interface Payable {
   id: string;
@@ -64,8 +65,10 @@ const TRANSACTION_REALTIME_KEYS = [["/api/transactions"], ["/api/transactions/st
 
 export default function DailyBookClientDispatch() {
   useRealtimeInvalidation("transactions", TRANSACTION_REALTIME_KEYS);
+  const queryClient = useQueryClient();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -277,13 +280,23 @@ export default function DailyBookClientDispatch() {
             Purchase products and send them directly to a client (optional sale now)
           </p>
         </div>
-        <Button
-          onClick={() => setIsCreateModalOpen(true)}
-          className="flex items-center space-x-2 w-full sm:w-auto"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Purchase to Client</span>
-        </Button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <Button
+            variant="outline"
+            onClick={() => setIsReturnModalOpen(true)}
+            className="flex items-center space-x-2 w-full sm:w-auto"
+          >
+            <Undo2 className="h-4 w-4" />
+            <span>Dispatch Return</span>
+          </Button>
+          <Button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="flex items-center space-x-2 w-full sm:w-auto"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Purchase to Client</span>
+          </Button>
+        </div>
       </div>
 
       <Card className="md:hidden block">
@@ -344,6 +357,20 @@ export default function DailyBookClientDispatch() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         mode="client-dispatch"
+      />
+
+      <ClientDispatchReturnModal
+        isOpen={isReturnModalOpen}
+        onClose={() => setIsReturnModalOpen(false)}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/transactions", "client-dispatch"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/account-receivables"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/account-payables"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/batches"] });
+        }}
       />
 
       <PayableInvoiceViewModal

@@ -272,10 +272,19 @@ export default function AccountPayableDetailPage() {
 
     if (transactionType === 'pay_able') {
       return <Badge className="bg-blue-100 text-blue-800">Payment</Badge>;
-    } else if (transactionType === 'purchase' || transactionType === 'advance_purchase_inventory') {
+    }
+    if (transactionType === 'purchase_return') {
+      return <Badge className="bg-red-100 text-red-800">Purchase Return</Badge>;
+    }
+    if (transactionType === 'advance_purchase_payment') {
+      return <Badge className="bg-slate-100 text-slate-800">Advance Payment</Badge>;
+    }
+    if (transactionType === 'purchase' || transactionType === 'advance_purchase_inventory') {
       return <Badge className="bg-green-100 text-green-800">Purchase</Badge>;
     }
-    return null;
+    return (
+      <Badge variant="outline">{getTransactionTypeLabel(transactionType)}</Badge>
+    );
   };
 
   const getTransactionTypeLabel = (type: string) => {
