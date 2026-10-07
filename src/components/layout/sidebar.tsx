@@ -54,6 +54,7 @@ export function Sidebar() {
   const getDailyBooksSubmenu = () => {
     const allItems: Array<{ name: string; href: string; navKey: NavKey }> = [
       { name: 'Purchase', href: '/dailybook/purchase-invoices', navKey: 'dailybook-purchase' },
+      { name: 'Client Dispatch', href: '/dailybook/client-dispatch', navKey: 'dailybook-dispatch' },
       { name: 'Sale', href: '/dailybook/sale-invoices', navKey: 'dailybook-sale' },
       { name: 'Payments', href: '/dailybook/payments', navKey: 'dailybook-payments' },
       { name: 'Receipts', href: '/dailybook/receipts', navKey: 'dailybook-receipts' },

@@ -100,6 +100,8 @@ export default function DailyBookPurchaseInvoices() {
       const params = new URLSearchParams();
       // Include purchase-related transaction types (excluding advance_purchase_payment which is now on payments page)
       params.append('type', 'purchase,purchase_return,advance_purchase_inventory');
+      // Warehouse stock only — client dispatch has its own dailybook tab
+      params.append('stock_destination', 'warehouse');
       if (filters.account_payable_id) params.append('account_payable_id', filters.account_payable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);
@@ -157,6 +159,7 @@ export default function DailyBookPurchaseInvoices() {
       const params = new URLSearchParams();
       // Include purchase-related transaction types (excluding advance_purchase_payment which is now on payments page)
       params.append('type', 'purchase,purchase_return,advance_purchase_inventory');
+      params.append('stock_destination', 'warehouse');
       if (filters.account_payable_id) params.append('account_payable_id', filters.account_payable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);
@@ -276,7 +279,7 @@ export default function DailyBookPurchaseInvoices() {
         <div className="">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Purchase Invoices</h1>
           <p className="text-muted-foreground">
-            Manage and track all purchase payables
+            Warehouse purchases — stock stays in inventory
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
@@ -432,6 +435,7 @@ export default function DailyBookPurchaseInvoices() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onSuccess={handlePurchaseSuccess}
+        mode="warehouse"
       />
 
       <PayableInvoiceViewModal

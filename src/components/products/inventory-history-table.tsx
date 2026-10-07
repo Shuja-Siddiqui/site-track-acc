@@ -36,6 +36,7 @@ interface InventoryHistoryRecord {
   freight_for_line?: string;
   total_with_freight?: string;
   notes?: string;
+  stock_destination?: string;
   created_at: string;
   updated_at: string;
   transaction_type?: string;
@@ -69,27 +70,57 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
     });
   };
 
-  const getMovementTypeDetails = (quantityChange: string) => {
-    const quantity = parseFloat(quantityChange);
-    if (quantity > 0) {
+  /**
+   * Warehouse before→after when it changes.
+   * Client dispatch leaves warehouse qty unchanged (0→0) while stock moves at the client —
+   * fall back to signed line qty from quantity_change / type.
+   */
+  const getSignedMovement = (record: InventoryHistoryRecord) => {
+    const mapped = parseFloat(String(record.quantity_change ?? 0)) || 0;
+    const before = parseFloat(String(record.quantity_before ?? NaN));
+    const after = parseFloat(String(record.quantity_after ?? NaN));
+    if (Number.isFinite(before) && Number.isFinite(after)) {
+      const warehouseDelta = after - before;
+      if (warehouseDelta !== 0) return warehouseDelta;
+      // Prefer already-signed mapping from product-detail when warehouse didn't move
+      if (mapped !== 0) return mapped;
+    }
+    if (mapped !== 0) return mapped;
+    const txType = String(record.type || "").toLowerCase();
+    const isOutbound =
+      txType.includes("sale") ||
+      txType.includes("dispatch") ||
+      txType === "purchase_return";
+    const absQty = Math.abs(mapped);
+    if (absQty > 0 && isOutbound) return -absQty;
+    return mapped;
+  };
+
+  const getMovementTypeDetails = (signedQty: number) => {
+    if (signedQty > 0) {
       return {
         color: "bg-emerald-100 text-emerald-800",
         icon: <TrendingUp className="w-4 h-4" />,
         label: "In",
       };
-    } else if (quantity < 0) {
+    }
+    if (signedQty < 0) {
       return {
         color: "bg-red-100 text-red-800",
         icon: <TrendingDown className="w-4 h-4" />,
         label: "Out",
       };
-    } else {
-      return {
-        color: "bg-gray-100 text-gray-800",
-        icon: <Minus className="w-4 h-4" />,
-        label: "No Change",
-      };
     }
+    return {
+      color: "bg-gray-100 text-gray-800",
+      icon: <Minus className="w-4 h-4" />,
+      label: "No Change",
+    };
+  };
+
+  const formatSignedQty = (signedQty: number) => {
+    if (signedQty > 0) return `+${signedQty.toFixed(2)}`;
+    return signedQty.toFixed(2);
   };
 
   if (isLoading) {
@@ -173,7 +204,8 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                 </TableHeader>
                 <TableBody>
                   {history.map((record) => {
-                    const movementDetails = getMovementTypeDetails(record.quantity_change);
+                    const signedQty = getSignedMovement(record);
+                    const movementDetails = getMovementTypeDetails(signedQty);
                     const isPurchase = record.type === "purchase";
                     return (
                       <TableRow
@@ -197,8 +229,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                               {movementDetails.icon}
                             </div>
                             <span className="text-sm font-medium text-foreground">
-                              {parseFloat(record.quantity_change) > 0 ? "+" : ""}
-                              {record.quantity_change}
+                              {formatSignedQty(signedQty)}
                             </span>
                           </div>
                         </TableCell>
@@ -247,7 +278,8 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
             {/* Mobile Card View */}
             <div className="md:hidden space-y-3">
               {history.map((record) => {
-                const movementDetails = getMovementTypeDetails(record.quantity_change);
+                const signedQty = getSignedMovement(record);
+                const movementDetails = getMovementTypeDetails(signedQty);
                 const isPurchase = record.type === "purchase";
                 return (
                   <div key={record.id} className="border rounded-lg p-4 space-y-2 bg-card">
@@ -265,8 +297,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                         {movementDetails.icon}
                       </div>
                       <span className="text-sm font-medium text-foreground">
-                        {parseFloat(record.quantity_change) > 0 ? "+" : ""}
-                        {record.quantity_change}
+                        {formatSignedQty(signedQty)}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t">

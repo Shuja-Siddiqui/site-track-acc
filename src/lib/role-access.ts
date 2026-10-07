@@ -12,6 +12,7 @@ export type NavKey =
   | "transactions"
   | "accounts"
   | "dailybook-purchase"
+  | "dailybook-dispatch"
   | "dailybook-sale"
   | "dailybook-payments"
   | "dailybook-receipts"
@@ -43,6 +44,7 @@ export const ROLE_NAV: Record<NavKey, UserRole[]> = {
   transactions: ["admin", "accountant"],
   accounts: ["admin", "accountant"],
   "dailybook-purchase": ["admin", "accountant", "purchaser"],
+  "dailybook-dispatch": ["admin", "accountant", "purchaser"],
   "dailybook-sale": ["admin", "accountant", "seller"],
   "dailybook-payments": ["admin", "accountant", "purchaser"],
   "dailybook-receipts": ["admin", "accountant", "seller"],
@@ -69,6 +71,7 @@ export function pathToNavKey(pathname: string): NavKey | null {
   if (pathname.startsWith("/accounts")) return "accounts";
   if (pathname.startsWith("/dailybook/purchase-invoices")) return "dailybook-purchase";
   if (pathname.startsWith("/dailybook/sale-invoices")) return "dailybook-sale";
+  if (pathname.startsWith("/dailybook/client-dispatch")) return "dailybook-dispatch";
   if (pathname.startsWith("/dailybook/payments")) return "dailybook-payments";
   if (pathname.startsWith("/dailybook/receipts")) return "dailybook-receipts";
   if (pathname.startsWith("/internal-operation")) return "dailybook-internal";
@@ -84,6 +87,7 @@ export function pathToNavKey(pathname: string): NavKey | null {
 export function canAccessNav(role: string | undefined | null, key: NavKey): boolean {
   if (!role) return false;
   const allowed = ROLE_NAV[key];
+  if (!allowed) return false;
   return allowed.includes(role as UserRole);
 }
 

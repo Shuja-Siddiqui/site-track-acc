@@ -32,6 +32,7 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import DailyBookPayments from "@/pages/dailybook-payments";
 import DailyBookReceipts from "@/pages/dailybook-receipts";
 import DailyBookPurchaseInvoices from "./pages/dailybook-purchase-invoices";
+import DailyBookClientDispatch from "./pages/dailybook-client-dispatch";
 import DailyBookSalePageInvoices from "./pages/dailybook-sale-invoices";
 // import DailyBookTransfers from "./pages/dailybook-transfers";
 import AccountPayableLedger from "./pages/account-payable-ledger";
@@ -153,6 +154,11 @@ function Router() {
                 <Route path="/dailybook/purchase-invoices">
                   <ProtectedRoute>
                     <DailyBookPurchaseInvoices />
+                  </ProtectedRoute>
+                </Route>
+                <Route path="/dailybook/client-dispatch">
+                  <ProtectedRoute>
+                    <DailyBookClientDispatch />
                   </ProtectedRoute>
                 </Route>
                 <Route path="/dailybook/sale-invoices">

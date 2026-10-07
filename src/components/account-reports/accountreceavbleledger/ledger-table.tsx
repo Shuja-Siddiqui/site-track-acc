@@ -10,6 +10,11 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+    getArFreightDebitCredit,
+    getArLedgerDebitCredit,
+    isArLedgerTransaction,
+} from "@/lib/ar-ledger-opening-balance";
 
 export interface LedgerTransaction {
     id: string;
@@ -67,64 +72,13 @@ export function AccountReceivableLedgerTable({
         }> = [];
 
         sorted.forEach((tx) => {
-            let debit = 0;
-            let credit = 0;
-
-            // Determine debit/credit based on transaction type
-            // Standard Accounting: Debit = what client owes (increases receivable), Credit = payments received (decreases receivable)
-            // For A/R (Asset): Debit increases asset, Credit decreases asset
-            if (
-                tx.type === "sale" ||
-                tx.type === "Sale" ||
-                tx.type === "SALE" ||
-                tx.type === "receivable_advance" ||
-                tx.type === "advance_sale_inventory" ||
-                tx.type === "advance_sale_payment" // Advance payment from client
-            ) {
-                // Sale/Advance: Debit = total_amount (what client owes - increases receivable), Credit = paid_amount (advance payment received - decreases receivable)
-                // Standard accounting: Debit increases asset, Credit decreases asset
-                // For advance_sale_payment: Debit = 0, Credit = paid_amount (client paid us advance - decreases receivable)
-                const invoiceTotal = Number((tx as any).total_amount ?? tx.amount ?? 0) || 0;
-                const advancePayment = Number((tx as any).paid_amount ?? tx.total_payment ?? 0) || 0;
-                
-                if (tx.type === "advance_sale_payment") {
-                    debit = 0;
-                    credit = advancePayment;
-                } else {
-                    debit = invoiceTotal;
-                    credit = advancePayment;
-                }
-            } else if (
-                tx.type === "receive_able" ||
-                tx.type === "advance_account_receivable_payment"
-            ) {
-                // Receipt from client: reduces receivable (CREDIT)
-                // Standard accounting: Credit decreases asset
-                credit = Number((tx as any).paid_amount ?? tx.amount ?? 0) || 0;
-                debit = 0;
-            } else if (tx.type === "pay_able_client") {
-                // Pay client back (when client has credit/negative balance)
-                // DEBIT = paid_amount (increases balance - reduces credit, moves toward zero)
-                // Works for: partial payment, full payment, or overpayment
-                const paymentAmount = Number((tx as any).paid_amount ?? tx.amount ?? 0) || 0;
-                debit = paymentAmount;
-                credit = 0;
-            } else if (tx.type === "sale_return") {
-                // Sales return / credit note: Debit = -(total_amount), Credit = -(paid_amount)
-                // This shows reversal of the original sale transaction
-                const returnAmount = Number((tx as any).total_amount ?? tx.total_payment ?? tx.amount ?? 0) || 0;
-                const paidAmount = Number((tx as any).paid_amount ?? 0) || 0;
-                debit = -(returnAmount); // Negative of total_amount
-                credit = -(paidAmount); // Negative of paid_amount
-            } else {
-                // Other transaction types: use amount as debit if positive (standard accounting)
-                const amt = Number(tx.amount ?? 0) || 0;
-                if (amt > 0) {
-                    debit = amt;
-                } else if (amt < 0) {
-                    credit = Math.abs(amt);
-                }
+            // Client-dispatch purchases are tagged with account_receivable_id for site filters,
+            // but their book values (and freight) belong on the AP ledger — not AR.
+            if (!isArLedgerTransaction(tx)) {
+                return;
             }
+
+            const { debit, credit } = getArLedgerDebitCredit(tx);
 
             // Standard accounting: balance = previous + debit - credit (for asset accounts)
             running = running + debit - credit;
@@ -136,26 +90,20 @@ export function AccountReceivableLedgerTable({
                 balance: running,
             });
 
-            const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
-            const freightPaid = (tx as any).freight_paid === true;
-            if (freightAmount > 0) {
-                // AR freight row:
-                // - unpaid freight increases receivable (debit only)
-                // - paid freight shown as equal debit+credit for visibility (net zero)
-                const freightDebit = freightAmount;
-                const freightCredit = freightPaid ? freightAmount : 0;
-                running = running + freightDebit - freightCredit;
+            const freight = getArFreightDebitCredit(tx);
+            if (freight) {
+                running = running + freight.freightDebit - freight.freightCredit;
                 displayRows.push({
                     ...tx,
                     id: `${tx.id}-freight`,
                     rowKind: "freight",
                     parentId: tx.id,
                     date: tx.date,
-                    description: freightPaid
-                        ? `Freight Paid (${freightAmount.toFixed(2)})`
-                        : `Freight Remaining (${freightAmount.toFixed(2)})`,
-                    debit: freightDebit,
-                    credit: freightCredit,
+                    description: freight.freightPaid
+                        ? `Freight Paid (${freight.freightAmount.toFixed(2)})`
+                        : `Freight Remaining (${freight.freightAmount.toFixed(2)})`,
+                    debit: freight.freightDebit,
+                    credit: freight.freightCredit,
                     balance: running,
                 });
             }

@@ -38,6 +38,8 @@ import { AccountPayableFormModal } from "@/components/account-payables/account-p
 import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payable-invoice-view-modal";
 import { PayablePrintModal } from "@/components/dailybooks/purchase/payable-print-modal";
 import { useState } from "react";
+import { FreightAmountBadge } from "@/components/transactions/freight-amount-badge";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 interface AccountPayable {
   id: string;
@@ -449,6 +451,7 @@ export default function AccountPayableDetailPage() {
   }
 
   return (
+    <TooltipProvider>
     <div className="max-w-7xl mx-auto space-y-6 p-4 sm:p-6" data-testid="accountPayable-detail-page">
       <div className="space-y-6">
         {/* Header */}
@@ -1021,10 +1024,12 @@ export default function AccountPayableDetailPage() {
                             {getTransactionTypeBadge(payable.transaction?.type)}
                           </TableCell>
                           <TableCell>
-                            <span className="flex items-center gap-1 font-semibold">
-                              {/* <DollarSign className="h-3 w-3" /> */}
-                              {formatCurrency(payable.total_amount ?? payable.amount)}
-                            </span>
+                            <div>
+                              <span className="flex items-center gap-1 font-semibold">
+                                {formatCurrency(payable.total_amount ?? payable.amount)}
+                              </span>
+                              <FreightAmountBadge tx={payable.transaction} />
+                            </div>
                           </TableCell>
                           <TableCell className="text-green-600 font-medium">
                             {formatCurrency(payable.paid_amount ?? payable.total_payment)}
@@ -1073,9 +1078,9 @@ export default function AccountPayableDetailPage() {
                         <div>
                           <span className="text-xs text-muted-foreground">Amount</span>
                           <div className="flex items-center gap-1 font-semibold">
-                            {/* <DollarSign className="h-3 w-3" /> */}
                             {formatCurrency(payable.total_amount ?? payable.amount)}
                           </div>
+                          <FreightAmountBadge tx={payable.transaction} />
                         </div>
                         <div>
                           <span className="text-xs text-muted-foreground">Total Paid</span>
@@ -1158,5 +1163,6 @@ export default function AccountPayableDetailPage() {
         />
       </div>
     </div>
+    </TooltipProvider>
   );
 }

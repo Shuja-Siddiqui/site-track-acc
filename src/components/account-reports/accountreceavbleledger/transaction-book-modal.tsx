@@ -38,13 +38,13 @@ export function TransactionBookModal({
   const tx = data?.data;
 
   const formatCurrency = (amount: string | number | null | undefined) => {
-    if (!amount) return "₨0.00";
-    const num = typeof amount === "string" ? parseFloat(amount) : amount;
+    const num =
+      typeof amount === "number" ? amount : parseFloat(String(amount ?? 0));
     return new Intl.NumberFormat("en-PK", {
       style: "currency",
       currency: "PKR",
       minimumFractionDigits: 2,
-    }).format(num);
+    }).format(Number.isFinite(num) ? num : 0);
   };
 
   const formatDate = (date: string | null | undefined) => {
@@ -57,6 +57,8 @@ export function TransactionBookModal({
   };
 
   if (!isOpen || !transactionId) return null;
+
+  const freightAmount = parseFloat(String(tx?.freight_amount ?? 0)) || 0;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -94,12 +96,23 @@ export function TransactionBookModal({
                 </div>
                 <div className="flex justify-between">
                   <span className="font-medium">Amount</span>
-                  <span>{formatCurrency(tx.amount)}</span>
+                  <span>{formatCurrency(tx.total_amount)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="font-medium">Received</span>
-                  <span>{formatCurrency(tx.total_payment)}</span>
+                  <span className="font-medium">Received / Paid</span>
+                  <span>{formatCurrency(tx.paid_amount)}</span>
                 </div>
+                {freightAmount > 0 && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="font-medium">Freight</span>
+                      <span>
+                        {formatCurrency(freightAmount)}
+                        {tx.freight_paid === true ? " (paid)" : " (remaining)"}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between">
                   <span className="font-medium">Remaining</span>
                   <span>{formatCurrency(tx.remaining_payment)}</span>
@@ -112,5 +125,3 @@ export function TransactionBookModal({
     </Dialog>
   );
 }
-
-

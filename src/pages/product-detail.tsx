@@ -137,26 +137,62 @@ export default function ProductDetail() {
       // Transform transaction_product_junction data to InventoryHistoryRecord format
       const transformedData = {
         ...data,
-        data: (data.data || []).map((record: any) => ({
-          id: record.id,
-          product_id: record.product_id,
-          transaction_id: record.transaction_id,
-          type: record.type || record.transaction_type || 'purchase',
-          quantity_change: record.quantity || '0',
-          quantity_before: record.quantity_before || '0',
-          quantity_after: record.quantity_after || '0',
-          price_per_unit: record.unit_price || record.per_unit_rate || undefined,
-          total_amount: record.total_amount || undefined,
-          freight_amount: record.freight_amount,
-          freight_per_unit: record.freight_per_unit,
-          unit_with_freight: record.unit_with_freight,
-          freight_for_line: record.freight_for_line,
-          total_with_freight: record.total_with_freight,
-          notes: record.notes || undefined,
-          created_at: record.created_at,
-          updated_at: record.updated_at,
-          batch_id: record.batch_id,
-        })),
+        data: (data.data || []).map((record: any) => {
+          const qtyAbs = Math.abs(parseFloat(String(record.quantity ?? 0)) || 0);
+          const before = parseFloat(String(record.quantity_before ?? NaN));
+          const after = parseFloat(String(record.quantity_after ?? NaN));
+          const txType = String(record.type || record.transaction_type || "").toLowerCase();
+          const toClient =
+            record.stock_destination === "client" ||
+            String(record.notes || "").toLowerCase().includes("dispatched to client");
+          const isOutbound =
+            txType.includes("sale") ||
+            txType.includes("dispatch") ||
+            txType === "purchase_return";
+
+          // Warehouse qty delta when available; client-dispatch leaves warehouse unchanged
+          // (before===after) even though stock moved to/from the client — use line qty then.
+          let signedChange = qtyAbs;
+          if (Number.isFinite(before) && Number.isFinite(after)) {
+            const warehouseDelta = after - before;
+            if (warehouseDelta !== 0) {
+              signedChange = warehouseDelta;
+            } else if (qtyAbs > 0) {
+              if (isOutbound || (txType.includes("sale") && toClient)) {
+                signedChange = -qtyAbs;
+              } else if (txType === "purchase" && toClient) {
+                signedChange = qtyAbs; // into client stock (not warehouse)
+              } else {
+                signedChange = 0;
+              }
+            } else {
+              signedChange = 0;
+            }
+          } else {
+            signedChange = isOutbound ? -qtyAbs : qtyAbs;
+          }
+          return {
+            id: record.id,
+            product_id: record.product_id,
+            transaction_id: record.transaction_id,
+            type: record.type || record.transaction_type || "purchase",
+            quantity_change: signedChange.toFixed(2),
+            quantity_before: record.quantity_before || "0",
+            quantity_after: record.quantity_after || "0",
+            price_per_unit: record.unit_price || record.per_unit_rate || undefined,
+            total_amount: record.total_amount || undefined,
+            freight_amount: record.freight_amount,
+            freight_per_unit: record.freight_per_unit,
+            unit_with_freight: record.unit_with_freight,
+            freight_for_line: record.freight_for_line,
+            total_with_freight: record.total_with_freight,
+            notes: record.notes || undefined,
+            stock_destination: record.stock_destination || undefined,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+            batch_id: record.batch_id,
+          };
+        }),
       };
       return transformedData;
     },

@@ -26,6 +26,11 @@ import {
 } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { getApiUrl } from "@/lib/queryClient";
+import {
+  decodeFreightPayer,
+  getFreightPayerDescription,
+  getFreightPayerLabel,
+} from "@/lib/freight-payer";
 
 interface Payable {
   id: string;
@@ -36,6 +41,8 @@ interface Payable {
   remaining_payment: string | number;
   freight_amount?: string | number;
   freight_paid?: boolean;
+  freight_source_account_id?: string | null;
+  freight_source_account_name?: string | null;
   status: 'pending' | 'partial_pending' | 'paid';
   description?: string | null;
   due_date?: string | null;
@@ -76,9 +83,17 @@ interface PayablesTableProps {
   isLoading: boolean;
   onView: (payable: Payable) => void;
   onFiltersChange?: (filters: PayableFilters) => void;
+  /** Client Dispatch: show who paid freight (vendor / company / client) */
+  showFreightPayerColumn?: boolean;
 }
 
-export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: PayablesTableProps) {
+export function PayablesTable({
+  payables,
+  isLoading,
+  onView,
+  onFiltersChange,
+  showFreightPayerColumn = false,
+}: PayablesTableProps) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const todayIso = new Date().toISOString().split("T")[0];
@@ -460,6 +475,11 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[120px] min-w-[120px]">
                           Remaining
                         </TableHead>
+                        {showFreightPayerColumn && (
+                          <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[120px] min-w-[120px]">
+                            Freight paid by
+                          </TableHead>
+                        )}
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
                           Transaction Date
                         </TableHead>
@@ -469,7 +489,7 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={showFreightPayerColumn ? 8 : 7}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
@@ -479,6 +499,7 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                           const invoiceNumber = payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number || '-';
                           const isCopied = copiedInvoiceId === invoiceNumber;
                           const { productRemainingAmount, freightAmount, freightPaidAmount, freightRemainingAmount } = getFreightMeta(payable);
+                          const freightPayer = decodeFreightPayer(payable);
                           
                           return (
                             <TableRow 
@@ -568,6 +589,27 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                                   </div>
                                 )}
                               </TableCell>
+                              {showFreightPayerColumn && (
+                                <TableCell className="whitespace-nowrap text-sm overflow-hidden text-ellipsis">
+                                  {freightPayer ? (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span className="font-medium">{getFreightPayerLabel(freightPayer)}</span>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        <p>{getFreightPayerDescription(freightPayer)}</p>
+                                        {freightPayer === "company" && payable.freight_source_account_name && (
+                                          <p className="text-muted-foreground mt-1">
+                                            Account: {payable.freight_source_account_name}
+                                          </p>
+                                        )}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  ) : (
+                                    <span className="text-muted-foreground">—</span>
+                                  )}
+                                </TableCell>
+                              )}
                               <TableCell className="whitespace-nowrap text-sm text-muted-foreground overflow-hidden text-ellipsis">
                                 {formatDate(payable.transaction?.date || payable.created_at)}
                               </TableCell>
@@ -593,6 +635,7 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                 ) : (
                   filteredPayables.map((payable) => {
                     const { productRemainingAmount, freightAmount, freightPaidAmount, freightRemainingAmount } = getFreightMeta(payable);
+                    const freightPayer = decodeFreightPayer(payable);
                     return (
                     <Card key={payable.id}>
                       <CardContent className="p-4 space-y-3">
@@ -682,6 +725,15 @@ export function PayablesTable({ payables, isLoading, onView, onFiltersChange }: 
                               <p className="text-xs text-muted-foreground">Freight: {formatCurrency(freightRemainingAmount)}</p>
                             )}
                           </div>
+                          {showFreightPayerColumn && (
+                            <div className="col-span-2">
+                              <p className="text-muted-foreground">Freight paid by</p>
+                              <p className="font-medium">{getFreightPayerLabel(freightPayer)}</p>
+                              {freightPayer === "company" && payable.freight_source_account_name && (
+                                <p className="text-xs text-muted-foreground">{payable.freight_source_account_name}</p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </CardContent>
                     </Card>

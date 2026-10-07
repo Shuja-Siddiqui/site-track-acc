@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -15,39 +15,58 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertProductSchema, type InsertProduct, type Product } from "@shared/schema";
 import { Loader2 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import type { Company } from "@shared/schema";
+import {
+  PurchaserSelection,
+  type SelectablePurchaser,
+} from "@/components/products/purchaser-selection";
 
 interface ProductFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  mode: 'create' | 'edit';
+  mode: "create" | "edit";
   product?: Product | null;
 }
 
 export function ProductFormModal({ isOpen, onClose, mode, product }: ProductFormModalProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [selectedPurchasers, setSelectedPurchasers] = useState<SelectablePurchaser[]>([]);
 
-  // Fetch companies for selection
   const { data: companiesResponse } = useQuery<{
     success: boolean;
     data: Company[];
   }>({
-    queryKey: ['/api/companies'],
+    queryKey: ["/api/companies"],
     enabled: isOpen,
   });
 
   const companies = companiesResponse?.data || [];
+
+  const { data: existingPurchasersData } = useQuery<{
+    success: boolean;
+    data: SelectablePurchaser[];
+  }>({
+    queryKey: ["/api/purchaser-products/product", product?.id],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl(`/api/purchaser-products/product/${product?.id}`), {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to fetch purchasers for product");
+      }
+      return await response.json();
+    },
+    enabled: isOpen && mode === "edit" && !!product?.id,
+  });
 
   const form = useForm<InsertProduct>({
     resolver: zodResolver(insertProductSchema),
@@ -65,7 +84,11 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   });
 
   useEffect(() => {
-    if (mode === 'edit' && product) {
+    if (!isOpen) {
+      setSelectedPurchasers([]);
+      return;
+    }
+    if (mode === "edit" && product) {
       form.reset({
         name: product.name,
         brand: product.brand || "",
@@ -77,7 +100,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         company_id: product.company_id || "",
         company_name: product.company_name || "",
       });
-    } else if (mode === 'create') {
+    } else if (mode === "create") {
       form.reset({
         name: "",
         brand: "",
@@ -89,20 +112,78 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         company_id: "",
         company_name: "",
       });
+      setSelectedPurchasers([]);
     }
-  }, [mode, product, form]);
+  }, [mode, product, form, isOpen]);
+
+  useEffect(() => {
+    if (mode === "edit" && existingPurchasersData?.data) {
+      setSelectedPurchasers(existingPurchasersData.data);
+    }
+  }, [mode, existingPurchasersData]);
+
+  const invalidateProductQueries = (productId?: string) => {
+    queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/products/stats"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/purchaser-products"] });
+    if (productId) {
+      queryClient.invalidateQueries({
+        queryKey: ["/api/purchaser-products/product", productId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", productId] });
+    }
+  };
+
+  const syncPurchaserLinks = async (productId: string) => {
+    const current = existingPurchasersData?.data || [];
+    const currentIds = new Set(current.map((p) => p.id));
+    const selectedIds = new Set(selectedPurchasers.map((p) => p.id));
+
+    const toAdd = selectedPurchasers.filter((p) => !currentIds.has(p.id));
+    const toRemove = current.filter((p) => !selectedIds.has(p.id));
+
+    await Promise.all([
+      ...toRemove.map((p) =>
+        apiRequest("DELETE", `/api/purchaser-products/purchaser/${p.id}/product/${productId}`)
+      ),
+      ...toAdd.map((p) =>
+        apiRequest("POST", "/api/purchaser-products", {
+          purchaser_id: p.id,
+          product_id: productId,
+        })
+      ),
+    ]);
+  };
 
   const createMutation = useMutation({
-    mutationFn: (data: InsertProduct) => 
-      apiRequest('POST', '/api/products', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/products'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/products/stats'] });
+    mutationFn: async (data: InsertProduct) => {
+      const created = await apiRequest("POST", "/api/products", data);
+      const productId = created?.data?.id;
+      if (!productId) {
+        throw new Error("Product created but id was missing");
+      }
+      if (selectedPurchasers.length > 0) {
+        await Promise.all(
+          selectedPurchasers.map((p) =>
+            apiRequest("POST", "/api/purchaser-products", {
+              purchaser_id: p.id,
+              product_id: productId,
+            })
+          )
+        );
+      }
+      return created;
+    },
+    onSuccess: (created) => {
+      const productId = created?.data?.id as string | undefined;
+      invalidateProductQueries(productId);
       toast({
         title: "Success",
-        description: "Product created successfully",
+        description:
+          selectedPurchasers.length > 0
+            ? `Product created and linked to ${selectedPurchasers.length} purchaser(s)`
+            : "Product created successfully",
       });
-      // Reset form before closing
       form.reset({
         name: "",
         brand: "",
@@ -114,6 +195,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         company_id: "",
         company_name: "",
       });
+      setSelectedPurchasers([]);
       onClose();
     },
     onError: (error: any) => {
@@ -126,16 +208,19 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: InsertProduct) => 
-      apiRequest('PUT', `/api/products/${product?.id}`, data),
+    mutationFn: async (data: InsertProduct) => {
+      const updated = await apiRequest("PUT", `/api/products/${product?.id}`, data);
+      if (product?.id) {
+        await syncPurchaserLinks(product.id);
+      }
+      return updated;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/products'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/products/stats'] });
+      invalidateProductQueries(product?.id);
       toast({
         title: "Success",
-        description: "Product updated successfully",
+        description: "Product and purchaser links updated successfully",
       });
-      // Reset form before closing
       form.reset({
         name: "",
         brand: "",
@@ -147,6 +232,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         company_id: "",
         company_name: "",
       });
+      setSelectedPurchasers([]);
       onClose();
     },
     onError: (error: any) => {
@@ -163,7 +249,8 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
       form.setError("company_id", { message: "Company is required" });
       toast({
         title: "Missing company link",
-        description: "Every product must belong to a company before it can be used with purchasers and vendors.",
+        description:
+          "Every product must belong to a company before it can be used with purchasers and vendors.",
         variant: "destructive",
       });
       return;
@@ -174,7 +261,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
       data.company_name = selectedCompany.company_name;
     }
 
-    if (mode === 'create') {
+    if (mode === "create") {
       createMutation.mutate(data);
     } else {
       updateMutation.mutate(data);
@@ -184,51 +271,37 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   const isPending = createMutation.isPending || updateMutation.isPending;
   const companyId = form.watch("company_id");
 
-  // Reset form when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      form.reset({
-        name: "",
-        brand: "",
-        unit: "",
-        quantity: 0,
-        current_price: 0,
-        product_category: "",
-        construction_category: "",
-        company_id: "",
-        company_name: "",
-      });
-    }
-  }, [isOpen, form]);
-
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-full max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="product-form-modal">
+      <DialogContent
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+        data-testid="product-form-modal"
+      >
         <DialogHeader>
           <DialogTitle data-testid="modal-title">
-            {mode === 'create' ? 'Create New Product' : 'Edit Product'}
+            {mode === "create" ? "Create Product" : "Edit Product"}
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create' 
-              ? 'Fill in the details to create a new product' 
-              : 'Update the product information'}
-          </p>
         </DialogHeader>
-        
+
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" data-testid="product-form">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Construction Category - First and Required */}
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            className="space-y-3"
+            data-testid="product-form"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="construction_category"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Construction Category <span className="text-destructive">*</span></FormLabel>
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Construction Category <span className="text-destructive">*</span>
+                    </FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger data-testid="select-construction-category">
-                          <SelectValue placeholder="Select construction category" />
+                          <SelectValue placeholder="Select category" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -237,9 +310,6 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                         <SelectItem value="both">Both</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Construction phase category - affects available products
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -249,18 +319,17 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="name"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Product Name <span className="text-destructive">*</span></FormLabel>
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Product Name <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Enter product name"
+                        placeholder="Product name"
                         {...field}
                         data-testid="input-product-name"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Enter the name of the product
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -270,18 +339,15 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="brand"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Brand</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Enter brand name (optional)"
+                        placeholder="Brand"
                         {...field}
                         data-testid="input-brand"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Enter the brand name (optional)
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -291,18 +357,15 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="unit"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Unit</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="e.g., kg, bag, piece, cft, ltr, etc."
+                        placeholder="kg, bag, piece…"
                         {...field}
                         data-testid="input-unit"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Measurement unit (kg, bag, piece, cft, ltr, etc.)
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -312,27 +375,23 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="quantity"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Quantity</FormLabel>
                     <FormControl>
                       <Input
                         type="text"
                         inputMode="decimal"
                         placeholder="0"
-                        value={field.value || ''}
+                        value={field.value || ""}
                         onChange={(e) => {
                           const value = e.target.value;
-                          // Allow numbers and decimal point
-                          if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                            field.onChange(value === '' ? 0 : parseFloat(value) || 0);
+                          if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                            field.onChange(value === "" ? 0 : parseFloat(value) || 0);
                           }
                         }}
                         data-testid="input-quantity"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Can be 0 for out-of-stock items
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -342,19 +401,18 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="current_price"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>Current Price</FormLabel>
                     <FormControl>
                       <Input
                         type="text"
                         inputMode="decimal"
                         placeholder="0.00"
-                        value={field.value || ''}
+                        value={field.value || ""}
                         onChange={(e) => {
                           const value = e.target.value;
-                          // Allow numbers and decimal point
-                          if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                            field.onChange(value === '' ? 0 : parseFloat(value) || 0);
+                          if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                            field.onChange(value === "" ? 0 : parseFloat(value) || 0);
                           }
                         }}
                         data-testid="input-current-price"
@@ -369,18 +427,15 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="product_category"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Product Category</FormLabel>
+                  <FormItem className="space-y-1">
+                    <FormLabel>Category</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="e.g., Construction Materials (optional)"
+                        placeholder="Category"
                         {...field}
                         data-testid="input-product-category"
                       />
                     </FormControl>
-                    <FormDescription>
-                      Optional category for organizing products
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -390,7 +445,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 control={form.control}
                 name="company_id"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="space-y-1">
                     <FormLabel>
                       Company <span className="text-destructive">*</span>
                     </FormLabel>
@@ -418,16 +473,20 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormDescription>
-                      Required — products are filtered by company for purchasers and vendors
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
 
-            <div className="flex justify-end space-x-3 pt-6 border-t border-border">
+            <PurchaserSelection
+              selectedPurchasers={selectedPurchasers}
+              onPurchasersChange={setSelectedPurchasers}
+              companyId={companyId || null}
+              disabled={isPending}
+            />
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"
@@ -443,6 +502,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                     company_id: "",
                     company_name: "",
                   });
+                  setSelectedPurchasers([]);
                   onClose();
                 }}
                 disabled={isPending}
@@ -457,7 +517,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 data-testid="button-save"
               >
                 {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{mode === 'create' ? 'Create Product' : 'Update Product'}</span>
+                <span>{mode === "create" ? "Create Product" : "Update Product"}</span>
               </Button>
             </div>
           </form>

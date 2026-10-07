@@ -16,6 +16,9 @@ import { AccountReceivableFormModal } from "@/components/account-receivables/acc
 import { AccountReceivableDeleteModal } from "@/components/account-receivables/account-receivable-delete-modal";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
+import { FreightAmountBadge } from "@/components/transactions/freight-amount-badge";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { isArLedgerTransaction } from "@/lib/ar-ledger-opening-balance";
 
 interface AccountReceivable {
   id: string;
@@ -82,10 +85,12 @@ export default function AccountReceivableDetailPage() {
       }
       const data = await response.json();
 
-      // Transform transactions to receivables format for compatibility
+      // Client-dispatch purchases also carry account_receivable_id (destination),
+      // but they belong on AP — only show real AR movements (sale / receipt).
+      const arOnly = (data.data || []).filter((tx: any) => isArLedgerTransaction(tx));
       const transformedData = {
         ...data,
-        data: (data.data || []).map((tx: any) => ({
+        data: arOnly.map((tx: any) => ({
           id: tx.id,
           account_receivable_id: tx.account_receivable_id,
           transaction_id: tx.id,
@@ -124,14 +129,14 @@ export default function AccountReceivableDetailPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       params.append('account_receivable_id', accountReceivableId!);
-      params.append('type', 'sale');
 
       const response = await fetch(getApiUrl(`/api/transactions?${params.toString()}`), { credentials: 'include' });
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       const data = await response.json();
-      const transactions = data.data || [];
+      // Exclude purchase / AP rows that only reference this client as stock destination
+      const transactions = (data.data || []).filter((tx: any) => isArLedgerTransaction(tx));
 
       const totalAmount = transactions.reduce((sum: number, tx: any) =>
         sum + parseFloat(tx.total_amount || '0'), 0);
@@ -324,6 +329,7 @@ export default function AccountReceivableDetailPage() {
   }
 
   return (
+    <TooltipProvider>
     <div className="max-w-7xl mx-auto space-y-6 p-4 sm:p-6" data-testid="client-detail-page">
       <div className="space-y-6">
         {/* Header */}
@@ -597,10 +603,12 @@ export default function AccountReceivableDetailPage() {
                             {getTransactionTypeBadge(receivable.transaction?.type)}
                           </TableCell>
                           <TableCell>
-                            <span className="flex items-center gap-1 font-semibold">
-                              {/* <DollarSign className="h-3 w-3" /> */}
-                              {formatCurrency(receivable.total_amount ?? receivable.amount)}
-                            </span>
+                            <div>
+                              <span className="flex items-center gap-1 font-semibold">
+                                {formatCurrency(receivable.total_amount ?? receivable.amount)}
+                              </span>
+                              <FreightAmountBadge tx={receivable.transaction} />
+                            </div>
                           </TableCell>
                           <TableCell className="text-green-600 font-medium">
                             {formatCurrency(receivable.paid_amount ?? receivable.total_payment)}
@@ -649,9 +657,9 @@ export default function AccountReceivableDetailPage() {
                         <div>
                           <span className="text-xs text-muted-foreground">Amount</span>
                           <div className="flex items-center gap-1 font-semibold">
-                            {/* <DollarSign className="h-3 w-3" /> */}
                             {formatCurrency(receivable.total_amount ?? receivable.amount)}
                           </div>
+                          <FreightAmountBadge tx={receivable.transaction} />
                         </div>
                         <div>
                           <span className="text-xs text-muted-foreground">Total Received</span>
@@ -734,5 +742,6 @@ export default function AccountReceivableDetailPage() {
         onSuccess={handleDeleteSuccess}
       />
     </div>
+    </TooltipProvider>
   );
 }

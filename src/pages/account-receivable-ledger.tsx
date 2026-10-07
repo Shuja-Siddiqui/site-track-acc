@@ -6,7 +6,14 @@ import { AccountReceivableLedgerFilters, LedgerFilterValues } from "../component
 import { AccountReceivableLedgerTable, LedgerTransaction } from "../components/account-reports/accountreceavbleledger/ledger-table";
 import { TransactionBookModal } from "../components/account-reports/accountreceavbleledger/transaction-book-modal";
 import { getApiUrl } from "@/lib/queryClient";
-import { buildArLedgerTransactionParams } from "@/lib/ar-ledger-opening-balance";
+import {
+  attachDispatchPurchaseFreightToSales,
+  buildArLedgerTransactionParams,
+  computeArOpeningBalanceFromTransactions,
+  getArFreightDebitCredit,
+  getArLedgerDebitCredit,
+  isArLedgerTransaction,
+} from "@/lib/ar-ledger-opening-balance";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -83,6 +90,22 @@ export default function AccountReceivableLedger() {
       const mainJson = await resMain.json();
       let mainTx: LedgerTransaction[] = mainJson.data ?? [];
 
+      // Opening balance: calculate from all transactions before date_from
+      // Get all transactions for this client (no date filter)
+      const paramsAll = buildArLedgerTransactionParams(filters, false);
+      const resAll = await fetch(getApiUrl(`/api/transactions?${paramsAll.toString()}`), {
+        credentials: "include",
+      });
+      if (!resAll.ok) {
+        throw new Error("Failed to fetch all transactions");
+      }
+      const allJson = await resAll.json();
+      const allTx: any[] = allJson.data ?? [];
+
+      // Attach purchase freight onto paired dispatch sales so Freight shares the sale S# book
+      mainTx = attachDispatchPurchaseFreightToSales(mainTx as any[]) as LedgerTransaction[];
+      const allTxEnriched = attachDispatchPurchaseFreightToSales(allTx);
+
       // Sort transactions by date and created_at to ensure chronological order
       mainTx = mainTx.sort((a, b) => {
         const da = a.date ? new Date(a.date).getTime() : 0;
@@ -96,21 +119,9 @@ export default function AccountReceivableLedger() {
         return ca - cb;
       });
 
-      // Opening balance: calculate from all transactions before date_from
-      // Get all transactions for this client (no date filter)
-      const paramsAll = buildArLedgerTransactionParams(filters, false);
-      const resAll = await fetch(getApiUrl(`/api/transactions?${paramsAll.toString()}`), {
-        credentials: "include",
-      });
-      if (!resAll.ok) {
-        throw new Error("Failed to fetch all transactions");
-      }
-      const allJson = await resAll.json();
-      const allTx: any[] = allJson.data ?? [];
-
       const dateFrom = new Date(filters.date_from);
       dateFrom.setHours(0, 0, 0, 0);
-      const prevTx = allTx.filter((tx) => {
+      const prevTx = allTxEnriched.filter((tx) => {
         if (!tx.date) return false;
         const txDate = new Date(tx.date);
         txDate.setHours(0, 0, 0, 0);
@@ -141,94 +152,9 @@ export default function AccountReceivableLedger() {
         }
       }
 
-      // Calculate opening balance: initial_balance + sum of transactions before start_date
-      let openingBalance = initialBalance;
-      if (prevTx.length > 0) {
-        // Sort by date ascending, then by created_at
-        prevTx.sort((a, b) => {
-          const da = a.date ? new Date(a.date).getTime() : 0;
-          const db = b.date ? new Date(b.date).getTime() : 0;
-          if (da !== db) {
-            return da - db; // Sort by date first
-          }
-          // If dates are the same, sort by created_at
-          const ca = a.created_at ? new Date(a.created_at).getTime() : 0;
-          const cb = b.created_at ? new Date(b.created_at).getTime() : 0;
-          return ca - cb;
-        });
-
-        // Calculate running balance from all previous transactions using standard accounting logic
-        // Formula: SUM(remaining from sales + advances) - SUM(paid_amount from receipts)
-        // Standard Accounting: Debit = what client owes (increases receivable), Credit = payments received (decreases receivable)
-        prevTx.forEach((tx) => {
-          let debit = 0;
-          let credit = 0;
-
-          if (
-            tx.type === 'sale' || 
-            tx.type === 'Sale' || 
-            tx.type === 'SALE' || 
-            tx.type === 'receivable_advance' ||
-            tx.type === 'advance_sale_inventory' ||
-            tx.type === 'advance_sale_payment' // Advance payment from client
-          ) {
-            // Sale/Advance: Debit = total_amount (what client owes - increases receivable), Credit = paid_amount (advance payment received - decreases receivable)
-            // Standard accounting: Debit increases asset, Credit decreases asset
-            // For advance_sale_payment: Debit = 0, Credit = paid_amount (client paid us advance - decreases receivable)
-            const invoiceTotal = Number(tx.total_amount ?? 0) || 0;
-            const advancePayment = Number(tx.paid_amount ?? 0) || 0;
-            
-            if (tx.type === 'advance_sale_payment') {
-              // Advance payment: Debit = 0, Credit = paid_amount (client paid us advance - decreases receivable)
-              debit = 0;
-              credit = advancePayment;
-            } else {
-              // Regular sale: Debit = invoice total (increases receivable), Credit = advance payment (decreases receivable)
-              debit = invoiceTotal;
-              credit = advancePayment;
-            }
-          } else if (tx.type === 'receive_able') {
-            // Receipt: Credit = paid_amount (reduces what client owes - decreases receivable)
-            // Standard accounting: Credit decreases asset
-            const receiptAmount = Number(tx.paid_amount ?? 0) || 0;
-            credit = receiptAmount;
-            debit = 0;
-          } else if (tx.type === 'pay_able_client') {
-            // Pay client back (when client has credit/negative balance)
-            // DEBIT = paid_amount (increases balance - reduces credit, moves toward zero)
-            // Works for: partial payment, full payment, or overpayment
-            const paymentAmount = Number(tx.paid_amount ?? 0) || 0;
-            debit = paymentAmount;
-            credit = 0;
-          } else if (tx.type === 'sale_return') {
-            // Sale Return: Debit = -(total_amount), Credit = -(paid_amount)
-            // Reverses the original sale transaction
-            const returnAmount = Number(tx.total_amount ?? 0) || 0;
-            const paidAmount = Number(tx.paid_amount ?? 0) || 0;
-            debit = -(returnAmount); // Negative of total_amount
-            credit = -(paidAmount); // Negative of paid_amount
-          } else {
-            const amt = Number(tx.total_amount ?? 0) || 0;
-            if (amt > 0) {
-              debit = amt;
-            } else if (amt < 0) {
-              credit = Math.abs(amt);
-            }
-          }
-
-          // Standard accounting: balance = previous + debit - credit (for asset accounts)
-          openingBalance = openingBalance + debit - credit;
-
-          // Freight rule:
-          // - unpaid freight increases receivable opening
-          // - paid freight has no net opening impact
-          const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
-          const freightPaid = (tx as any).freight_paid === true;
-          if (freightAmount > 0 && !freightPaid) {
-            openingBalance += freightAmount;
-          }
-        });
-      }
+      // Calculate opening balance: initial_balance + AR movements before start_date
+      // Purchase / AP-tagged rows are excluded (same rule as ledger table)
+      const openingBalance = computeArOpeningBalanceFromTransactions(prevTx, initialBalance);
 
       return {
         openingBalance,
@@ -319,7 +245,7 @@ export default function AccountReceivableLedger() {
       return '-';
     };
 
-    // Calculate rows with running balance
+    // Calculate rows with running balance (same rules as on-screen AR ledger table)
     let running = data.openingBalance || 0;
     const sorted = [...data.transactions].sort((a, b) => {
       const da = a.date ? new Date(a.date).getTime() : 0;
@@ -334,55 +260,11 @@ export default function AccountReceivableLedger() {
 
     const rows: Array<any> = [];
     sorted.forEach((tx) => {
-      let debit = 0;
-      let credit = 0;
-
-      if (
-        tx.type === "sale" || 
-        tx.type === "Sale" || 
-        tx.type === "SALE" || 
-        tx.type === "receivable_advance" ||
-        tx.type === "advance_sale_inventory"
-      ) {
-        // Sale/Advance: Debit = total_amount (what client owes - increases receivable), Credit = paid_amount (advance payment received - decreases receivable)
-        // Standard accounting: Debit increases asset, Credit decreases asset
-        const invoiceTotal = Number((tx as any).total_amount ?? 0) || 0;
-        const advancePayment = Number((tx as any).paid_amount ?? 0) || 0;
-        debit = invoiceTotal;
-        credit = advancePayment;
-      } else if (tx.type === "advance_sale_payment") {
-        // Advance payment: Credit = paid_amount (reduces what client owes - decreases receivable, same as receive_able)
-        const advancePayment = Number((tx as any).paid_amount ?? 0) || 0;
-        credit = advancePayment;
-        debit = 0;
-      } else if (tx.type === "receive_able") {
-        // Receipt: Credit = paid_amount (reduces what client owes - decreases receivable)
-        // Standard accounting: Credit decreases asset
-        credit = Number((tx as any).paid_amount ?? 0) || 0;
-        debit = 0;
-      } else if (tx.type === "pay_able_client") {
-        // Pay client back (when client has credit/negative balance)
-        // DEBIT = paid_amount (increases balance - reduces credit, moves toward zero)
-        // Works for: partial payment, full payment, or overpayment
-        const paymentAmount = Number((tx as any).paid_amount ?? 0) || 0;
-        debit = paymentAmount;
-        credit = 0;
-      } else if (tx.type === "sale_return") {
-        // Sale Return: Debit = -(total_amount), Credit = -(paid_amount)
-        // Reverses the original sale transaction
-        const returnAmount = Number((tx as any).total_amount ?? 0) || 0;
-        const paidAmount = Number((tx as any).paid_amount ?? 0) || 0;
-        debit = -(returnAmount); // Negative of total_amount
-        credit = -(paidAmount); // Negative of paid_amount
-      } else {
-        const amt = Number((tx as any).total_amount ?? 0) || 0;
-        if (amt > 0) {
-          debit = amt;
-        } else if (amt < 0) {
-          credit = Math.abs(amt);
-        }
+      if (!isArLedgerTransaction(tx)) {
+        return;
       }
 
+      const { debit, credit } = getArLedgerDebitCredit(tx);
       running = running + debit - credit;
       rows.push({
         ...tx,
@@ -392,32 +274,26 @@ export default function AccountReceivableLedger() {
         balance: running,
       });
 
-      const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
-      const freightPaid = (tx as any).freight_paid === true;
-      if (freightAmount > 0) {
-        // Print ledger mirrors screen:
-        // - unpaid freight => debit only (adds receivable)
-        // - paid freight => debit + credit equal (net zero)
-        const freightDebit = freightAmount;
-        const freightCredit = freightPaid ? freightAmount : 0;
-        running = running + freightDebit - freightCredit;
+      const freight = getArFreightDebitCredit(tx);
+      if (freight) {
+        running = running + freight.freightDebit - freight.freightCredit;
         rows.push({
           ...tx,
           id: `${tx.id}-freight`,
           rowKind: "freight",
           date: tx.date,
           parentId: tx.id,
-          description: freightPaid
-            ? `Freight Paid (${freightAmount.toFixed(2)})`
-            : `Freight Remaining (${freightAmount.toFixed(2)})`,
-          debit: freightDebit,
-          credit: freightCredit,
+          description: freight.freightPaid
+            ? `Freight Paid (${freight.freightAmount.toFixed(2)})`
+            : `Freight Remaining (${freight.freightAmount.toFixed(2)})`,
+          debit: freight.freightDebit,
+          credit: freight.freightCredit,
           balance: running,
         });
       }
     });
 
-    const printContent = `
+        const printContent = `
       <!DOCTYPE html>
       <html>
       <head>
