@@ -748,9 +748,9 @@ export default function AccountDetail() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Badge variant="secondary" className="text-xs">
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
                   {filteredTransactions.length} of {transactions.length} transactions
-                </Badge>
+                </span>
               </div>
             </div>
           </div>
