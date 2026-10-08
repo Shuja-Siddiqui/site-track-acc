@@ -38,6 +38,8 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [modeFilter, setModeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const filteredTransactions = transactions.filter((transaction) => {
     const matchesSearch = 
@@ -51,6 +53,13 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
 
     return matchesSearch && matchesType && matchesMode;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedTransactions = filteredTransactions.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const formatCurrency = (amount: string | number | null | undefined) => {
     if (amount === null || amount === undefined || amount === "") return "—";
@@ -287,23 +296,32 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       {/* Filters and Search */}
       <Card data-testid="filters-card">
         <CardContent className="p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="sm:col-span-2 lg:col-span-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+            <div className="space-y-1.5 sm:col-span-2 xl:col-span-1">
               <Label htmlFor="search">Search</Label>
               <Input
                 id="search"
                 type="text"
-                placeholder="Search by ID, description, or account names..."
+                placeholder="Search by ID, description, or account..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setPage(1);
+                }}
                 data-testid="input-search"
-                className="w-full"
+                className="h-9 w-full"
               />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="type-filter">Transaction Type</Label>
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger id="type-filter" data-testid="select-type-filter" className="w-full">
+              <Select
+                value={typeFilter}
+                onValueChange={(value) => {
+                  setTypeFilter(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger id="type-filter" data-testid="select-type-filter" className="h-9 w-full">
                   <SelectValue placeholder="All Types" />
                 </SelectTrigger>
                 <SelectContent>
@@ -319,10 +337,16 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="mode-filter">Payment Mode</Label>
-              <Select value={modeFilter} onValueChange={setModeFilter}>
-                <SelectTrigger id="mode-filter" data-testid="select-mode-filter" className="w-full">
+              <Select
+                value={modeFilter}
+                onValueChange={(value) => {
+                  setModeFilter(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger id="mode-filter" data-testid="select-mode-filter" className="h-9 w-full">
                   <SelectValue placeholder="All Modes" />
                 </SelectTrigger>
                 <SelectContent>
@@ -334,15 +358,38 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end">
-              <Button 
-                variant="secondary" 
+            <div className="space-y-1.5">
+              <Label htmlFor="page-size">Per page</Label>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(value) => {
+                  setPageSize(Number(value));
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger id="page-size" className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="20">20</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="invisible select-none" aria-hidden>
+                Actions
+              </Label>
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setSearchTerm("");
                   setTypeFilter("all_types");
                   setModeFilter("all_modes");
+                  setPage(1);
                 }}
-                className="w-full"
+                className="h-9 w-full"
                 data-testid="button-clear-filters"
               >
                 Clear Filters
@@ -417,7 +464,7 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredTransactions.map((transaction) => (
+                    {paginatedTransactions.map((transaction) => (
                       <TableRow 
                         key={transaction.id}
                         className={`${getTransactionTypeColor(transaction.type)} transition-colors`}
@@ -541,7 +588,7 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
 
               {/* Mobile Card View */}
               <div className="lg:hidden space-y-3 p-4">
-                {filteredTransactions.map((transaction) => (
+                {paginatedTransactions.map((transaction) => (
                   <div key={transaction.id} className="border rounded-lg p-4 space-y-2 bg-card">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2 flex-1 min-w-0">
@@ -687,11 +734,34 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                 ))}
               </div>
 
-              <div className="px-6 py-3 border-t border-border">
-                <div className="flex items-center justify-between">
+              <div className="px-4 sm:px-6 py-3 border-t border-border">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
-                    Showing {filteredTransactions.length} of {transactions.length} transactions
+                    Page {currentPage} of {totalPages} • Showing {paginatedTransactions.length} of{" "}
+                    {filteredTransactions.length} transaction
+                    {filteredTransactions.length === 1 ? "" : "s"}
+                    {filteredTransactions.length !== transactions.length
+                      ? ` (filtered from ${transactions.length})`
+                      : ""}
                   </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
                 </div>
               </div>
             </>
