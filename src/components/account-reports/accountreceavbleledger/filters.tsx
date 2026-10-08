@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -45,12 +44,17 @@ export function AccountReceivableLedgerFilters({
   isLoadingLedger,
 }: FiltersProps) {
   const today = new Date().toISOString().split("T")[0];
+  const defaultFrom = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().split("T")[0];
+  })();
   const [reportMode, setReportMode] = useState<ArReportMode>("site");
   const [agencyId, setAgencyId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [productId, setProductId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(defaultFrom);
+  const [dateTo, setDateTo] = useState(today);
 
   const { data: agenciesResponse, isLoading: isAgenciesLoading } = useQuery({
     queryKey: ["/api/agencies", "ledger-dropdown"],
@@ -123,111 +127,122 @@ export function AccountReceivableLedgerFilters({
     setAgencyId("");
     setAccountId("");
     setProductId("");
-    setDateFrom("");
-    setDateTo("");
+    setDateFrom(defaultFrom);
+    setDateTo(today);
   };
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-4">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 items-end">
-          <div className="space-y-2">
-            <Label>Report type</Label>
-            <Select
-              value={reportMode}
-              onValueChange={(v) => {
-                setReportMode(v as ArReportMode);
-                setAgencyId("");
-                setAccountId("");
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="site">Site (single A/R)</SelectItem>
-                <SelectItem value="agency">Agency (all sites)</SelectItem>
-                <SelectItem value="agency_site">Agency + site</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+      <CardContent className="p-3 sm:p-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+          <Select
+            value={reportMode}
+            onValueChange={(v) => {
+              setReportMode(v as ArReportMode);
+              setAgencyId("");
+              setAccountId("");
+            }}
+          >
+            <SelectTrigger aria-label="Report type" className="w-full sm:w-[170px]">
+              <SelectValue placeholder="Report type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="site">Site (single A/R)</SelectItem>
+              <SelectItem value="agency">Agency (all sites)</SelectItem>
+              <SelectItem value="agency_site">Agency + site</SelectItem>
+            </SelectContent>
+          </Select>
 
           {(reportMode === "agency" || reportMode === "agency_site") && (
-            <div className="space-y-2">
-              <Label>Agency</Label>
-              <Select value={agencyId} onValueChange={setAgencyId} disabled={isAgenciesLoading}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select agency" />
-                </SelectTrigger>
-                <SelectContent>
-                  {agencies.map((agency) => (
-                    <SelectItem key={agency.id} value={agency.id}>
-                      {agency.agency_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {reportMode !== "agency" && (
-            <div className="space-y-2">
-              <Label>Account Receivable (site)</Label>
-              <Select
-                value={accountId}
-                onValueChange={setAccountId}
-                disabled={isAccountsLoading || (reportMode === "agency_site" && !agencyId)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select client site" />
-                </SelectTrigger>
-                <SelectContent>
-                  {filteredAccounts.map((acct) => (
-                    <SelectItem key={acct.id} value={acct.id}>
-                      {acct.name}
-                      {acct.number ? ` (${acct.number})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label>Product (optional)</Label>
-            <Select value={productId || "all"} onValueChange={(v) => setProductId(v === "all" ? "" : v)} disabled={isProductsLoading}>
-              <SelectTrigger>
-                <SelectValue placeholder="All products" />
+            <Select
+              value={agencyId}
+              onValueChange={setAgencyId}
+              disabled={isAgenciesLoading}
+            >
+              <SelectTrigger aria-label="Agency" className="w-full sm:w-[180px]">
+                <SelectValue placeholder="Select agency" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All products</SelectItem>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
+                {agencies.map((agency) => (
+                  <SelectItem key={agency.id} value={agency.id}>
+                    {agency.agency_name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          )}
 
-          <div className="space-y-2">
-            <Label>Date from</Label>
-            <Input type="date" max={today} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          </div>
+          {reportMode !== "agency" && (
+            <Select
+              value={accountId}
+              onValueChange={setAccountId}
+              disabled={isAccountsLoading || (reportMode === "agency_site" && !agencyId)}
+            >
+              <SelectTrigger aria-label="Client site" className="w-full sm:w-[200px]">
+                <SelectValue placeholder="Select client site" />
+              </SelectTrigger>
+              <SelectContent>
+                {filteredAccounts.map((acct) => (
+                  <SelectItem key={acct.id} value={acct.id}>
+                    {acct.name}
+                    {acct.number ? ` (${acct.number})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
 
-          <div className="space-y-2">
-            <Label>Date to</Label>
-            <Input type="date" max={today} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-          </div>
+          <Select
+            value={productId || "all"}
+            onValueChange={(v) => setProductId(v === "all" ? "" : v)}
+            disabled={isProductsLoading}
+          >
+            <SelectTrigger aria-label="Product" className="w-full sm:w-[160px]">
+              <SelectValue placeholder="All products" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All products</SelectItem>
+              {products.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-          <div className="flex gap-2 md:col-span-2 lg:col-span-4">
-            <Button className="flex-1" onClick={handleApply} disabled={!canApply || isLoadingLedger}>
-              View Ledger
-            </Button>
-            <Button type="button" variant="outline" onClick={handleReset} disabled={isLoadingLedger}>
-              Clear
-            </Button>
-          </div>
+          <Input
+            type="date"
+            max={today}
+            aria-label="Date from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="w-full sm:w-[150px]"
+          />
+          <Input
+            type="date"
+            max={today}
+            aria-label="Date to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            className="w-full sm:w-[150px]"
+          />
+
+          <Button
+            className="w-full sm:w-auto h-9"
+            onClick={handleApply}
+            disabled={!canApply || isLoadingLedger}
+          >
+            View Ledger
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto h-9"
+            onClick={handleReset}
+            disabled={isLoadingLedger}
+          >
+            Clear
+          </Button>
         </div>
       </CardContent>
     </Card>

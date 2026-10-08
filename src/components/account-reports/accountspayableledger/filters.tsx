@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -38,11 +37,16 @@ export function AccountPayableLedgerFilters({
   isLoadingLedger,
 }: FiltersProps) {
   const today = new Date().toISOString().split("T")[0];
+  const defaultFrom = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().split("T")[0];
+  })();
   const [accountId, setAccountId] = useState("");
   const [reportMode, setReportMode] = useState<ApReportMode>("general");
   const [productId, setProductId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(defaultFrom);
+  const [dateTo, setDateTo] = useState(today);
 
   const { data: accountsResponse, isLoading: isAccountsLoading } = useQuery({
     queryKey: ["/api/account-payables", "ledger-dropdown"],
@@ -86,109 +90,105 @@ export function AccountPayableLedgerFilters({
     setAccountId("");
     setReportMode("general");
     setProductId("");
-    setDateFrom("");
-    setDateTo("");
+    setDateFrom(defaultFrom);
+    setDateTo(today);
   };
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-4">
-        <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5 items-end">
-          <div className="space-y-2">
-            <Label>Account Payable</Label>
+      <CardContent className="p-3 sm:p-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+          <Select
+            value={accountId}
+            onValueChange={setAccountId}
+            disabled={isAccountsLoading}
+          >
+            <SelectTrigger aria-label="Vendor" className="w-full sm:w-[200px]">
+              <SelectValue placeholder="Select vendor" />
+            </SelectTrigger>
+            <SelectContent>
+              {accounts.map((acct) => (
+                <SelectItem key={acct.id} value={acct.id}>
+                  {acct.name}
+                  {acct.number ? ` (${acct.number})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={reportMode}
+            onValueChange={(v) => setReportMode(v as ApReportMode)}
+          >
+            <SelectTrigger aria-label="Report type" className="w-full sm:w-[170px]">
+              <SelectValue placeholder="Report type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="general">General A/P ledger</SelectItem>
+              <SelectItem value="purchase">Purchase-wise</SelectItem>
+              <SelectItem value="product">Product-wise</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {(reportMode === "product" || productId) && (
             <Select
-              value={accountId}
-              onValueChange={setAccountId}
-              disabled={isAccountsLoading}
+              value={productId || "all"}
+              onValueChange={(v) => setProductId(v === "all" ? "" : v)}
+              disabled={isProductsLoading}
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Select vendor" />
+              <SelectTrigger aria-label="Product" className="w-full sm:w-[160px]">
+                <SelectValue
+                  placeholder={reportMode === "product" ? "Select product" : "All products"}
+                />
               </SelectTrigger>
               <SelectContent>
-                {accounts.map((acct) => (
-                  <SelectItem key={acct.id} value={acct.id}>
-                    {acct.name}
-                    {acct.number ? ` (${acct.number})` : ""}
+                {reportMode !== "product" && (
+                  <SelectItem value="all">All products</SelectItem>
+                )}
+                {products.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Report type</Label>
-            <Select value={reportMode} onValueChange={(v) => setReportMode(v as ApReportMode)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="general">General A/P ledger</SelectItem>
-                <SelectItem value="purchase">Purchase-wise</SelectItem>
-                <SelectItem value="product">Product-wise</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {(reportMode === "product" || productId) && (
-            <div className="space-y-2">
-              <Label>Product</Label>
-              <Select
-                value={productId || "all"}
-                onValueChange={(v) => setProductId(v === "all" ? "" : v)}
-                disabled={isProductsLoading}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={reportMode === "product" ? "Select product" : "Optional"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {reportMode !== "product" && <SelectItem value="all">All products</SelectItem>}
-                  {products.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
           )}
 
-          <div className="space-y-2">
-            <Label>Date from</Label>
-            <Input
-              type="date"
-              max={today}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-          </div>
+          <Input
+            type="date"
+            max={today}
+            aria-label="Date from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="w-full sm:w-[150px]"
+          />
+          <Input
+            type="date"
+            max={today}
+            aria-label="Date to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            className="w-full sm:w-[150px]"
+          />
 
-          <div className="space-y-2">
-            <Label>Date to</Label>
-            <Input
-              type="date"
-              max={today}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
-
-          <div className="flex gap-2 lg:col-span-5">
-            <Button
-              className="flex-1"
-              onClick={handleApply}
-              disabled={!canApply || isLoadingLedger || (reportMode === "product" && !productId)}
-            >
-              View Ledger
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleReset}
-              disabled={isLoadingLedger}
-            >
-              Clear
-            </Button>
-          </div>
+          <Button
+            className="w-full sm:w-auto h-9"
+            onClick={handleApply}
+            disabled={
+              !canApply || isLoadingLedger || (reportMode === "product" && !productId)
+            }
+          >
+            View Ledger
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto h-9"
+            onClick={handleReset}
+            disabled={isLoadingLedger}
+          >
+            Clear
+          </Button>
         </div>
       </CardContent>
     </Card>

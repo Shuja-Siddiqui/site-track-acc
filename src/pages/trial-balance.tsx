@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2 } from "lucide-react";
-import { getApiUrl } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
 
 interface TrialBalanceData {
   debit: {
@@ -54,15 +54,7 @@ export default function TrialBalance() {
     data: TrialBalanceData;
   }>({
     queryKey: ["/api/accounts/trial-balance"],
-    queryFn: async () => {
-      const response = await fetch(getApiUrl("/api/accounts/trial-balance"), {
-        credentials: "include",
-      });
-      if (!response.ok) {
-        throw new Error("Failed to fetch trial balance");
-      }
-      return await response.json();
-    },
+    queryFn: () => apiRequest("GET", "/api/accounts/trial-balance"),
   });
 
   const trialBalance = data?.data;

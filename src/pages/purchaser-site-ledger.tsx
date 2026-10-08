@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -26,10 +25,15 @@ interface FilterState {
 
 export default function PurchaserSiteLedgerPage() {
   const today = new Date().toISOString().split("T")[0];
+  const defaultFrom = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().split("T")[0];
+  })();
   const [purchaserId, setPurchaserId] = useState("");
   const [siteId, setSiteId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(defaultFrom);
+  const [dateTo, setDateTo] = useState(today);
   const [filters, setFilters] = useState<FilterState | null>(null);
   const [trigger, setTrigger] = useState(0);
 
@@ -102,56 +106,77 @@ export default function PurchaserSiteLedgerPage() {
         </div>
 
         <Card>
-          <CardContent className="p-4 grid gap-4 md:grid-cols-2 lg:grid-cols-5 items-end">
-            <div className="space-y-2">
-              <Label>Purchaser</Label>
-              <Select value={purchaserId} onValueChange={(v) => { setPurchaserId(v); setSiteId(""); }}>
-                <SelectTrigger>
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+              <Select
+                value={purchaserId}
+                onValueChange={(v) => {
+                  setPurchaserId(v);
+                  setSiteId("");
+                }}
+              >
+                <SelectTrigger aria-label="Purchaser" className="w-full sm:w-[200px]">
                   <SelectValue placeholder="Select purchaser" />
                 </SelectTrigger>
                 <SelectContent>
                   {purchasers.map((p: { id: string; name: string }) => (
-                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Site (optional)</Label>
-              <Select value={siteId || "all"} onValueChange={(v) => setSiteId(v === "all" ? "" : v)}>
-                <SelectTrigger>
+
+              <Select
+                value={siteId || "all"}
+                onValueChange={(v) => setSiteId(v === "all" ? "" : v)}
+              >
+                <SelectTrigger aria-label="Site" className="w-full sm:w-[180px]">
                   <SelectValue placeholder="All tagged sites" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All tagged sites</SelectItem>
                   {sites.map((s: { id: string; name: string }) => (
-                    <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+
+              <Input
+                type="date"
+                max={today}
+                aria-label="Date from"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-full sm:w-[150px]"
+              />
+              <Input
+                type="date"
+                max={today}
+                aria-label="Date to"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-full sm:w-[150px]"
+              />
+
+              <Button
+                className="w-full sm:w-auto h-9"
+                disabled={!purchaserId || !dateFrom || !dateTo || isFetching}
+                onClick={() => {
+                  setFilters({
+                    purchaser_id: purchaserId,
+                    account_receivable_id: siteId || undefined,
+                    date_from: dateFrom,
+                    date_to: dateTo,
+                  });
+                  setTrigger((t) => t + 1);
+                }}
+              >
+                View
+              </Button>
             </div>
-            <div className="space-y-2">
-              <Label>Date from</Label>
-              <Input type="date" max={today} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>Date to</Label>
-              <Input type="date" max={today} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-            </div>
-            <Button
-              disabled={!purchaserId || !dateFrom || !dateTo || isFetching}
-              onClick={() => {
-                setFilters({
-                  purchaser_id: purchaserId,
-                  account_receivable_id: siteId || undefined,
-                  date_from: dateFrom,
-                  date_to: dateTo,
-                });
-                setTrigger((t) => t + 1);
-              }}
-            >
-              View
-            </Button>
           </CardContent>
         </Card>
 
