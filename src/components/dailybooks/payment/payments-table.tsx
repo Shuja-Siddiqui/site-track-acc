@@ -63,6 +63,27 @@ interface PaymentsTableProps {
   onFiltersChange?: (filters: PaymentFilters) => void;
 }
 
+function getPaymentTypeLabel(type: string | undefined) {
+  if (type === "pay_able") return "AP Payment";
+  if (type === "pay_able_client") return "Client Payment";
+  if (type === "advance_purchase_payment") return "Advance Payment";
+  return type || "N/A";
+}
+
+/** Solid chips with white text so type labels read as clear, interactive tags. */
+function getPaymentTypeBadgeClass(type: string | undefined) {
+  if (type === "pay_able") {
+    return "bg-rose-600 text-white border-rose-600 hover:bg-rose-700";
+  }
+  if (type === "pay_able_client") {
+    return "bg-red-600 text-white border-red-600 hover:bg-red-700";
+  }
+  if (type === "advance_purchase_payment") {
+    return "bg-teal-600 text-white border-teal-600 hover:bg-teal-700";
+  }
+  return "bg-slate-600 text-white border-slate-600 hover:bg-slate-700";
+}
+
 export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: PaymentsTableProps) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -454,18 +475,10 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                               onClick={() => onView(payment)}
                             >
                               <TableCell className="whitespace-nowrap">
-                                <Badge 
-                                  variant={
-                                    payment.type === 'pay_able' ? 'default' :
-                                    payment.type === 'advance_purchase_payment' ? 'secondary' :
-                                    'default'
-                                  }
-                                  className="text-[10px] px-1.5 py-0.5"
+                                <Badge
+                                  className={`text-[10px] px-1.5 py-0.5 border ${getPaymentTypeBadgeClass(payment.type)}`}
                                 >
-                                  {payment.type === 'pay_able' ? 'AP Payment' :
-                                   payment.type === 'pay_able_client' ? 'Client Payment' :
-                                   payment.type === 'advance_purchase_payment' ? 'Advance Payment' :
-                                   payment.type || 'N/A'}
+                                  {getPaymentTypeLabel(payment.type)}
                                 </Badge>
                               </TableCell>
                               <TableCell className="whitespace-nowrap overflow-hidden text-ellipsis">
@@ -564,19 +577,10 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                       >
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
-                            <Badge 
-                              variant={
-                                payment.type === 'pay_able' ? 'default' :
-                                payment.type === 'pay_able_client' ? 'destructive' :
-                                payment.type === 'advance_purchase_payment' ? 'secondary' :
-                                'default'
-                              }
-                              className="text-[10px] px-1.5 py-0.5"
+                            <Badge
+                              className={`text-[10px] px-1.5 py-0.5 border ${getPaymentTypeBadgeClass(payment.type)}`}
                             >
-                              {payment.type === 'pay_able' ? 'AP Payment' :
-                               payment.type === 'pay_able_client' ? 'Client Payment' :
-                               payment.type === 'advance_purchase_payment' ? 'Advance Payment' :
-                               payment.type || 'N/A'}
+                              {getPaymentTypeLabel(payment.type)}
                             </Badge>
                           </div>
 
