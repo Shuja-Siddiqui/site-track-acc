@@ -19,7 +19,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
@@ -113,86 +112,97 @@ export function CreatePayrollModal({ isOpen, onClose, onNext }: CreatePayrollMod
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto p-3 sm:p-4">
+        <DialogHeader className="pb-1">
+          <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
             <Users className="h-5 w-5" />
             Create Payroll
           </DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <FormField
-              control={form.control}
-              name="date"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Date <span className="text-destructive">*</span></FormLabel>
-                  <FormControl>
-                    <Input type="date" max={today} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="date"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Date <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <FormControl>
+                      <Input type="date" max={today} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="mode_of_payment"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Mode of payment <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || "bank_transfer"}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select payment mode" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {MODE_OF_PAYMENT_OPTIONS.map((mode) => (
+                          <SelectItem key={mode.value} value={mode.value}>
+                            {mode.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <FormField
               control={form.control}
               name="source_account_id"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Source Account <span className="text-destructive">*</span></FormLabel>
+                <FormItem className="space-y-1">
+                  <FormLabel>
+                    Pay from <span className="text-destructive">*</span>
+                  </FormLabel>
                   <Select onValueChange={field.onChange} value={field.value || ""}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select source account" />
+                        <SelectValue placeholder="Select account" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {accounts
-                        .filter((acc: any) => acc.status === 'active')
+                        .filter((acc: any) => acc.status === "active")
                         .map((acc: any) => (
                           <SelectItem key={acc.id} value={acc.id}>
-                            {acc.name} ({acc.account_type}) - Balance: {new Intl.NumberFormat('en-PK', {
-                              style: 'currency',
-                              currency: 'PKR',
+                            {acc.name} —{" "}
+                            {new Intl.NumberFormat("en-PK", {
+                              style: "currency",
+                              currency: "PKR",
                               minimumFractionDigits: 2,
                             }).format(acc.balance)}
                           </SelectItem>
                         ))}
                     </SelectContent>
                   </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="paid_amount"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Amount <span className="text-destructive">*</span></FormLabel>
-                  <FormControl>
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      {...field}
-                      value={field.value?.toString() || ''}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                          field.onChange(value);
-                        }
-                      }}
-                    />
-                  </FormControl>
                   {selectedSourceAccount && (
                     <p className="text-xs text-muted-foreground">
-                      Available balance: {new Intl.NumberFormat('en-PK', {
-                        style: 'currency',
-                        currency: 'PKR',
+                      Available:{" "}
+                      {new Intl.NumberFormat("en-PK", {
+                        style: "currency",
+                        currency: "PKR",
                         minimumFractionDigits: 2,
                       }).format(selectedSourceAccount.balance)}
                     </p>
@@ -202,46 +212,50 @@ export function CreatePayrollModal({ isOpen, onClose, onNext }: CreatePayrollMod
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="mode_of_payment"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Payment Mode <span className="text-destructive">*</span></FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value || "bank_transfer"}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="paid_amount"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Amount <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select payment mode" />
-                      </SelectTrigger>
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        {...field}
+                        value={field.value?.toString() || ""}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                            field.onChange(value);
+                          }
+                        }}
+                      />
                     </FormControl>
-                    <SelectContent>
-                      {MODE_OF_PAYMENT_OPTIONS.map((mode) => (
-                        <SelectItem key={mode.value} value={mode.value}>
-                          {mode.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Optional / auto-generated" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Description</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Description will be auto-generated" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-6 border-t border-border">
+            <div className="flex justify-end gap-2 pt-2 border-t">
               <Button
                 type="button"
                 variant="outline"
@@ -251,7 +265,7 @@ export function CreatePayrollModal({ isOpen, onClose, onNext }: CreatePayrollMod
                     paid_amount: "",
                     description: "",
                     mode_of_payment: "bank_transfer",
-                    date: new Date().toISOString().split('T')[0],
+                    date: new Date().toISOString().split("T")[0],
                     source_account_id: "",
                   });
                   onClose();
@@ -260,7 +274,10 @@ export function CreatePayrollModal({ isOpen, onClose, onNext }: CreatePayrollMod
               >
                 Cancel
               </Button>
-              <Button type="submit" className="flex items-center justify-center space-x-2 w-full sm:w-auto">
+              <Button
+                type="submit"
+                className="flex items-center justify-center gap-2 w-full sm:w-auto"
+              >
                 <span>Next</span>
                 <ArrowRight className="w-4 h-4" />
               </Button>

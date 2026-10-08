@@ -19,8 +19,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
@@ -324,62 +322,66 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   return (
     <>
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto p-3 sm:p-4">
+        <DialogHeader className="pb-1">
+          <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
             <DollarSign className="h-5 w-5" />
             Create Receipt
           </DialogTitle>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Date */}
-            <FormField
-              control={form.control}
-              name="date"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Date *</FormLabel>
-                  <FormControl>
-                    <Input type="date" max={today} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="date"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Date <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <FormControl>
+                      <Input type="date" max={today} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-            <div className="space-y-2">
-              <FormLabel>Filter clients by agency (optional)</FormLabel>
-              <Select
-                value={clientAgencyFilter || "all"}
-                onValueChange={(v) => {
-                  setClientAgencyFilter(v === "all" ? "" : v);
-                  form.setValue("account_receivable_id", "");
-                  setSelectionType(null);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All agencies" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All agencies</SelectItem>
-                  {agencies.map((agency: { id: string; agency_name: string }) => (
-                    <SelectItem key={agency.id} value={agency.id}>
-                      {agency.agency_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="space-y-1">
+                <FormLabel>Agency</FormLabel>
+                <Select
+                  value={clientAgencyFilter || "all"}
+                  onValueChange={(v) => {
+                    setClientAgencyFilter(v === "all" ? "" : v);
+                    form.setValue("account_receivable_id", "");
+                    setSelectionType(null);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="All agencies" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All agencies</SelectItem>
+                    {agencies.map((agency: { id: string; agency_name: string }) => (
+                      <SelectItem key={agency.id} value={agency.id}>
+                        {agency.agency_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
-            {/* Account Receivable / Payable Selection */}
             <FormField
               control={form.control}
               name={selectionType === 'client' ? 'account_receivable_id' : 'account_payable_id'}
-              render={({ field }) => (
-                <FormItem className="flex flex-col">
-                  <FormLabel>Account Receivable / Payable *</FormLabel>
+              render={() => (
+                <FormItem className="flex flex-col space-y-1">
+                  <FormLabel>
+                    Client / Vendor <span className="text-destructive">*</span>
+                  </FormLabel>
                   <Popover open={comboboxOpen} onOpenChange={setComboboxOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
@@ -387,7 +389,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                           variant="outline"
                           role="combobox"
                           className={cn(
-                            "w-full justify-between",
+                            "w-full justify-between h-9",
                             !selectedEntityId && "text-muted-foreground"
                           )}
                         >
@@ -398,13 +400,13 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                         </Button>
                       </FormControl>
                     </PopoverTrigger>
-                    <PopoverContent className="w-full p-0" align="start">
+                    <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                       <Command>
                         <CommandInput placeholder="Search clients or vendors..." />
                         <CommandList>
                           <CommandEmpty>No clients or vendors found.</CommandEmpty>
                           {clients.length > 0 && (
-                            <CommandGroup heading="Clients (Account Receivables)">
+                            <CommandGroup heading="Clients">
                               {clients.map((client) => (
                                 <CommandItem
                                   key={client.id}
@@ -418,10 +420,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                                     )}
                                   />
                                   <User className="mr-2 h-4 w-4 text-green-500" />
-                                  <div className="flex-1">
-                                    <div className="font-medium">{client.name}</div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="font-medium truncate">{client.name}</div>
                                     <div className="text-xs text-muted-foreground">
-                                      Balance: {formatCurrency(client.balance)}
+                                      {formatCurrency(client.balance)}
                                     </div>
                                   </div>
                                 </CommandItem>
@@ -431,7 +433,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                           {vendors.length > 0 && (
                             <>
                               {clients.length > 0 && <div className="h-px bg-border my-1" />}
-                              <CommandGroup heading="Vendors (Account Payables)">
+                              <CommandGroup heading="Vendors">
                                 {vendors.map((vendor) => (
                                   <CommandItem
                                     key={vendor.id}
@@ -445,10 +447,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                                       )}
                                     />
                                     <Building2 className="mr-2 h-4 w-4 text-blue-500" />
-                                    <div className="flex-1">
-                                      <div className="font-medium">{vendor.name}</div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="font-medium truncate">{vendor.name}</div>
                                       <div className="text-xs text-muted-foreground">
-                                        Balance: {formatCurrency(vendor.balance)}
+                                        {formatCurrency(vendor.balance)}
                                       </div>
                                     </div>
                                   </CommandItem>
@@ -460,164 +462,160 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                       </Command>
                     </PopoverContent>
                   </Popover>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Balance Display */}
-            {selectedEntity && (
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-muted-foreground">
-                        {selectionType === 'client' ? 'Account Receivable' : 'Account Payable'}:
-                      </span>
-                      <span className="text-sm font-semibold">
-                        {selectedEntity.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t pt-2">
-                      <span className="text-sm font-medium text-muted-foreground">
-                        Balance:
-                      </span>
-                      <span className={`text-lg font-bold ${
-                        selectionType === 'client' 
-                          ? (selectedEntityBalance > 0 ? 'text-orange-600' : 'text-green-600')
-                          : (selectedEntityBalance < 0 ? 'text-orange-600' : 'text-green-600')
-                      }`}>
+                  {selectedEntity && (
+                    <p className="text-xs text-muted-foreground">
+                      Balance:{" "}
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          selectionType === "client"
+                            ? selectedEntityBalance > 0
+                              ? "text-orange-600"
+                              : "text-green-600"
+                            : selectedEntityBalance < 0
+                              ? "text-orange-600"
+                              : "text-green-600"
+                        )}
+                      >
                         {formatCurrency(selectedEntityBalance)}
                       </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+                    </p>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-            {/* Destination Account */}
-            <FormField
-              control={form.control}
-              name="destination_account_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Destination Account (Receive Payment To) *</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value || ""}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select destination account" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accounts
-                        .filter((acc: any) => acc.status === 'active')
-                        .map((acc: any) => (
-                          <SelectItem key={acc.id} value={acc.id}>
-                            {acc.name} ({acc.account_type}) - Balance: {formatCurrency(acc.balance)}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="destination_account_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Receive into <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || ""}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select account" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {accounts
+                          .filter((acc: any) => acc.status === 'active')
+                          .map((acc: any) => (
+                            <SelectItem key={acc.id} value={acc.id}>
+                              {acc.name} — {formatCurrency(acc.balance)}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="mode_of_payment"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Mode of payment <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || "cash"}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select payment mode" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {MODE_OF_PAYMENT_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
                           </SelectItem>
                         ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
-            {/* Receipt Amount */}
-            <FormField
-              control={form.control}
-              name="paid_amount"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Receipt Amount *</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      {...field}
-                      onChange={(e) => {
-                        let value = e.target.value;
-                        value = value.replace(/[^0-9.]/g, '');
-                        const parts = value.split('.');
-                        if (parts.length > 2) {
-                          value = `${parts[0]}.${parts.slice(1).join('')}`;
-                        }
-                        if (value.length > 1 && value.startsWith('0') && !value.startsWith('0.')) {
-                          value = value.replace(/^0+/, '');
-                        }
-                        field.onChange(value);
-                      }}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Mode of Payment */}
-            <FormField
-              control={form.control}
-              name="mode_of_payment"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Mode of Payment *</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value || "cash"}
-                  >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="paid_amount"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Amount <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select payment mode" />
-                      </SelectTrigger>
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        {...field}
+                        onChange={(e) => {
+                          let value = e.target.value;
+                          value = value.replace(/[^0-9.]/g, '');
+                          const parts = value.split('.');
+                          if (parts.length > 2) {
+                            value = `${parts[0]}.${parts.slice(1).join('')}`;
+                          }
+                          if (value.length > 1 && value.startsWith('0') && !value.startsWith('0.')) {
+                            value = value.replace(/^0+/, '');
+                          }
+                          field.onChange(value);
+                        }}
+                      />
                     </FormControl>
-                    <SelectContent>
-                      {MODE_OF_PAYMENT_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-            {/* Description */}
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Description</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Receipt description (optional)"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="Optional"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
-            {/* Action Buttons */}
-            <div className="flex justify-end space-x-3">
+            <div className="flex justify-end gap-2 pt-2 border-t">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onClose}
                 disabled={createReceiptMutation.isPending}
+                className="w-full sm:w-auto"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={createReceiptMutation.isPending}
+                className="w-full sm:w-auto"
               >
                 {createReceiptMutation.isPending ? (
                   <>
@@ -625,10 +623,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                     Creating...
                   </>
                 ) : (
-                  <>
-                    <DollarSign className="mr-2 h-4 w-4" />
-                    Create Receipt
-                  </>
+                  "Create Receipt"
                 )}
               </Button>
             </div>
