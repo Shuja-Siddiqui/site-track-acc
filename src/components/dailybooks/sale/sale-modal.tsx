@@ -1,7 +1,9 @@
 import {
   useEffect,
   useState,
-  useMemo } from "react";
+  useMemo,
+  useRef,
+} from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation,
@@ -47,7 +49,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { cn } from "@/lib/utils";
+import { cn, scrollFormToTop } from "@/lib/utils";
 
 interface BatchWithDetails {
   id: string;
@@ -771,6 +773,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   
   // Confirmation modal state
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const formScrollRef = useRef<HTMLDivElement>(null);
   const [pendingTransaction, setPendingTransaction] = useState<any>(null);
   const [pendingProductsPayload, setPendingProductsPayload] = useState<any[]>([]);
   const [pendingDisplayItems, setPendingDisplayItems] = useState<SaleItem[]>([]);
@@ -1522,7 +1525,10 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   return (
     <>
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        ref={formScrollRef}
+        className="max-w-4xl max-h-[90vh] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Create Sale</DialogTitle>
         </DialogHeader>
@@ -1791,7 +1797,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                 )}
             </div>
 
-            {/* Amount (Advance Payment) */}
+            {/* Payment + party — 2-column to use horizontal space */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField
                 control={form.control}
@@ -1799,7 +1805,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Amount (Advance Payment) 
+                      Amount (Advance Payment)
                       <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
@@ -1811,72 +1817,41 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                         data-testid="input-paid-amount"
                         onChange={(e) => {
                           const value = e.target.value;
-                          // Allow numbers and decimal point
-                          if (value === '' || /^\d*\.?\d*$/.test(value)) {
+                          if (value === "" || /^\d*\.?\d*$/.test(value)) {
                             field.onChange(value);
-                            // Update remaining payment when amount changes
-                            // Allow negative values for overpayments (handled by backend)
                             const enteredAmount = parseFloat(value) || 0;
-                            const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
-                            const freightPaid = form.getValues('freight_paid') === true;
-                            const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
+                            const freightAmount = parseFloat(form.getValues("freight_amount") || "0");
+                            const freightPaid = form.getValues("freight_paid") === true;
+                            const remaining = calculateRemainingWithFreight(
+                              calculatedTotal,
+                              enteredAmount,
+                              freightAmount,
+                              freightPaid
+                            );
                             setRemainingPayment(remaining);
-                            form.setValue('remaining_payment', remaining.toFixed(2));
-                            
-                            // Clear destination_account_id if amount becomes 0
+                            form.setValue("remaining_payment", remaining.toFixed(2));
+
                             if (enteredAmount === 0) {
-                              form.setValue('destination_account_id', '');
-                              form.clearErrors('destination_account_id');
+                              form.setValue("destination_account_id", "");
+                              form.clearErrors("destination_account_id");
                             }
                           }
                         }}
                       />
                     </FormControl>
                     <FormMessage />
-                    <p className="text-sm text-muted-foreground">
-                      Enter the advance payment amount. The remaining amount will be calculated automatically.
-                    </p>
                   </FormItem>
                 )}
               />
-            </div>
 
-            {/* Account Selection */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* To Account (Destination Account) - Only show when advance payment > 0 */}
-              {parseFloat(form.watch('paid_amount') || '0') > 0 && (
-                <SearchableToAccountSelect
-                  form={form}
-                  accounts={accounts}
-                />
-              )}
-
-              {/* Account Receivable */}
               <SearchableAccountReceivableSelect
                 form={form}
                 accountReceivables={accountReceivables}
               />
-            </div>
 
-            {/* Description and Payment Mode */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Description</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="Transaction description..."
-                        {...field}
-                        data-testid="input-description"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {parseFloat(form.watch("paid_amount") || "0") > 0 && (
+                <SearchableToAccountSelect form={form} accounts={accounts} />
+              )}
 
               <FormField
                 control={form.control}
@@ -1898,6 +1873,31 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                         ))}
                       </SelectContent>
                     </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem
+                    className={
+                      parseFloat(form.watch("paid_amount") || "0") > 0
+                        ? "sm:col-span-2"
+                        : undefined
+                    }
+                  >
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Transaction description..."
+                        {...field}
+                        data-testid="input-description"
+                        className="min-h-[80px]"
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1927,6 +1927,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   setSaleItems([]);
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
+                  scrollFormToTop(formScrollRef.current);
                 }}
                 disabled={isPending}
                 className="w-full sm:w-auto"

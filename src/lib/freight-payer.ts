@@ -1,6 +1,23 @@
 /** Who paid freight — stored as freight_paid + freight_source_account_id (no DB column). */
 export type FreightPayer = "vendor" | "company" | "client";
 
+export function encodeFreightPayer(
+  payer: FreightPayer,
+  sourceAccountId?: string | null
+): { freight_paid: boolean; freight_source_account_id: string | null } {
+  if (payer === "vendor") {
+    return { freight_paid: false, freight_source_account_id: null };
+  }
+  if (payer === "company") {
+    return {
+      freight_paid: true,
+      freight_source_account_id: sourceAccountId || null,
+    };
+  }
+  // client paid — no cash / AP / AR freight movement
+  return { freight_paid: true, freight_source_account_id: null };
+}
+
 export function decodeFreightPayer(tx: {
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;

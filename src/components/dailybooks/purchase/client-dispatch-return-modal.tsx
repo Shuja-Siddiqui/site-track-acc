@@ -30,6 +30,10 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/auth-context";
+import {
+  encodeFreightPayer,
+  type FreightPayer,
+} from "@/lib/freight-payer";
 import { Loader2 } from "lucide-react";
 
 type Destination = "warehouse" | "vendor" | "warehouse_then_vendor";
@@ -96,6 +100,10 @@ export function ClientDispatchReturnModal({
   const [destAccountId, setDestAccountId] = useState("");
   const [purchasePaidAmount, setPurchasePaidAmount] = useState("0.00");
 
+  const [freightPayer, setFreightPayer] = useState<FreightPayer>("vendor");
+  const [freightAmount, setFreightAmount] = useState("0.00");
+  const [freightSourceAccountId, setFreightSourceAccountId] = useState("");
+
   const { data: clientsResponse } = useQuery({
     queryKey: ["/api/account-receivables"],
     queryFn: () => apiRequest("GET", "/api/account-receivables"),
@@ -140,6 +148,9 @@ export function ClientDispatchReturnModal({
       setSalePaidAmount("0.00");
       setDestAccountId("");
       setPurchasePaidAmount("0.00");
+      setFreightPayer("vendor");
+      setFreightAmount("0.00");
+      setFreightSourceAccountId("");
     }
   }, [isOpen]);
 
@@ -325,6 +336,20 @@ export function ClientDispatchReturnModal({
       return;
     }
 
+    const freightAmtNum = parseFloat(freightAmount || "0") || 0;
+    if (freightAmtNum > 0 && freightPayer === "company" && !freightSourceAccountId) {
+      toast({
+        title: "Error",
+        description: "Select the account that paid return freight",
+        variant: "destructive",
+      });
+      return;
+    }
+    const freightEncoded =
+      freightAmtNum > 0
+        ? encodeFreightPayer(freightPayer, freightSourceAccountId)
+        : { freight_paid: false, freight_source_account_id: null };
+
     const consign_items = Array.from(selectedConsign).map((id) => {
       const line = consignLines.find((l) => l.id === id)!;
       return {
@@ -398,6 +423,9 @@ export function ClientDispatchReturnModal({
       description: description || undefined,
       user_id: user?.id || undefined,
       mode_of_payment: modeOfPayment,
+      freight_amount: freightAmtNum > 0 ? freightAmtNum.toFixed(2) : "0.00",
+      freight_paid: freightEncoded.freight_paid,
+      freight_source_account_id: freightEncoded.freight_source_account_id,
       consign_items: consign_items.length ? consign_items : undefined,
       sale_return:
         saleReturns.length > 0
@@ -686,6 +714,78 @@ export function ClientDispatchReturnModal({
               </div>
             </div>
           )}
+
+          {/* Return freight — same payer model as Purchase to Client */}
+          <div className="w-full rounded-md border px-3 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="space-y-1">
+              <Label>Freight paid by</Label>
+              <Select
+                value={freightPayer}
+                onValueChange={(value) => {
+                  const payer = value as FreightPayer;
+                  setFreightPayer(payer);
+                  if (payer !== "company") {
+                    setFreightSourceAccountId("");
+                  }
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Who paid return freight?" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="vendor">Vendor</SelectItem>
+                  <SelectItem value="company">Company</SelectItem>
+                  <SelectItem value="client">Client</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Freight Amount</Label>
+              <Input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={freightAmount}
+                onChange={(e) => {
+                  let value = e.target.value.replace(/[^0-9.]/g, "");
+                  const parts = value.split(".");
+                  if (parts.length > 2) {
+                    value = `${parts[0]}.${parts.slice(1).join("")}`;
+                  }
+                  if (value.length > 1 && value.startsWith("0") && !value.startsWith("0.")) {
+                    value = value.replace(/^0+/, "");
+                  }
+                  setFreightAmount(value);
+                  if ((parseFloat(value || "0") || 0) <= 0 || freightPayer !== "company") {
+                    setFreightSourceAccountId("");
+                  }
+                }}
+              />
+            </div>
+            {freightPayer === "company" && (parseFloat(freightAmount || "0") || 0) > 0 && (
+              <div className="space-y-1">
+                <Label>
+                  Freight Paid From Account <span className="text-destructive">*</span>
+                </Label>
+                <Select
+                  value={freightSourceAccountId}
+                  onValueChange={setFreightSourceAccountId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select account that paid freight" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map((a: any) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                        {a.account_number ? ` (${a.account_number})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
 
           <div className="space-y-2">
             <Label>Notes</Label>

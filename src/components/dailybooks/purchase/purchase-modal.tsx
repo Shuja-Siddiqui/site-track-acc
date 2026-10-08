@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -41,7 +41,7 @@ import { insertTransactionSchema, type InsertTransaction } from "@shared/schema"
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
 import { Loader2, Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, scrollFormToTop } from "@/lib/utils";
 import { shouldBillDispatchFreightToClient } from "@/lib/freight-payer";
 
 /** Who paid freight — encoded as freight_paid + freight_source_account_id (no DB column). */
@@ -887,6 +887,7 @@ export function PurchaseModal({
   const [salePaidAmount, setSalePaidAmount] = useState("");
   const [pendingSalePayload, setPendingSalePayload] = useState<any | null>(null);
   const [freightPayer, setFreightPayer] = useState<FreightPayer>("vendor");
+  const formScrollRef = useRef<HTMLDivElement>(null);
 
   const { data: vendorProductsResponse } = useQuery({
     queryKey: ['/api/account-payables', selectedAccountPayableId, 'products'],
@@ -1486,7 +1487,10 @@ export function PurchaseModal({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto p-3 sm:p-4">
+      <DialogContent
+        ref={formScrollRef}
+        className="w-[95vw] max-w-5xl max-h-[90vh] overflow-y-auto p-3 sm:p-4"
+      >
         <DialogHeader className="pb-1">
           <DialogTitle className="text-lg sm:text-xl">
             {isClientDispatch ? "Purchase to Client" : "Create Purchase"}
@@ -1745,9 +1749,9 @@ export function PurchaseModal({
                     <SelectValue placeholder="Who paid freight?" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="vendor">Vendor — I owe vendor; client pays freight back</SelectItem>
-                    <SelectItem value="company">Company — client pays freight back</SelectItem>
-                    <SelectItem value="client">Client paid freight — no books</SelectItem>
+                    <SelectItem value="vendor">Vendor</SelectItem>
+                    <SelectItem value="company">Company</SelectItem>
+                    <SelectItem value="client">Client</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1904,6 +1908,7 @@ export function PurchaseModal({
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
                   setFreightPayer("vendor");
+                  scrollFormToTop(formScrollRef.current);
                 }}
                 disabled={createPurchaseWithProductsMutation.isPending}
                 className="w-full sm:w-auto"

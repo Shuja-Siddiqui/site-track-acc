@@ -9,6 +9,8 @@ import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payabl
 import { PayablePrintModal } from "@/components/dailybooks/purchase/payable-print-modal";
 import { PayableEditModal } from "@/components/dailybooks/purchase/payable-edit-modal";
 import { PayableDeleteModal } from "@/components/dailybooks/purchase/payable-delete-modal";
+import { ReceivableInvoiceViewModal } from "@/components/dailybooks/sale/receivable-invoice-view-modal";
+import { ReceivablePrintModal } from "@/components/dailybooks/sale/receivable-print-modal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +19,8 @@ import { CreditCard, Plus, Truck, Undo2 } from "lucide-react";
 interface Payable {
   id: string;
   account_payable_id: string;
+  account_receivable_id?: string | null;
+  account_receivable_name?: string | null;
   transaction_id: string;
   total_amount: string | number;
   paid_amount: string | number;
@@ -70,13 +74,17 @@ export default function DailyBookClientDispatch() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isReceivableDetailOpen, setIsReceivableDetailOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isReceivablePrintOpen, setIsReceivablePrintOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [selectedPayableId, setSelectedPayableId] = useState<string | null>(null);
   const [selectedPayable, setSelectedPayable] = useState<Payable | null>(null);
+  const [selectedReceivableId, setSelectedReceivableId] = useState<string | null>(null);
+  const [selectedReceivable, setSelectedReceivable] = useState<any | null>(null);
   const [filters, setFilters] = useState<PayableFilters>({});
 
   useEffect(() => {
@@ -87,7 +95,10 @@ export default function DailyBookClientDispatch() {
     queryKey: ["/api/transactions", "client-dispatch", filters, page, pageSize],
     queryFn: async () => {
       const params = new URLSearchParams();
-      params.append("type", "purchase,advance_purchase_inventory");
+      params.append(
+        "type",
+        "purchase,advance_purchase_inventory,purchase_return,sale_return"
+      );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
       if (filters.date_from) params.append("date_from", filters.date_from);
@@ -106,6 +117,7 @@ export default function DailyBookClientDispatch() {
         data: (data.data || []).map((tx: any) => ({
           id: tx.id,
           account_payable_id: tx.account_payable_id,
+          account_receivable_id: tx.account_receivable_id ?? null,
           transaction_id: tx.id,
           total_amount: tx.total_amount || "0.00",
           paid_amount: tx.paid_amount || "0.00",
@@ -122,7 +134,9 @@ export default function DailyBookClientDispatch() {
                 : "pending",
           description: tx.description,
           due_date: tx.date,
-          purchase_invoice_number: tx.purchase_invoice_number,
+          purchase_invoice_number:
+            tx.purchase_invoice_number || tx.sale_invoice_number || null,
+          sale_invoice_number: tx.sale_invoice_number,
           created_at: tx.created_at,
           updated_at: tx.updated_at,
           accountPayable: tx.account_payable_name
@@ -136,7 +150,8 @@ export default function DailyBookClientDispatch() {
             date: tx.date,
             description: tx.description,
             mode_of_payment: tx.mode_of_payment,
-            purchase_invoice_number: tx.purchase_invoice_number,
+            purchase_invoice_number:
+              tx.purchase_invoice_number || tx.sale_invoice_number || null,
             type: tx.type,
           },
           type: tx.type,
@@ -150,7 +165,10 @@ export default function DailyBookClientDispatch() {
     queryKey: ["/api/transactions/stats", "client-dispatch", filters],
     queryFn: async () => {
       const params = new URLSearchParams();
-      params.append("type", "purchase,advance_purchase_inventory");
+      params.append(
+        "type",
+        "purchase,advance_purchase_inventory,purchase_return,sale_return"
+      );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
       if (filters.date_from) params.append("date_from", filters.date_from);
@@ -204,6 +222,11 @@ export default function DailyBookClientDispatch() {
   };
 
   const handleViewPayable = (payable: Payable) => {
+    if (payable.type === "sale_return") {
+      setSelectedReceivableId(payable.id);
+      setIsReceivableDetailOpen(true);
+      return;
+    }
     setSelectedPayableId(payable.id);
     setIsDetailModalOpen(true);
   };
@@ -212,6 +235,16 @@ export default function DailyBookClientDispatch() {
     try {
       const response = await apiRequest("GET", `/api/transactions/${payable.transaction_id}/relations`);
       const tx = response.data;
+      if (payable.type === "sale_return") {
+        setSelectedReceivable({
+          ...payable,
+          amount: payable.total_amount,
+          total_payment: payable.paid_amount,
+          transaction: tx,
+        });
+        setIsReceivablePrintOpen(true);
+        return;
+      }
       const transformedPayable = {
         ...payable,
         transaction: tx,
@@ -383,6 +416,19 @@ export default function DailyBookClientDispatch() {
         onPrint={handlePrintPayable}
       />
 
+      <ReceivableInvoiceViewModal
+        isOpen={isReceivableDetailOpen}
+        onClose={() => {
+          setIsReceivableDetailOpen(false);
+          setSelectedReceivableId(null);
+        }}
+        receivableId={selectedReceivableId}
+        onPrint={(receivable) => {
+          setSelectedReceivable(receivable);
+          setIsReceivablePrintOpen(true);
+        }}
+      />
+
       <PayablePrintModal
         isOpen={isPrintModalOpen}
         onClose={() => {
@@ -391,6 +437,16 @@ export default function DailyBookClientDispatch() {
         }}
         payable={selectedPayable as any}
         keepDetailModalOpen={isDetailModalOpen}
+      />
+
+      <ReceivablePrintModal
+        isOpen={isReceivablePrintOpen}
+        onClose={() => {
+          setIsReceivablePrintOpen(false);
+          setSelectedReceivable(null);
+        }}
+        receivable={selectedReceivable}
+        keepDetailModalOpen={isReceivableDetailOpen}
       />
 
       <PayableEditModal

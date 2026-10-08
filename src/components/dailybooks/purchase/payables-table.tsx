@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +34,7 @@ import {
 interface Payable {
   id: string;
   account_payable_id: string;
+  account_receivable_id?: string | null;
   transaction_id: string;
   total_amount: string | number;
   paid_amount: string | number;
@@ -47,8 +47,10 @@ interface Payable {
   description?: string | null;
   due_date?: string | null;
   purchase_invoice_number?: string | null;
+  sale_invoice_number?: string | null;
   created_at: string;
   updated_at: string;
+  account_receivable_name?: string | null;
   accountPayable?: {
     id: string;
     ap_id?: string;
@@ -200,6 +202,53 @@ export function PayablesTable({
     setLocation(`/account-payables/${accountPayableId}`);
   };
 
+  const handleAccountReceivableClick = (accountReceivableId: string) => {
+    setLocation(`/account-receivables/${accountReceivableId}`);
+  };
+
+  const renderVendorCell = (payable: Payable) => {
+    if (payable.accountPayable?.name && payable.account_payable_id) {
+      return (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleAccountPayableClick(payable.account_payable_id);
+          }}
+          className="text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors truncate max-w-full"
+        >
+          <span className="truncate">{payable.accountPayable.name}</span>
+          <ExternalLink className="w-3 h-3 flex-shrink-0" />
+        </button>
+      );
+    }
+    return <span className="text-muted-foreground">-</span>;
+  };
+
+  const renderClientCell = (payable: Payable) => {
+    if (payable.account_receivable_name && payable.account_receivable_id) {
+      return (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleAccountReceivableClick(payable.account_receivable_id!);
+          }}
+          className="text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors truncate max-w-full"
+        >
+          <span className="truncate">{payable.account_receivable_name}</span>
+          <ExternalLink className="w-3 h-3 flex-shrink-0" />
+        </button>
+      );
+    }
+    if (payable.account_receivable_name) {
+      return (
+        <span className="truncate text-muted-foreground">
+          {payable.account_receivable_name}
+        </span>
+      );
+    }
+    return <span className="text-muted-foreground">-</span>;
+  };
+
   const clearFilters = () => {
     setSearchTerm("");
     setAccountPayableFilter("all_payables");
@@ -235,22 +284,19 @@ export function PayablesTable({
   return (
     <TooltipProvider>
       <div className="space-y-4">
-        {/* Advanced Filters */}
+        {/* Filters */}
       <Card>
-        <CardContent className="p-4 space-y-4">
-          {/* Mobile: Search + Toggle Button */}
-          <div className="flex flex-col sm:hidden gap-3">
-            <div className="w-full">
-              <Label htmlFor="search">Search</Label>
-              <Input
-                id="search"
-                type="text"
-                placeholder="Search by any field: ID, invoice number, vendor, amount, date, type, mode of payment..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full"
-              />
-            </div>
+        <CardContent className="p-3 sm:p-4 space-y-3">
+          <div className="flex flex-col sm:hidden gap-2">
+            <Input
+              id="search"
+              type="text"
+              aria-label="Search"
+              placeholder="Search invoice, vendor, amount…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full"
+            />
             <Button
               type="button"
               variant="outline"
@@ -269,75 +315,66 @@ export function PayablesTable({
             </Button>
           </div>
 
-              {/* Desktop: Search Only */}
           <div className="hidden sm:block w-full">
-            <Label htmlFor="search">Search</Label>
             <Input
-              id="search"
+              id="search-desktop"
               type="text"
-              placeholder="Search by any field: ID, invoice number, vendor, amount, date, type, mode of payment..."
+              aria-label="Search"
+              placeholder="Search invoice, vendor, amount…"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full"
             />
           </div>
 
-          {/* Advanced Filters - Hidden on mobile unless expanded */}
-          <div className={`${isMobileFiltersOpen ? 'block' : 'hidden'} sm:block space-y-4`}>
-            {/* Second Row: Account Payable (Vendor) only - status removed */}
-            <div className="flex flex-col sm:flex-row gap-3 items-end">
-              <div className="w-full sm:w-[200px]">
-                <Label htmlFor="account-payable-filter">Vendor</Label>
-                <Select value={accountPayableFilter} onValueChange={setAccountPayableFilter}>
-                  <SelectTrigger id="account-payable-filter" className="w-full">
-                    <SelectValue placeholder="All Vendors" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all_payables">All Vendors</SelectItem>
-                    {uniqueAccountPayables.map((payable: { id: string; name: string }) => (
-                      <SelectItem key={payable.id} value={payable.id}>
-                        {payable.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            
-            {/* Third Row: Date Range + Quick Filters */}
-            <div className="flex flex-col sm:flex-row gap-3 items-end">
-              <div className="w-full sm:w-[200px]">
-                <Label htmlFor="date-from-filter">Date From</Label>
-                <Input
-                  id="date-from-filter"
-                  type="date"
-                  value={dateFromFilter}
-                  onChange={(e) => {
-                    setDateFromFilter(e.target.value);
-                    setDateFilterMode("all"); // Reset to custom when manually changing dates
-                  }}
-                  className="w-full"
-                />
-              </div>
-              <div className="w-full sm:w-[200px]">
-                <Label htmlFor="date-to-filter">Date To</Label>
-                <Input
-                  id="date-to-filter"
-                  type="date"
-                  value={dateToFilter}
-                  onChange={(e) => {
-                    setDateToFilter(e.target.value);
-                    setDateFilterMode("all"); // Reset to custom when manually changing dates
-                  }}
-                  className="w-full"
-                />
-              </div>
-              {/* Desktop: Pipe-separated filter buttons */}
+          <div className={`${isMobileFiltersOpen ? "block" : "hidden"} sm:block`}>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+              <Select value={accountPayableFilter} onValueChange={setAccountPayableFilter}>
+                <SelectTrigger
+                  id="account-payable-filter"
+                  aria-label="Vendor"
+                  className="w-full sm:w-[180px]"
+                >
+                  <SelectValue placeholder="All Vendors" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all_payables">All Vendors</SelectItem>
+                  {uniqueAccountPayables.map((payable: { id: string; name: string }) => (
+                    <SelectItem key={payable.id} value={payable.id}>
+                      {payable.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Input
+                id="date-from-filter"
+                type="date"
+                aria-label="Date from"
+                value={dateFromFilter}
+                onChange={(e) => {
+                  setDateFromFilter(e.target.value);
+                  setDateFilterMode("all");
+                }}
+                className="w-full sm:w-[150px]"
+              />
+              <Input
+                id="date-to-filter"
+                type="date"
+                aria-label="Date to"
+                value={dateToFilter}
+                onChange={(e) => {
+                  setDateToFilter(e.target.value);
+                  setDateFilterMode("all");
+                }}
+                className="w-full sm:w-[150px]"
+              />
+
               <div className="hidden sm:flex items-center gap-0 border rounded-md overflow-hidden">
                 <Button
                   type="button"
                   variant={dateFilterMode === "all" ? "default" : "ghost"}
-                  className="rounded-none border-0 border-r"
+                  className="rounded-none border-0 border-r h-9"
                   onClick={() => {
                     setDateFromFilter("");
                     setDateToFilter("");
@@ -349,43 +386,39 @@ export function PayablesTable({
                 <Button
                   type="button"
                   variant={dateFilterMode === "week" ? "default" : "ghost"}
-                  className="rounded-none border-0 border-r"
+                  className="rounded-none border-0 border-r h-9"
                   onClick={() => {
                     const today = new Date();
                     const weekAgo = new Date();
                     weekAgo.setDate(today.getDate() - 6);
-                    const fromIso = weekAgo.toISOString().split("T")[0];
-                    const toIso = today.toISOString().split("T")[0];
-                    setDateFromFilter(fromIso);
-                    setDateToFilter(toIso);
+                    setDateFromFilter(weekAgo.toISOString().split("T")[0]);
+                    setDateToFilter(today.toISOString().split("T")[0]);
                     setDateFilterMode("week");
                   }}
                 >
-                  this week
+                  This week
                 </Button>
                 <Button
                   type="button"
                   variant={dateFilterMode === "today" ? "default" : "ghost"}
-                  className="rounded-none"
+                  className="rounded-none h-9"
                   onClick={() => {
-                    const today = new Date();
-                    const iso = today.toISOString().split("T")[0];
+                    const iso = new Date().toISOString().split("T")[0];
                     setDateFromFilter(iso);
                     setDateToFilter(iso);
                     setDateFilterMode("today");
                   }}
                 >
-                  today
+                  Today
                 </Button>
               </div>
-              {/* Mobile: Filter buttons (keep existing mobile UI) */}
+
               <div className="w-full sm:hidden flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant={dateFilterMode === "today" ? "default" : "outline"}
                   onClick={() => {
-                    const today = new Date();
-                    const iso = today.toISOString().split("T")[0];
+                    const iso = new Date().toISOString().split("T")[0];
                     setDateFromFilter(iso);
                     setDateToFilter(iso);
                     setDateFilterMode("today");
@@ -400,14 +433,12 @@ export function PayablesTable({
                     const today = new Date();
                     const weekAgo = new Date();
                     weekAgo.setDate(today.getDate() - 6);
-                    const fromIso = weekAgo.toISOString().split("T")[0];
-                    const toIso = today.toISOString().split("T")[0];
-                    setDateFromFilter(fromIso);
-                    setDateToFilter(toIso);
+                    setDateFromFilter(weekAgo.toISOString().split("T")[0]);
+                    setDateToFilter(today.toISOString().split("T")[0]);
                     setDateFilterMode("week");
                   }}
                 >
-                  This Week
+                  This week
                 </Button>
                 <Button
                   type="button"
@@ -418,19 +449,17 @@ export function PayablesTable({
                     setDateFilterMode("all");
                   }}
                 >
-                  All Time
+                  All time
                 </Button>
               </div>
 
-              <div className="w-full sm:w-auto">
-                <Button 
-                  variant="secondary" 
-                  onClick={clearFilters}
-                  className="w-full sm:w-auto"
-                >
-                  Clear Filters
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                onClick={clearFilters}
+                className="w-full sm:w-auto h-9"
+              >
+                Clear
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -463,9 +492,14 @@ export function PayablesTable({
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[150px] min-w-[150px]">
                           Invoice Number
                         </TableHead>
-                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[200px] min-w-[200px]">
+                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[180px] min-w-[180px]">
                           Vendor
                         </TableHead>
+                        {showFreightPayerColumn && (
+                          <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[180px] min-w-[180px]">
+                            Client
+                          </TableHead>
+                        )}
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[120px] min-w-[120px]">
                           Amount
                         </TableHead>
@@ -489,14 +523,18 @@ export function PayablesTable({
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={showFreightPayerColumn ? 8 : 7}>
+                            <TableCell colSpan={showFreightPayerColumn ? 9 : 7}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
                         ))
                       ) : (
                         filteredPayables.map((payable) => {
-                          const invoiceNumber = payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number || '-';
+                          const invoiceNumber =
+                            payable.purchase_invoice_number ||
+                            payable.sale_invoice_number ||
+                            payable.transaction?.purchase_invoice_number ||
+                            '-';
                           const isCopied = copiedInvoiceId === invoiceNumber;
                           const { productRemainingAmount, freightAmount, freightPaidAmount, freightRemainingAmount } = getFreightMeta(payable);
                           const freightPayer = decodeFreightPayer(payable);
@@ -512,6 +550,7 @@ export function PayablesTable({
                                   variant={
                                     payable.type === 'purchase' ? 'default' :
                                     payable.type === 'purchase_return' ? 'destructive' :
+                                    payable.type === 'sale_return' ? 'destructive' :
                                     payable.type === 'advance_purchase_payment' ? 'secondary' :
                                     payable.type === 'advance_purchase_inventory' ? 'outline' :
                                     'default'
@@ -519,7 +558,8 @@ export function PayablesTable({
                                   className="text-[10px] px-1.5 py-0.5"
                                 >
                                   {payable.type === 'purchase' ? 'Purchase' :
-                                   payable.type === 'purchase_return' ? 'Return' :
+                                   payable.type === 'purchase_return' ? 'Vendor Return' :
+                                   payable.type === 'sale_return' ? 'Dispatch Return' :
                                    payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                    payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
                                    payable.type || 'N/A'}
@@ -550,21 +590,13 @@ export function PayablesTable({
                                 )}
                               </TableCell>
                               <TableCell className="text-sm overflow-hidden text-ellipsis">
-                                {payable.accountPayable?.name ? (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleAccountPayableClick(payable.account_payable_id);
-                                    }}
-                                    className="text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors truncate max-w-full"
-                                  >
-                                    <span className="truncate">{payable.accountPayable.name}</span>
-                                    <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                                  </button>
-                                ) : (
-                                  '-'
-                                )}
+                                {renderVendorCell(payable)}
                               </TableCell>
+                              {showFreightPayerColumn && (
+                                <TableCell className="text-sm overflow-hidden text-ellipsis">
+                                  {renderClientCell(payable)}
+                                </TableCell>
+                              )}
                               <TableCell className="whitespace-nowrap text-sm font-medium overflow-hidden text-ellipsis">
                                 <div>{formatCurrency(payable.total_amount)}</div>
                                 {freightAmount > 0 && (
@@ -646,6 +678,7 @@ export function PayablesTable({
                                 variant={
                                   payable.type === 'purchase' ? 'default' :
                                   payable.type === 'purchase_return' ? 'destructive' :
+                                  payable.type === 'sale_return' ? 'destructive' :
                                   payable.type === 'advance_purchase_payment' ? 'secondary' :
                                   payable.type === 'advance_purchase_inventory' ? 'outline' :
                                   'default'
@@ -653,7 +686,8 @@ export function PayablesTable({
                                 className="text-[10px] px-1.5 py-0.5"
                               >
                                 {payable.type === 'purchase' ? 'Purchase' :
-                                 payable.type === 'purchase_return' ? 'Return' :
+                                 payable.type === 'purchase_return' ? 'Vendor Return' :
+                                 payable.type === 'sale_return' ? 'Dispatch Return' :
                                  payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                  payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
                                  payable.type || 'N/A'}
@@ -673,16 +707,19 @@ export function PayablesTable({
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      const invoiceNumber = payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number;
+                                      const invoiceNumber =
+                                        payable.purchase_invoice_number ||
+                                        payable.sale_invoice_number ||
+                                        payable.transaction?.purchase_invoice_number;
                                       if (invoiceNumber) {
                                         handleCopyInvoiceNumber(invoiceNumber, e);
                                       }
                                     }}
                                     className="flex items-center gap-2 text-sm font-mono text-muted-foreground hover:text-primary transition-colors group"
                                   >
-                                    <span>{payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number || 'No Invoice Number'}</span>
-                                    {payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number ? (
-                                      copiedInvoiceId === (payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number) ? (
+                                    <span>{payable.purchase_invoice_number || payable.sale_invoice_number || payable.transaction?.purchase_invoice_number || 'No Invoice Number'}</span>
+                                    {payable.purchase_invoice_number || payable.sale_invoice_number || payable.transaction?.purchase_invoice_number ? (
+                                      copiedInvoiceId === (payable.purchase_invoice_number || payable.sale_invoice_number || payable.transaction?.purchase_invoice_number) ? (
                                         <Check className="h-3 w-3 text-green-600" />
                                       ) : (
                                         <Copy className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -690,16 +727,25 @@ export function PayablesTable({
                                     ) : null}
                                   </button>
                                 </TooltipTrigger>
-                                {(payable.purchase_invoice_number || payable.transaction?.purchase_invoice_number) && (
+                                {(payable.purchase_invoice_number || payable.sale_invoice_number || payable.transaction?.purchase_invoice_number) && (
                                   <TooltipContent>
                                     <p>Click to copy invoice number</p>
                                   </TooltipContent>
                                 )}
                               </Tooltip>
                             </div>
-                            <p className="text-sm font-medium">
-                              {payable.accountPayable?.name || 'Unknown Vendor'}
-                            </p>
+                            <div className="text-sm space-y-0.5">
+                              <div>
+                                <span className="text-muted-foreground">Vendor: </span>
+                                {renderVendorCell(payable)}
+                              </div>
+                              {showFreightPayerColumn && (
+                                <div>
+                                  <span className="text-muted-foreground">Client: </span>
+                                  {renderClientCell(payable)}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                         
