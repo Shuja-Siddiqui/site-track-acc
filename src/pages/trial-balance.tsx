@@ -10,12 +10,15 @@ interface TrialBalanceData {
     accountReceivablesPositive: Array<{ id: string; name: string; balance: number }>;
     advanceToSuppliers: Array<{ id: string; name: string; balance: number }>;
     inventory: number;
+    purchaseFreightIn?: number;
     payrollExpense: number;
     fixedUtilityExpense: number;
     fixedExpense: number;
     miscellaneousExpense: number;
     otherExpense: number;
     lostAndDamageExpense: number;
+    freightPaid?: number;
+    freightExpense?: number; // alias of freightPaid
     expenses: number; // Total for backward compatibility
     total: number;
   };
@@ -57,7 +60,28 @@ export default function TrialBalance() {
     queryFn: () => apiRequest("GET", "/api/accounts/trial-balance"),
   });
 
+  // Same Freight Paid figure as dashboard card
+  const { data: txStatsData } = useQuery<{
+    success: boolean;
+    data: { freightPaidTotal?: number; freightPaidCount?: number };
+  }>({
+    queryKey: ["/api/transactions/stats"],
+    queryFn: () => apiRequest("GET", "/api/transactions/stats"),
+  });
+
   const trialBalance = data?.data;
+  const freightPaidTotal = Number(txStatsData?.data?.freightPaidTotal || 0);
+  const freightPaidCount = Number(txStatsData?.data?.freightPaidCount || 0);
+
+  // Prefer dashboard stats freight; fall back to trial-balance payload
+  const backendFreight = Number(
+    trialBalance?.debit.freightPaid ?? trialBalance?.debit.freightExpense ?? 0
+  );
+  const freightPaid = freightPaidTotal || backendFreight;
+  const debitTotal =
+    Number(trialBalance?.debit.total || 0) - backendFreight + freightPaid;
+  const creditTotal = Number(trialBalance?.credit.total || 0);
+  const difference = debitTotal - creditTotal;
 
   if (isLoading) {
     return (
@@ -93,6 +117,23 @@ export default function TrialBalance() {
             Complete trial balance showing all accounts, transactions, and balances
           </p>
         </div>
+
+        {freightPaid > 0 && (
+          <Card>
+            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+              <div>
+                <p className="text-sm text-muted-foreground">Freight Paid</p>
+                <p className="text-xl font-semibold tabular-nums">{formatCurrency(freightPaid)}</p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Same as dashboard
+                {freightPaidCount > 0
+                  ? ` · ${freightPaidCount} transaction${freightPaidCount === 1 ? "" : "s"}`
+                  : ""}
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Trial Balance Table */}
         <Card>
@@ -185,11 +226,27 @@ export default function TrialBalance() {
                     </>
                   )}
 
-                  {/* Inventory */}
+                  {/* Inventory (includes purchase freight-in) */}
                   {trialBalance && trialBalance.debit.inventory > 0 && (
                     <tr className="border-b">
-                      <td className="p-2 pl-6">Inventory</td>
+                      <td className="p-2 pl-6">
+                        Inventory
+                        {(trialBalance.debit.purchaseFreightIn || 0) > 0 && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            incl. freight-in {formatCurrency(trialBalance.debit.purchaseFreightIn || 0)}
+                          </span>
+                        )}
+                      </td>
                       <td className="text-right p-2">{formatCurrency(trialBalance.debit.inventory)}</td>
+                      <td className="text-right p-2">-</td>
+                    </tr>
+                  )}
+
+                  {/* Freight Paid — same amount as dashboard /api/transactions/stats */}
+                  {freightPaid > 0 && (
+                    <tr className="border-b">
+                      <td className="p-2 pl-6">Freight Paid</td>
+                      <td className="text-right p-2">{formatCurrency(freightPaid)}</td>
                       <td className="text-right p-2">-</td>
                     </tr>
                   )}
@@ -253,7 +310,7 @@ export default function TrialBalance() {
                   {/* DEBIT TOTAL */}
                   <tr className="bg-muted font-bold border-t-2 border-b-2">
                     <td className="p-3">TOTAL DEBIT</td>
-                    <td className="text-right p-3">{formatCurrency(trialBalance?.debit.total || 0)}</td>
+                    <td className="text-right p-3">{formatCurrency(debitTotal)}</td>
                     <td className="text-right p-3">-</td>
                   </tr>
 
@@ -322,18 +379,18 @@ export default function TrialBalance() {
                   </tr>
 
                   {/* DIFFERENCE */}
-                  <tr className={`font-bold border-t-4 ${Math.abs(trialBalance?.difference || 0) < 0.01 ? 'bg-green-50' : 'bg-yellow-50'}`}>
+                  <tr className={`font-bold border-t-4 ${Math.abs(difference) < 0.01 ? 'bg-green-50' : 'bg-yellow-50'}`}>
                     <td className="p-3">
-                      {Math.abs(trialBalance?.difference || 0) < 0.01 ? '✓ BALANCED' : 'DIFFERENCE (Rounding)'}
+                      {Math.abs(difference) < 0.01 ? '✓ BALANCED' : 'DIFFERENCE (Rounding)'}
                     </td>
-                    <td className={`text-right p-3 ${trialBalance?.difference > 0 ? 'text-red-600' : ''}`}>
-                      {trialBalance?.difference > 0 ? formatCurrency(trialBalance.difference) : '-'}
+                    <td className={`text-right p-3 ${difference > 0 ? 'text-red-600' : ''}`}>
+                      {difference > 0 ? formatCurrency(difference) : '-'}
                     </td>
-                    <td className={`text-right p-3 ${Math.abs(trialBalance?.difference || 0) < 0.01 ? 'text-green-600' : trialBalance?.difference < 0 ? 'text-blue-600' : ''}`}>
-                      {Math.abs(trialBalance?.difference || 0) < 0.01 
-                        ? '0.00' 
-                        : trialBalance?.difference < 0 
-                          ? formatCurrency(Math.abs(trialBalance.difference)) 
+                    <td className={`text-right p-3 ${Math.abs(difference) < 0.01 ? 'text-green-600' : difference < 0 ? 'text-blue-600' : ''}`}>
+                      {Math.abs(difference) < 0.01
+                        ? '0.00'
+                        : difference < 0
+                          ? formatCurrency(Math.abs(difference))
                           : '-'}
                     </td>
                   </tr>
@@ -343,10 +400,10 @@ export default function TrialBalance() {
 
             {trialBalance && (
               <div className="mt-4 space-y-4">
-                {Math.abs(trialBalance.difference) >= 0.01 && (
+                {Math.abs(difference) >= 0.01 && (
                   <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                     <p className="text-sm text-yellow-800 font-semibold mb-2">
-                      ⚠️ Trial Balance Difference: {formatCurrency(Math.abs(trialBalance.difference))}
+                      ⚠️ Trial Balance Difference: {formatCurrency(Math.abs(difference))}
                     </p>
                     <p className="text-sm text-yellow-800 mb-2">
                       The trial balance shows a difference. Please review the calculations.
