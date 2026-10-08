@@ -156,7 +156,7 @@ export default function DashboardNew() {
             <StatCard
               title="Freight Paid"
               value={formatCurrency(freightPaidTotal)}
-              change={`${freightPaidCount} purchase${freightPaidCount === 1 ? "" : "s"}`}
+              change={`${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"} · co. + vendor`}
               bgColor="bg-gradient-to-br from-sky-600 to-sky-700"
               icon={Truck}
             />
@@ -184,7 +184,7 @@ export default function DashboardNew() {
             <StatCard
               title="Freight Paid"
               value={maskBalances ? "••••••" : formatCurrency(freightPaidTotal)}
-              change={`${freightPaidCount} purchase${freightPaidCount === 1 ? "" : "s"}`}
+              change={`${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"} · co. + vendor`}
               bgColor="bg-gradient-to-br from-sky-600 to-sky-700"
               icon={Truck}
             />

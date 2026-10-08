@@ -1,6 +1,12 @@
 /** Who paid freight — stored as freight_paid + freight_source_account_id (no DB column). */
 export type FreightPayer = "vendor" | "company" | "client";
 
+/**
+ * Encoding (no schema change):
+ * - vendor: freight on vendor bill — we reimburse via AP (freight_paid=false)
+ * - company: we pay transporter from cash/bank (freight_paid=true + source)
+ * - client: client pays — no company books (freight_paid=true, no source)
+ */
 export function encodeFreightPayer(
   payer: FreightPayer,
   sourceAccountId?: string | null

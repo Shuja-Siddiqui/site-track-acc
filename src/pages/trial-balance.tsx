@@ -10,7 +10,6 @@ interface TrialBalanceData {
     accountReceivablesPositive: Array<{ id: string; name: string; balance: number }>;
     advanceToSuppliers: Array<{ id: string; name: string; balance: number }>;
     inventory: number;
-    purchaseFreightIn?: number;
     payrollExpense: number;
     fixedUtilityExpense: number;
     fixedExpense: number;
@@ -126,9 +125,9 @@ export default function TrialBalance() {
                 <p className="text-xl font-semibold tabular-nums">{formatCurrency(freightPaid)}</p>
               </div>
               <p className="text-xs text-muted-foreground">
-                Same as dashboard
+                Same as dashboard · company + vendor reimbursed
                 {freightPaidCount > 0
-                  ? ` · ${freightPaidCount} transaction${freightPaidCount === 1 ? "" : "s"}`
+                  ? ` · ${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"}`
                   : ""}
               </p>
             </CardContent>
@@ -226,17 +225,10 @@ export default function TrialBalance() {
                     </>
                   )}
 
-                  {/* Inventory (includes purchase freight-in) */}
+                  {/* Inventory (goods only) */}
                   {trialBalance && trialBalance.debit.inventory > 0 && (
                     <tr className="border-b">
-                      <td className="p-2 pl-6">
-                        Inventory
-                        {(trialBalance.debit.purchaseFreightIn || 0) > 0 && (
-                          <span className="block text-xs font-normal text-muted-foreground">
-                            incl. freight-in {formatCurrency(trialBalance.debit.purchaseFreightIn || 0)}
-                          </span>
-                        )}
-                      </td>
+                      <td className="p-2 pl-6">Inventory</td>
                       <td className="text-right p-2">{formatCurrency(trialBalance.debit.inventory)}</td>
                       <td className="text-right p-2">-</td>
                     </tr>
@@ -245,7 +237,12 @@ export default function TrialBalance() {
                   {/* Freight Paid — same amount as dashboard /api/transactions/stats */}
                   {freightPaid > 0 && (
                     <tr className="border-b">
-                      <td className="p-2 pl-6">Freight Paid</td>
+                      <td className="p-2 pl-6">
+                        Freight Paid
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          Company + vendor reimbursed
+                        </span>
+                      </td>
                       <td className="text-right p-2">{formatCurrency(freightPaid)}</td>
                       <td className="text-right p-2">-</td>
                     </tr>
