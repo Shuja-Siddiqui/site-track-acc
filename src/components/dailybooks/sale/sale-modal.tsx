@@ -50,6 +50,14 @@ import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, scrollFormToTop } from "@/lib/utils";
+import {
+  encodeFreightPayer,
+  getFreightPayerLabel,
+  type FreightPayer,
+} from "@/lib/freight-payer";
+
+/** Sale freight: company pays from cash/bank, or client pays (not on books). */
+type SaleFreightPayer = Extract<FreightPayer, "company" | "client">;
 
 interface BatchWithDetails {
   id: string;
@@ -750,7 +758,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       type: "sale",
       paid_amount: "0.00",
       freight_amount: "0.00",
-      freight_paid: false,
+      freight_paid: true,
       freight_source_account_id: "",
       description: "",
       mode_of_payment: "bank_transfer",
@@ -764,6 +772,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   const [saleItems, setSaleItems] = useState<SaleItem[]>([]);
   const [calculatedTotal, setCalculatedTotal] = useState<number>(0);
   const [remainingPayment, setRemainingPayment] = useState<number>(0);
+  const [freightPayer, setFreightPayer] = useState<SaleFreightPayer>("company");
   
   // State to track batches for each product
   const [productBatches, setProductBatches] = useState<Record<string, BatchWithDetails[]>>({});
@@ -877,7 +886,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         total_payment: "0.00",
         remaining_payment: "0.00",
         freight_amount: "0.00",
-        freight_paid: false,
+        freight_paid: true,
         freight_source_account_id: "",
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
@@ -886,6 +895,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       setSaleItems([]);
       setCalculatedTotal(0);
       setRemainingPayment(0);
+      setFreightPayer("company");
       
       // Close confirmation modal and main modal
       setIsConfirmOpen(false);
@@ -950,8 +960,15 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     }
 
     const freightAmount = parseFloat((data as any).freight_amount || "0") || 0;
-    const freightPaid = (data as any).freight_paid === true;
-    if (freightPaid && freightAmount > 0 && !(data as any).freight_source_account_id) {
+    const freightEncoded = encodeFreightPayer(
+      freightPayer,
+      (data as any).freight_source_account_id
+    );
+    const freightPaid = freightEncoded.freight_paid;
+    const companyPaysFreight =
+      freightPayer === "company" && freightAmount > 0;
+
+    if (companyPaysFreight && !(data as any).freight_source_account_id) {
       toast({
         title: "Validation Error",
         description: "Select the account that paid freight for this sale",
@@ -959,14 +976,13 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       });
       form.setError("freight_source_account_id" as any, {
         type: "manual",
-        message: "Freight account is required when freight is paid",
+        message: "Freight account is required when company pays freight",
       });
       return;
     }
 
     if (
-      freightPaid &&
-      freightAmount > 0 &&
+      companyPaysFreight &&
       (data as any).freight_source_account_id &&
       !(
         advancePayment > 0 &&
@@ -992,8 +1008,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     }
 
     if (
-      freightPaid &&
-      freightAmount > 0 &&
+      companyPaysFreight &&
       advancePayment > 0 &&
       data.destination_account_id &&
       data.destination_account_id === (data as any).freight_source_account_id
@@ -1045,8 +1060,8 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     processedData.freight_amount = freightAmount.toFixed(2);
     processedData.freight_paid = freightPaid;
     processedData.freight_source_account_id =
-      freightPaid && freightAmount > 0
-        ? (data as any).freight_source_account_id || null
+      companyPaysFreight
+        ? freightEncoded.freight_source_account_id
         : null;
     
     // Calculate remaining payment correctly
@@ -1450,22 +1465,22 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     // Allow negative values for overpayments (handled by backend)
     const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
     const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
-    const freightPaid = form.getValues('freight_paid') === true;
+    const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
     const remaining = calculateRemainingWithFreight(total, enteredAmount, freightAmount, freightPaid);
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
-  }, [saleItems, form]);
+  }, [saleItems, form, freightPayer]);
 
   // Update remaining payment when amount changes
   // Allow negative values for overpayments (handled by backend)
   useEffect(() => {
     const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
     const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
-    const freightPaid = form.getValues('freight_paid') === true;
+    const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
     const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
-  }, [form.watch('paid_amount'), form.watch('freight_amount'), form.watch('freight_paid'), calculatedTotal, form]);
+  }, [form.watch('paid_amount'), form.watch('freight_amount'), freightPayer, calculatedTotal, form]);
 
   // Reset form when modal closes
   useEffect(() => {
@@ -1478,7 +1493,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
         total_payment: "0.00",
         remaining_payment: "0.00",
         freight_amount: "0.00",
-        freight_paid: false,
+        freight_paid: true,
         freight_source_account_id: "",
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
@@ -1487,6 +1502,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       setSaleItems([]);
       setCalculatedTotal(0);
       setRemainingPayment(0);
+      setFreightPayer("company");
       setSelectedCompanyId("");
       setProductBatches({});
       
@@ -1722,35 +1738,45 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
               />
             </div>
 
-            {/* Freight section — single row */}
+            {/* Freight section — company or client */}
             <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <FormField
-                control={form.control}
-                name="freight_paid"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-center gap-2 space-y-0 pb-2">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value === true}
-                        onCheckedChange={(checked) => {
-                          const isPaid = checked === true;
-                          field.onChange(isPaid);
-                          if (!isPaid) {
-                            form.setValue("freight_source_account_id" as any, "");
-                            form.clearErrors("freight_source_account_id" as any);
-                          }
-                          const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
-                          const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
-                          const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, isPaid);
-                          setRemainingPayment(remaining);
-                          form.setValue('remaining_payment', remaining.toFixed(2));
-                        }}
-                      />
-                    </FormControl>
-                    <FormLabel className="text-sm font-medium mb-0">Freight Paid</FormLabel>
-                  </FormItem>
-                )}
-              />
+              <div className="space-y-1">
+                <label className="text-sm font-medium leading-none">Freight paid by</label>
+                <Select
+                  value={freightPayer}
+                  onValueChange={(value) => {
+                    const payer = value as SaleFreightPayer;
+                    setFreightPayer(payer);
+                    const encoded = encodeFreightPayer(
+                      payer,
+                      form.getValues("freight_source_account_id" as any)
+                    );
+                    form.setValue("freight_paid", encoded.freight_paid);
+                    if (payer !== "company") {
+                      form.setValue("freight_source_account_id" as any, "");
+                      form.clearErrors("freight_source_account_id" as any);
+                    }
+                    const enteredAmount = parseFloat(form.getValues("paid_amount") || "0");
+                    const freightAmount = parseFloat(form.getValues("freight_amount") || "0");
+                    const remaining = calculateRemainingWithFreight(
+                      calculatedTotal,
+                      enteredAmount,
+                      freightAmount,
+                      encoded.freight_paid
+                    );
+                    setRemainingPayment(remaining);
+                    form.setValue("remaining_payment", remaining.toFixed(2));
+                  }}
+                >
+                  <SelectTrigger data-testid="select-freight-payer">
+                    <SelectValue placeholder="Who paid freight?" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="company">Company</SelectItem>
+                    <SelectItem value="client">Client</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <FormField
                 control={form.control}
                 name="freight_amount"
@@ -1776,11 +1802,12 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                           field.onChange(value);
                           const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
                           const freightAmount = parseFloat(value || '0') || 0;
-                          const freightPaid = form.getValues('freight_paid') === true;
+                          const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
+                          form.setValue("freight_paid", freightPaid);
                           const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
                           setRemainingPayment(remaining);
                           form.setValue('remaining_payment', remaining.toFixed(2));
-                          if (freightAmount <= 0 || !freightPaid) {
+                          if (freightAmount <= 0 || freightPayer !== "company") {
                             form.setValue("freight_source_account_id" as any, "");
                             form.clearErrors("freight_source_account_id" as any);
                           }
@@ -1791,7 +1818,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   </FormItem>
                 )}
               />
-              {form.watch("freight_paid") === true &&
+              {freightPayer === "company" &&
                 parseFloat(form.watch("freight_amount") || "0") > 0 && (
                   <SearchableFreightAccountSelect form={form} accounts={accounts} />
                 )}
@@ -1821,7 +1848,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                             field.onChange(value);
                             const enteredAmount = parseFloat(value) || 0;
                             const freightAmount = parseFloat(form.getValues("freight_amount") || "0");
-                            const freightPaid = form.getValues("freight_paid") === true;
+                            const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
                             const remaining = calculateRemainingWithFreight(
                               calculatedTotal,
                               enteredAmount,
@@ -1918,7 +1945,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                     total_payment: "0.00",
                     remaining_payment: "0.00",
                     freight_amount: "0.00",
-                    freight_paid: false,
+                    freight_paid: true,
                     freight_source_account_id: "",
                     date: new Date().toISOString().split('T')[0],
                     destination_account_id: "",
@@ -1927,6 +1954,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   setSaleItems([]);
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
+                  setFreightPayer("company");
                   scrollFormToTop(formScrollRef.current);
                 }}
                 disabled={isPending}
@@ -2038,9 +2066,11 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
               <p className="text-muted-foreground">Freight</p>
               <p className="font-semibold">
                 {pendingTransaction?.freight_amount || '0.00'}
-                {pendingTransaction?.freight_paid ? ' (paid)' : ' (unpaid)'}
+                {parseFloat(String(pendingTransaction?.freight_amount || 0)) > 0
+                  ? ` — ${getFreightPayerLabel(freightPayer)}`
+                  : ""}
               </p>
-              {pendingTransaction?.freight_paid &&
+              {freightPayer === "company" &&
                 pendingTransaction?.freight_source_account_id && (
                   <p className="text-xs text-muted-foreground mt-0.5">
                     From{" "}

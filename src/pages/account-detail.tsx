@@ -66,6 +66,8 @@ export default function AccountDetail() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [isTransactionViewOpen, setIsTransactionViewOpen] = useState(false);
 
@@ -103,6 +105,14 @@ export default function AccountDetail() {
       return matchesSearch && matchesType;
     });
   }, [transactions, searchTerm, typeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+
+  const paginatedTransactions = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredTransactions.slice(start, start + pageSize);
+  }, [filteredTransactions, currentPage, pageSize]);
 
   const formatCurrency = (amount: number | string | null | undefined) => {
     if (maskBalances) return '••••••';
@@ -159,65 +169,102 @@ export default function AccountDetail() {
       'pay_able': 'bg-rose-50 border-rose-200 text-rose-800',
       'receive_able': 'bg-pink-50 border-pink-200 text-pink-800',
       'freight_paid': 'bg-sky-50 border-sky-200 text-sky-800',
+      'payroll': 'bg-slate-50 border-slate-200 text-slate-800',
+      'fixed_expense': 'bg-stone-50 border-stone-200 text-stone-800',
+      'fixed_utility': 'bg-zinc-50 border-zinc-200 text-zinc-800',
+      'miscellaneous': 'bg-neutral-50 border-neutral-200 text-neutral-800',
     };
     return colorMap[type] || 'bg-gray-50 border-gray-200 text-gray-800';
   };
 
   const getTransactionTypeBadgeColor = (type: string) => {
     const colorMap: Record<string, string> = {
-      'deposit': 'bg-green-600 text-white border-green-600 hover:bg-green-700',
-      'transfer': 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700',
-      'transfer_in': 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700',
-      'transfer_out': 'bg-orange-600 text-white border-orange-600 hover:bg-orange-700',
-      'purchase': 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700',
-      'purchase_return': 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700',
-      'sale': 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700',
-      'sale_return': 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700',
-      'advance_inventory': 'bg-cyan-600 text-white border-cyan-600 hover:bg-cyan-700',
-      'advance_account_receivable_payment': 'bg-teal-600 text-white border-teal-600 hover:bg-teal-700',
-      'advance_account_payable_payment': 'bg-teal-600 text-white border-teal-600 hover:bg-teal-700',
-      'advance_account_receivable_inventory': 'bg-cyan-600 text-white border-cyan-600 hover:bg-cyan-700',
-      'asset_purchase': 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700',
-      'loan': 'bg-yellow-600 text-white border-yellow-600 hover:bg-yellow-700',
-      'loan_return': 'bg-yellow-600 text-white border-yellow-600 hover:bg-yellow-700',
-      'other_expense': 'bg-red-600 text-white border-red-600 hover:bg-red-700',
-      'lost_and_damage': 'bg-red-600 text-white border-red-600 hover:bg-red-700',
-      'pay_able': 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700',
-      'receive_able': 'bg-pink-600 text-white border-pink-600 hover:bg-pink-700',
-      'freight_paid': 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700',
+      'deposit': 'bg-green-100 text-green-800 border-green-200',
+      'transfer': 'bg-blue-100 text-blue-800 border-blue-200',
+      'transfer_in': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      'transfer_out': 'bg-orange-100 text-orange-800 border-orange-200',
+      'purchase': 'bg-purple-100 text-purple-800 border-purple-200',
+      'purchase_return': 'bg-purple-100 text-purple-800 border-purple-200',
+      'sale': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'sale_return': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'advance_inventory': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+      'advance_account_receivable_payment': 'bg-teal-100 text-teal-800 border-teal-200',
+      'advance_account_payable_payment': 'bg-teal-100 text-teal-800 border-teal-200',
+      'advance_account_receivable_inventory': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+      'asset_purchase': 'bg-amber-100 text-amber-800 border-amber-200',
+      'loan': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      'loan_return': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      'other_expense': 'bg-red-100 text-red-800 border-red-200',
+      'lost_and_damage': 'bg-red-100 text-red-800 border-red-200',
+      'pay_able': 'bg-rose-100 text-rose-800 border-rose-200',
+      'receive_able': 'bg-pink-100 text-pink-800 border-pink-200',
+      'freight_paid': 'bg-sky-100 text-sky-800 border-sky-200',
+      'payroll': 'bg-slate-100 text-slate-800 border-slate-200',
+      'fixed_expense': 'bg-stone-100 text-stone-800 border-stone-200',
+      'fixed_utility': 'bg-zinc-100 text-zinc-800 border-zinc-200',
+      'miscellaneous': 'bg-neutral-100 text-neutral-800 border-neutral-200',
     };
-    return colorMap[type] || 'bg-gray-600 text-white border-gray-600 hover:bg-gray-700';
+    return colorMap[type] || 'bg-muted text-muted-foreground border-border';
   };
 
   const getTransactionTypeIcon = (type: string) => {
     const iconMap: Record<string, string> = {
-      'deposit': '💰',
-      'transfer': '🔄',
-      'transfer_in': '⬇️',
-      'transfer_out': '⬆️',
-      'purchase': '🛒',
-      'purchase_return': '↩️',
-      'sale': '💼',
-      'sale_return': '↩️',
-      'advance_inventory': '📦',
-      'advance_account_receivable_payment': '💳',
-      'advance_account_payable_payment': '💳',
-      'advance_account_receivable_inventory': '📦',
-      'asset_purchase': '🏗️',
-      'loan': '🏦',
-      'loan_return': '↩️',
-      'other_expense': '💸',
-      'lost_and_damage': '❌',
-      'pay_able': '📤',
-      'receive_able': '📥',
-      'freight_paid': '🚚',
+      deposit: "💰",
+      transfer: "🔄",
+      transfer_in: "⬇️",
+      transfer_out: "⬆️",
+      purchase: "🛒",
+      purchase_return: "↩️",
+      sale: "💼",
+      sale_return: "↩️",
+      advance_inventory: "📦",
+      advance_account_receivable_payment: "💳",
+      advance_account_payable_payment: "💳",
+      advance_account_receivable_inventory: "📦",
+      asset_purchase: "🏗️",
+      loan: "🏦",
+      loan_return: "↩️",
+      other_expense: "💸",
+      lost_and_damage: "❌",
+      pay_able: "📤",
+      receive_able: "📥",
+      freight_paid: "🚚",
+      payroll: "👤",
+      fixed_expense: "🏢",
+      fixed_utility: "⚡",
+      miscellaneous: "📎",
     };
-    return iconMap[type] || '📄';
+    return iconMap[type] || "📄";
   };
 
   const getTransactionTypeLabel = (type: string) => {
-    if (type === "freight_paid") return "Freight Paid";
-    return type.replace(/_/g, " ");
+    const labels: Record<string, string> = {
+      deposit: "Deposit",
+      transfer: "Transfer",
+      transfer_in: "Transfer In",
+      transfer_out: "Transfer Out",
+      purchase: "Purchase",
+      purchase_return: "Purchase Return",
+      sale: "Sale",
+      sale_return: "Sale Return",
+      advance_inventory: "Advance Inventory",
+      advance_account_receivable_payment: "AR Advance",
+      advance_account_payable_payment: "AP Advance",
+      advance_account_receivable_inventory: "AR Inventory",
+      asset_purchase: "Asset Purchase",
+      loan: "Loan",
+      loan_return: "Loan Return",
+      other_expense: "Other Expense",
+      lost_and_damage: "Lost & Damage",
+      pay_able: "Payable",
+      receive_able: "Receivable",
+      freight_paid: "Freight Paid",
+      payroll: "Payroll",
+      fixed_expense: "Fixed Expense",
+      fixed_utility: "Fixed Utility",
+      miscellaneous: "Miscellaneous",
+    };
+    return labels[type] || type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
   /**
@@ -255,6 +302,21 @@ export default function AccountDetail() {
     });
   };
 
+  /** Compact table date: one line, no wrap. */
+  const formatTableDate = (date: string) => {
+    const d = new Date(date);
+    const datePart = d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    const timePart = d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    return { datePart, timePart };
+  };
+
 
 
   const handleEdit = () => {
@@ -273,6 +335,26 @@ export default function AccountDetail() {
 
   const handleAccountClick = (accountId: string) => {
     setLocation(`/accounts/${accountId}`);
+  };
+
+  const renderAccountLink = (
+    accountId: string | null | undefined,
+    accountName: string | null | undefined
+  ) => {
+    if (!accountId || !accountName) {
+      return <span className="text-sm text-muted-foreground whitespace-nowrap">—</span>;
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => handleAccountClick(accountId)}
+        className="text-sm text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+        title={`View ${accountName} details`}
+      >
+        <span>{accountName}</span>
+        <ExternalLink className="w-3 h-3 flex-shrink-0" />
+      </button>
+    );
   };
 
   const handleViewTransaction = (transaction: Transaction) => {
@@ -610,13 +692,22 @@ export default function AccountDetail() {
                   <Input
                     placeholder="Search by ID, description, or account names..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      setPage(1);
+                    }}
                     className="pl-10"
                   />
                 </div>
               </div>
               <div>
-                <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <Select
+                  value={typeFilter}
+                  onValueChange={(value) => {
+                    setTypeFilter(value);
+                    setPage(1);
+                  }}
+                >
                   <SelectTrigger>
                     <Filter className="w-4 h-4 mr-2" />
                     <SelectValue placeholder="Filter by type" />
@@ -628,10 +719,35 @@ export default function AccountDetail() {
                     <SelectItem value="transfer_out">Transfer Out</SelectItem>
                     <SelectItem value="transfer">Transfer</SelectItem>
                     <SelectItem value="freight_paid">Freight Paid</SelectItem>
+                    <SelectItem value="payroll">Payroll</SelectItem>
+                    <SelectItem value="fixed_expense">Fixed Expense</SelectItem>
+                    <SelectItem value="fixed_utility">Fixed Utility</SelectItem>
+                    <SelectItem value="miscellaneous">Miscellaneous</SelectItem>
+                    <SelectItem value="pay_able">Payable</SelectItem>
+                    <SelectItem value="receive_able">Receivable</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex items-center justify-end">
+              <div className="flex items-center justify-end gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">Per page</span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(value) => {
+                      setPageSize(Number(value));
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-9 w-[72px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">5</SelectItem>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="20">20</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <Badge variant="secondary" className="text-xs">
                   {filteredTransactions.length} of {transactions.length} transactions
                 </Badge>
@@ -661,6 +777,7 @@ export default function AccountDetail() {
                   onClick={() => {
                     setSearchTerm("");
                     setTypeFilter("all");
+                    setPage(1);
                   }}
                 >
                   Clear Filters
@@ -671,24 +788,24 @@ export default function AccountDetail() {
             <>
               {/* Desktop Table View */}
               <div className="hidden lg:block overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full min-w-[1100px]">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">ID</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Type</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Description</th>
-                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Paid Amount</th>
-                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Total Amount</th>
-                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Opening Balance</th>
-                      <th className="text-right py-3 px-4 font-medium text-sm text-muted-foreground">Closing Balance</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Source Account</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Destination Account</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Payment Mode</th>
-                      <th className="text-left py-3 px-4 font-medium text-sm text-muted-foreground">Date</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">ID</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Type</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground min-w-[140px]">Description</th>
+                      <th className="text-right py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Paid</th>
+                      <th className="text-right py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Total</th>
+                      <th className="text-right py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Opening</th>
+                      <th className="text-right py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Closing</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap min-w-[110px]">Source</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap min-w-[110px]">Destination</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap">Mode</th>
+                      <th className="text-left py-3 px-3 font-medium text-sm text-muted-foreground whitespace-nowrap min-w-[100px]">Date</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredTransactions.map((transaction) => (
+                    {paginatedTransactions.map((transaction) => (
                       <tr 
                         key={transaction.row_key || transaction.id} 
                         className={`border-b ${getTransactionTypeColor(transaction.type)} hover:opacity-80 transition-colors cursor-pointer`}
@@ -698,13 +815,15 @@ export default function AccountDetail() {
                         <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                           <CopyableId id={transaction.parent_transaction_id || transaction.id} />
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center space-x-2">
-                            <span className="text-lg">{getTransactionTypeIcon(transaction.type)}</span>
-                            <span className={`font-medium capitalize text-sm px-3 py-1 rounded-full border ${getTransactionTypeBadgeColor(transaction.type)}`}>
-                              {getTransactionTypeLabel(transaction.type)}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md border ${getTransactionTypeBadgeColor(transaction.type)}`}
+                          >
+                            <span className="text-sm leading-none" aria-hidden>
+                              {getTransactionTypeIcon(transaction.type)}
                             </span>
-                          </div>
+                            {getTransactionTypeLabel(transaction.type)}
+                          </span>
                         </td>
                         <td className="py-3 px-4 max-w-[220px]">
                           <p
@@ -744,43 +863,35 @@ export default function AccountDetail() {
                             {transaction.closing_balance ? formatCurrency(transaction.closing_balance) : '-'}
                           </span>
                         </td>
-                        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          {transaction.source_account_name && transaction.source_account_id ? (
-                            <button
-                              onClick={() => handleAccountClick(transaction.source_account_id!)}
-                              className="text-sm text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
-                              title={`View ${transaction.source_account_name} details`}
-                            >
-                              <span>{transaction.source_account_name}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            <span className="text-sm text-muted-foreground">-</span>
+                        <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {renderAccountLink(
+                            transaction.source_account_id,
+                            transaction.source_account_name
                           )}
                         </td>
-                        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          {transaction.destination_account_name && transaction.destination_account_id ? (
-                            <button
-                              onClick={() => handleAccountClick(transaction.destination_account_id!)}
-                              className="text-sm text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
-                              title={`View ${transaction.destination_account_name} details`}
-                            >
-                              <span>{transaction.destination_account_name}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            <span className="text-sm text-muted-foreground">-</span>
+                        <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {renderAccountLink(
+                            transaction.destination_account_id,
+                            transaction.destination_account_name
                           )}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <span className="text-sm text-muted-foreground capitalize">
-                            {transaction.mode_of_payment || '-'}
+                            {(transaction.mode_of_payment || '—').replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td className="py-3 px-4">
-                          <span className="text-sm text-muted-foreground">
-                            {transaction.date ? formatDate(transaction.date) : formatDate(transaction.created_at)}
-                          </span>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {(() => {
+                            const { datePart, timePart } = formatTableDate(
+                              transaction.date || transaction.created_at
+                            );
+                            return (
+                              <div className="text-sm text-muted-foreground leading-tight">
+                                <div>{datePart}</div>
+                                <div className="text-xs">{timePart}</div>
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     ))}
@@ -790,7 +901,7 @@ export default function AccountDetail() {
 
               {/* Mobile Card View */}
               <div className="lg:hidden space-y-2 ">
-                {filteredTransactions.map((transaction) => (
+                {paginatedTransactions.map((transaction) => (
                   <div 
                     key={transaction.row_key || transaction.id} 
                     className="border rounded-lg p-4 space-y-2 bg-card cursor-pointer hover:bg-muted/50 transition-colors"
@@ -799,12 +910,14 @@ export default function AccountDetail() {
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2 flex-1 min-w-0">
-                        <Badge 
-                          variant="outline" 
-                          className={`capitalize font-medium text-xs ${getTransactionTypeBadgeColor(transaction.type)}`}
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md border ${getTransactionTypeBadgeColor(transaction.type)}`}
                         >
+                          <span className="text-sm leading-none" aria-hidden>
+                            {getTransactionTypeIcon(transaction.type)}
+                          </span>
                           {getTransactionTypeLabel(transaction.type)}
-                        </Badge>
+                        </span>
                       </div>
                     </div>
                     
@@ -868,29 +981,21 @@ export default function AccountDetail() {
                     {(transaction.source_account_name || transaction.destination_account_name) && (
                       <div className="grid grid-cols-1 gap-2 pt-2 border-t" onClick={(e) => e.stopPropagation()}>
                         {transaction.source_account_name && transaction.source_account_id && (
-                          <div>
-                            <span className="text-xs text-muted-foreground mb-1 block">From Account</span>
-                            <button
-                              onClick={() => handleAccountClick(transaction.source_account_id!)}
-                              className="text-sm text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
-                              title={`View ${transaction.source_account_name} details`}
-                            >
-                              <span>{transaction.source_account_name}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
+                          <div className="min-w-0">
+                            <span className="text-xs text-muted-foreground mb-1 block">Source</span>
+                            {renderAccountLink(
+                              transaction.source_account_id,
+                              transaction.source_account_name
+                            )}
                           </div>
                         )}
                         {transaction.destination_account_name && transaction.destination_account_id && (
-                          <div>
-                            <span className="text-xs text-muted-foreground mb-1 block">To Account</span>
-                            <button
-                              onClick={() => handleAccountClick(transaction.destination_account_id!)}
-                              className="text-sm text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
-                              title={`View ${transaction.destination_account_name} details`}
-                            >
-                              <span>{transaction.destination_account_name}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
+                          <div className="min-w-0">
+                            <span className="text-xs text-muted-foreground mb-1 block">Destination</span>
+                            {renderAccountLink(
+                              transaction.destination_account_id,
+                              transaction.destination_account_name
+                            )}
                           </div>
                         )}
                       </div>
@@ -912,6 +1017,32 @@ export default function AccountDetail() {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4">
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPage} of {totalPages} • Showing {paginatedTransactions.length} of{" "}
+                  {filteredTransactions.length} transaction
+                  {filteredTransactions.length === 1 ? "" : "s"}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             </>
           )}

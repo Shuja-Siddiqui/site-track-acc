@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -6,7 +5,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Calendar } from "lucide-react";
 
 interface FiltersSectionProps {
   sourceAccountFilter: string;
@@ -29,7 +27,6 @@ export function FiltersSection({
   onClearFilters,
   accountLabel = "Source Account",
 }: FiltersSectionProps) {
-  // Fetch accounts for filter dropdowns
   const { data: accountsResponse } = useQuery({
     queryKey: ['/api/accounts'],
     queryFn: () => apiRequest('GET', '/api/accounts'),
@@ -40,7 +37,7 @@ export function FiltersSection({
   const handleQuickFilter = (filter: 'all' | 'today' | 'last_week') => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
     if (filter === 'all') {
       onDateFromChange('');
       onDateToChange('');
@@ -60,13 +57,18 @@ export function FiltersSection({
 
   return (
     <Card>
-      <CardContent className="p-4">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-end">
-            <div className="w-full sm:w-[200px]">
-              <Label htmlFor="source-account-filter">{accountLabel}</Label>
-              <Select value={sourceAccountFilter || "all"} onValueChange={(value) => onSourceAccountChange(value === "all" ? "" : value)}>
-                <SelectTrigger id="source-account-filter" className="w-full">
+      <CardContent className="p-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2 items-end flex-1 min-w-0">
+            <div className="w-full lg:w-[180px]">
+              <Label htmlFor="source-account-filter" className="text-xs text-muted-foreground">
+                {accountLabel}
+              </Label>
+              <Select
+                value={sourceAccountFilter || "all"}
+                onValueChange={(value) => onSourceAccountChange(value === "all" ? "" : value)}
+              >
+                <SelectTrigger id="source-account-filter" className="h-8 w-full">
                   <SelectValue placeholder="All Accounts" />
                 </SelectTrigger>
                 <SelectContent>
@@ -79,45 +81,47 @@ export function FiltersSection({
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-full sm:w-[180px]">
-              <Label htmlFor="date-from-filter">Date From</Label>
+            <div className="w-full lg:w-[150px]">
+              <Label htmlFor="date-from-filter" className="text-xs text-muted-foreground">
+                Date From
+              </Label>
               <Input
                 id="date-from-filter"
                 type="date"
                 value={dateFromFilter}
                 onChange={(e) => onDateFromChange(e.target.value)}
-                className="w-full"
+                className="h-8 w-full"
               />
             </div>
-            <div className="w-full sm:w-[180px]">
-              <Label htmlFor="date-to-filter">Date To</Label>
+            <div className="w-full lg:w-[150px]">
+              <Label htmlFor="date-to-filter" className="text-xs text-muted-foreground">
+                Date To
+              </Label>
               <Input
                 id="date-to-filter"
                 type="date"
                 value={dateToFilter}
                 onChange={(e) => onDateToChange(e.target.value)}
-                className="w-full"
+                className="h-8 w-full"
               />
             </div>
-            <div className="w-full sm:w-auto">
-              <Button 
-                variant="secondary" 
-                onClick={onClearFilters}
-                className="w-full sm:w-auto"
-              >
-                Clear Filters
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onClearFilters}
+              className="h-8 w-full sm:w-auto"
+            >
+              Clear
+            </Button>
           </div>
-          
-          {/* Quick Filters */}
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-sm text-muted-foreground">Quick Filters:</span>
+
+          <div className="flex flex-wrap gap-1.5 items-center">
+            <span className="text-xs text-muted-foreground mr-0.5">Quick:</span>
             <Button
               variant="outline"
               size="sm"
               onClick={() => handleQuickFilter('all')}
-              className="h-8"
+              className="h-7 px-2 text-xs"
             >
               All Time
             </Button>
@@ -125,7 +129,7 @@ export function FiltersSection({
               variant="outline"
               size="sm"
               onClick={() => handleQuickFilter('today')}
-              className="h-8"
+              className="h-7 px-2 text-xs"
             >
               Today
             </Button>
@@ -133,7 +137,7 @@ export function FiltersSection({
               variant="outline"
               size="sm"
               onClick={() => handleQuickFilter('last_week')}
-              className="h-8"
+              className="h-7 px-2 text-xs"
             >
               Last Week
             </Button>
@@ -143,4 +147,3 @@ export function FiltersSection({
     </Card>
   );
 }
-

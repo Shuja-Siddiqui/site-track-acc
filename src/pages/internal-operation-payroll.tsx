@@ -125,9 +125,9 @@ export default function InternalOperationPayroll() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-4">
+    <div className="max-w-7xl mx-auto space-y-3 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
           <Button
             variant="ghost"
             size="icon"
@@ -137,14 +137,18 @@ export default function InternalOperationPayroll() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div className="flex flex-col">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Payroll</h1>
-            <p className="text-muted-foreground">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight">Payroll</h1>
+            <p className="text-sm text-muted-foreground">
               Manage employee payroll transactions
             </p>
           </div>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} className="flex items-center space-x-2">
+        <Button
+          size="sm"
+          onClick={() => setIsCreateModalOpen(true)}
+          className="flex items-center gap-1.5 self-start sm:self-auto"
+        >
           <Plus className="h-4 w-4" />
           <span>Create Payroll</span>
         </Button>
@@ -164,14 +168,15 @@ export default function InternalOperationPayroll() {
         onFiltersChange={setFilters}
       />
 
-      <div className="flex items-center justify-end gap-4">
-        <span className="text-sm text-muted-foreground">
+      <div className="flex items-center justify-end gap-3 pt-1">
+        <span className="text-xs text-muted-foreground">
           Page {page} • Showing {payrollTransactions.length} payroll{payrollTransactions.length === 1 ? '' : 's'}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Button
             variant="outline"
             size="sm"
+            className="h-7"
             disabled={page === 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
@@ -180,6 +185,7 @@ export default function InternalOperationPayroll() {
           <Button
             variant="outline"
             size="sm"
+            className="h-7"
             disabled={payrollTransactions.length < pageSize}
             onClick={() => {
               if (payrollTransactions.length === pageSize) {

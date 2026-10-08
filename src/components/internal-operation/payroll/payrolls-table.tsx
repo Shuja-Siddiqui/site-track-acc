@@ -65,7 +65,7 @@ export function PayrollsTable({ payrolls, isLoading, onView, filters, onFiltersC
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <FiltersSection
         sourceAccountFilter={sourceAccountFilter}
         dateFromFilter={dateFromFilter}
