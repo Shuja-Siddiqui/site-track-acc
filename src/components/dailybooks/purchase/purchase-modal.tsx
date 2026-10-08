@@ -350,6 +350,97 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
   );
 }
 
+/** Cash/bank account that receives sale payment from the client */
+function SearchableReceivingAccountSelect({
+  accounts,
+  value,
+  onChange,
+}: {
+  accounts: any[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+
+  const filteredAccounts = accounts.filter(
+    (acc: any) =>
+      acc.name?.toLowerCase().includes(searchValue.toLowerCase()) ||
+      acc.account_number?.toLowerCase().includes(searchValue.toLowerCase())
+  );
+  const selectedAccount = accounts.find((acc: any) => acc.id === value);
+
+  return (
+    <div className="space-y-1">
+      <label className="text-sm font-medium leading-none">
+        Receiving Account <span className="text-destructive">*</span>
+      </label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between h-9"
+          >
+            <span className="truncate">
+              {selectedAccount
+                ? `${selectedAccount.name}${
+                    selectedAccount.account_number
+                      ? ` (${selectedAccount.account_number})`
+                      : ""
+                  }`
+                : "Where sale payment is received..."}
+            </span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+          <Command>
+            <CommandInput
+              placeholder="Search accounts..."
+              value={searchValue}
+              onValueChange={setSearchValue}
+            />
+            <CommandList>
+              <CommandEmpty>No account found.</CommandEmpty>
+              <CommandGroup>
+                {filteredAccounts.map((acc: any) => (
+                  <CommandItem
+                    key={acc.id}
+                    value={`${acc.name} ${acc.account_number || ""}`}
+                    onSelect={() => {
+                      onChange(acc.id);
+                      setOpen(false);
+                      setSearchValue("");
+                    }}
+                  >
+                    <Check
+                      className={cn(
+                        "mr-2 h-4 w-4",
+                        value === acc.id ? "opacity-100" : "opacity-0"
+                      )}
+                    />
+                    <div className="flex flex-col">
+                      <span>{acc.name}</span>
+                      {acc.account_number && (
+                        <span className="text-xs text-muted-foreground">
+                          {acc.account_number}
+                        </span>
+                      )}
+                    </div>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
 // Searchable From Account Select Component
 interface SearchableFromAccountSelectProps {
   form: any;
@@ -885,6 +976,7 @@ export function PurchaseModal({
   const stockDestination = fixedDestination;
   const [recordSaleNow, setRecordSaleNow] = useState(isClientDispatch);
   const [salePaidAmount, setSalePaidAmount] = useState("");
+  const [saleReceivingAccountId, setSaleReceivingAccountId] = useState("");
   const [pendingSalePayload, setPendingSalePayload] = useState<any | null>(null);
   const [freightPayer, setFreightPayer] = useState<FreightPayer>("vendor");
   const formScrollRef = useRef<HTMLDivElement>(null);
@@ -907,6 +999,27 @@ export function PurchaseModal({
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
   const [calculatedTotal, setCalculatedTotal] = useState<number>(0);
   const [remainingPayment, setRemainingPayment] = useState<number>(0);
+
+  /** Sum of qty × sale rate — amount expected from the client */
+  const computedSaleTotal = useMemo(() => {
+    return purchaseItems.reduce((sum, item) => {
+      const qty = parseFloat(item.quantity) || 0;
+      const rate = parseFloat(item.sale_price_per_unit) || 0;
+      return sum + qty * rate;
+    }, 0);
+  }, [purchaseItems]);
+
+  // Keep "Sale paid amount" in sync with sale rates / qty (user can still edit for partial)
+  useEffect(() => {
+    if (!recordSaleNow || !isClientDispatch) return;
+    setSalePaidAmount(computedSaleTotal > 0 ? computedSaleTotal.toFixed(2) : "");
+  }, [computedSaleTotal, recordSaleNow, isClientDispatch]);
+
+  useEffect(() => {
+    if (parseFloat(salePaidAmount || "0") <= 0) {
+      setSaleReceivingAccountId("");
+    }
+  }, [salePaidAmount]);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingTransaction, setPendingTransaction] = useState<InsertTransaction | null>(null);
   const [pendingProductsPayload, setPendingProductsPayload] = useState<any[]>([]);
@@ -973,6 +1086,16 @@ export function PurchaseModal({
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.destination_account_id}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${txn.destination_account_id}/transactions`] });
       }
+
+      const saleTxn = saleResult?.transaction;
+      if (saleTxn?.destination_account_id) {
+        queryClient.invalidateQueries({
+          queryKey: [`/api/accounts/${saleTxn.destination_account_id}`],
+        });
+        queryClient.invalidateQueries({
+          queryKey: [`/api/accounts/${saleTxn.destination_account_id}/transactions`],
+        });
+      }
       
       if (txn?.account_payable_id) {
         queryClient.invalidateQueries({ queryKey: [`/api/account-payables/${txn.account_payable_id}`] });
@@ -1033,6 +1156,7 @@ export function PurchaseModal({
       setRemainingPayment(0);
       setRecordSaleNow(isClientDispatch);
       setSalePaidAmount("");
+      setSaleReceivingAccountId("");
       setPendingSalePayload(null);
       setFreightPayer("vendor");
       
@@ -1201,6 +1325,15 @@ export function PurchaseModal({
         });
         return;
       }
+      const salePaidNum = parseFloat(salePaidAmount || "0") || 0;
+      if (salePaidNum > 0 && !saleReceivingAccountId) {
+        toast({
+          title: "Validation Error",
+          description: "Select a Receiving Account for the sale payment from the client",
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     // Convert date to proper format for database
@@ -1230,6 +1363,8 @@ export function PurchaseModal({
       freight_source_account_id: freightEncoded.freight_source_account_id,
       stock_destination: destination,
       account_receivable_id: destination === 'client' ? data.account_receivable_id : null,
+      // Sale receiving account is only on the nested sale payload — never on purchase
+      destination_account_id: null,
     };
     
     // Convert empty strings to null for foreign key fields
@@ -1288,16 +1423,19 @@ export function PurchaseModal({
         0
       );
       const salePaid = salePaidAmount?.trim() || "0.00";
+      const salePaidNum = parseFloat(salePaid) || 0;
       // Only company-paid freight is billed back to the client (unpaid on sale / AR)
       const billFreightToClient =
         shouldBillDispatchFreightToClient(freightPayer) && freightAmtNum > 0;
       const saleRemaining =
-        saleTotal - (parseFloat(salePaid) || 0) + (billFreightToClient ? freightAmtNum : 0);
+        saleTotal - salePaidNum + (billFreightToClient ? freightAmtNum : 0);
       salePayload = {
         transaction: {
-          type: parseFloat(salePaid) > 0 ? "sale" : "advance_sale_inventory",
+          type: salePaidNum > 0 ? "sale" : "advance_sale_inventory",
           date: processedData.date,
           account_receivable_id: processedData.account_receivable_id,
+          destination_account_id:
+            salePaidNum > 0 ? saleReceivingAccountId || null : null,
           total_amount: saleTotal.toFixed(2),
           paid_amount: salePaid,
           freight_amount: billFreightToClient ? freightAmount : "0.00",
@@ -1559,36 +1697,69 @@ export function PurchaseModal({
                   form={form}
                   accountReceivables={accountReceivables}
                 />
-                <div className="flex flex-col sm:flex-row sm:items-end gap-3 rounded-md border px-3 py-2">
-                  <div className="flex items-center space-x-2 pb-1">
-                    <Checkbox
-                      id="record-sale-now"
-                      checked={recordSaleNow}
-                      onCheckedChange={(checked) => setRecordSaleNow(checked === true)}
-                    />
-                    <label htmlFor="record-sale-now" className="text-sm font-medium leading-none">
-                      Record sale now
+                <div className="flex items-center space-x-2 rounded-md border px-3 py-2 h-[calc(100%-0.25rem)] min-h-[2.5rem]">
+                  <Checkbox
+                    id="record-sale-now"
+                    checked={recordSaleNow}
+                    onCheckedChange={(checked) => {
+                      const on = checked === true;
+                      setRecordSaleNow(on);
+                      if (!on) {
+                        setSalePaidAmount("");
+                        setSaleReceivingAccountId("");
+                      }
+                    }}
+                  />
+                  <label htmlFor="record-sale-now" className="text-sm font-medium leading-none">
+                    Record sale now
+                  </label>
+                </div>
+              </div>
+              {recordSaleNow && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border p-3 bg-muted/20">
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium leading-none text-muted-foreground">
+                      Sale total (from rates)
                     </label>
+                    <div className="h-9 flex items-center px-3 rounded-md border bg-background text-sm font-medium tabular-nums">
+                      {computedSaleTotal.toFixed(2)}
+                    </div>
                   </div>
-                  {recordSaleNow && (
-                    <div className="flex items-center gap-2 flex-1">
-                      <span className="text-sm text-muted-foreground whitespace-nowrap">Sale paid amount</span>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        value={salePaidAmount}
-                        onChange={(e) => {
-                          let value = e.target.value;
-                          value = value.replace(/[^0-9.]/g, '');
-                          setSalePaidAmount(value);
-                        }}
-                        className="max-w-[160px] h-9"
-                      />
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium leading-none">
+                      Sale paid amount
+                    </label>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={salePaidAmount}
+                      onChange={(e) => {
+                        let value = e.target.value;
+                        value = value.replace(/[^0-9.]/g, "");
+                        setSalePaidAmount(value);
+                      }}
+                      className="h-9"
+                    />
+                  </div>
+                  {parseFloat(salePaidAmount || "0") > 0 ? (
+                    <SearchableReceivingAccountSelect
+                      accounts={accounts}
+                      value={saleReceivingAccountId}
+                      onChange={setSaleReceivingAccountId}
+                    />
+                  ) : (
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium leading-none text-muted-foreground">
+                        Receiving Account
+                      </label>
+                      <div className="h-9 flex items-center px-3 rounded-md border border-dashed text-sm text-muted-foreground">
+                        Not needed when paid is 0
+                      </div>
                     </div>
                   )}
                 </div>
-              </div>
+              )}
             </>
           ) : null}
 
@@ -1908,6 +2079,9 @@ export function PurchaseModal({
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
                   setFreightPayer("vendor");
+                  setSalePaidAmount("");
+                  setSaleReceivingAccountId("");
+                  setRecordSaleNow(isClientDispatch);
                   scrollFormToTop(formScrollRef.current);
                 }}
                 disabled={createPurchaseWithProductsMutation.isPending}
@@ -2004,13 +2178,13 @@ export function PurchaseModal({
           {/* Totals */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
             <div>
-              <p className="text-muted-foreground">Total</p>
+              <p className="text-muted-foreground">Purchase total</p>
               <p className="font-semibold">
                 {pendingTransaction?.total_amount || calculatedTotal.toFixed(2)}
               </p>
             </div>
             <div>
-              <p className="text-muted-foreground">Paid</p>
+              <p className="text-muted-foreground">Paid to vendor</p>
               <p className="font-semibold">
                 {pendingTransaction?.paid_amount || '0.00'}
               </p>
@@ -2034,13 +2208,36 @@ export function PurchaseModal({
                 )}
             </div>
             <div>
-              <p className="text-muted-foreground">Remaining</p>
+              <p className="text-muted-foreground">Remaining (vendor)</p>
               <p className="font-semibold">
                 {pendingTransaction?.remaining_payment ||
                   remainingPayment.toFixed(2)}
               </p>
             </div>
           </div>
+
+          {pendingSalePayload?.transaction && (
+            <div className="rounded-md border p-3 text-sm space-y-1 bg-muted/30">
+              <p className="font-medium">Sale to client</p>
+              <p>
+                <span className="text-muted-foreground">Sale total:</span>{" "}
+                {pendingSalePayload.transaction.total_amount}
+              </p>
+              <p>
+                <span className="text-muted-foreground">Sale paid:</span>{" "}
+                {pendingSalePayload.transaction.paid_amount}
+              </p>
+              {pendingSalePayload.transaction.destination_account_id && (
+                <p>
+                  <span className="text-muted-foreground">Receiving account:</span>{" "}
+                  {accounts.find(
+                    (a: any) =>
+                      a.id === pendingSalePayload.transaction.destination_account_id
+                  )?.name || "Selected account"}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <Button
@@ -2051,6 +2248,7 @@ export function PurchaseModal({
                 setPendingTransaction(null);
                 setPendingProductsPayload([]);
                 setPendingDisplayItems([]);
+                setPendingSalePayload(null);
               }}
               disabled={isPending}
             >
