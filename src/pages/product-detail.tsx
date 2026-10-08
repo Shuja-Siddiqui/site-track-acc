@@ -28,7 +28,8 @@ import {
   ArrowUp,
   ArrowDown,
   BarChart3,
-  Edit
+  Edit,
+  Warehouse,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -117,6 +118,20 @@ export default function ProductDetail() {
       }
       return response.json();
     },
+    enabled: !!id,
+  });
+
+  // Batches for warehouse vs at-client stock (product.quantity is warehouse-only)
+  const { data: batchesResponse } = useQuery<{
+    success: boolean;
+    data: Array<{
+      available_quantity: string;
+      location?: string | null;
+    }>;
+  }>({
+    queryKey: ["/api/batch-inventory/product", id, "detail-stock"],
+    queryFn: () =>
+      apiRequest("GET", `/api/batch-inventory/product/${id}?includeExhausted=true`),
     enabled: !!id,
   });
 
@@ -233,6 +248,27 @@ export default function ProductDetail() {
 
   const product = productResponse?.data;
   const inventoryHistory = historyResponse?.data || [];
+
+  const stockByLocation = (batchesResponse?.data || []).reduce(
+    (acc, batch) => {
+      const qty = parseFloat(String(batch.available_quantity ?? 0)) || 0;
+      if (qty <= 0) return acc;
+      if (batch.location === "at_client") {
+        acc.atClient += qty;
+      } else {
+        acc.warehouse += qty;
+      }
+      return acc;
+    },
+    { warehouse: 0, atClient: 0 }
+  );
+  // Prefer live batch sums; fall back to product.quantity (warehouse) while batches load
+  const warehouseQty =
+    batchesResponse?.data != null
+      ? stockByLocation.warehouse
+      : Number(product?.quantity ?? 0) || 0;
+  const atClientQty = stockByLocation.atClient;
+  const totalOwnedQty = warehouseQty + atClientQty;
   const accountPayables = accountPayablesResponse?.data || [];
   const purchasers = purchasersResponse?.data || [];
 
@@ -438,16 +474,14 @@ export default function ProductDetail() {
             >
               <ArrowLeft className="w-4 h-4" />
             </Button>
-            <div className="min-w-0 flex items-center gap-3">
+            <div className="min-w-0 flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl sm:text-3xl font-bold text-foreground truncate">{product.name}</h1>
-              {product.quantity > 0 ? (
-                <Badge className="bg-emerald-100 text-emerald-800">
-                  In Stock
-                </Badge>
+              {warehouseQty > 0 ? (
+                <Badge className="bg-emerald-100 text-emerald-800">In Stock</Badge>
+              ) : atClientQty > 0 ? (
+                <Badge className="bg-sky-100 text-sky-800">At client</Badge>
               ) : (
-                <Badge className="bg-red-100 text-red-800">
-                  Out of Stock
-                </Badge>
+                <Badge className="bg-red-100 text-red-800">Out of Stock</Badge>
               )}
             </div>
           </div>
@@ -554,26 +588,48 @@ export default function ProductDetail() {
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Desktop Grid View */}
-                <div className="hidden sm:grid sm:grid-cols-3 gap-4">
+                <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="text-center p-4 bg-muted/50 rounded-lg">
-                    <Hash className="w-8 h-8 text-primary mx-auto mb-2" />
-                    <p className="text-2xl font-bold text-foreground">{product.quantity}</p>
-                    <p className="text-sm text-muted-foreground">Quantity</p>
+                    <Warehouse className="w-8 h-8 text-primary mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-foreground tabular-nums">
+                      {warehouseQty.toLocaleString("en-PK", {
+                        maximumFractionDigits: 2,
+                      })}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Warehouse</p>
+                    {product.unit && (
+                      <p className="text-xs text-muted-foreground mt-1">{product.unit}</p>
+                    )}
+                  </div>
+                  <div className="text-center p-4 bg-muted/50 rounded-lg">
+                    <MapPin className="w-8 h-8 text-sky-600 mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-foreground tabular-nums">
+                      {atClientQty.toLocaleString("en-PK", {
+                        maximumFractionDigits: 2,
+                      })}
+                    </p>
+                    <p className="text-sm text-muted-foreground">At client</p>
                     {product.unit && (
                       <p className="text-xs text-muted-foreground mt-1">{product.unit}</p>
                     )}
                   </div>
                   <div className="text-center p-4 bg-muted/50 rounded-lg">
                     <DollarSign className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
-                    <p className="text-2xl font-bold text-foreground">{formatCurrency(product.current_price)}</p>
+                    <p className="text-2xl font-bold text-foreground">
+                      {formatCurrency(product.current_price)}
+                    </p>
                     <p className="text-sm text-muted-foreground">Unit Price</p>
                   </div>
                   <div className="text-center p-4 bg-muted/50 rounded-lg">
                     <TrendingUp className="w-8 h-8 text-purple-600 mx-auto mb-2" />
                     <p className="text-2xl font-bold text-foreground">
-                      {formatCurrency(product.quantity * product.current_price)}
+                      {formatCurrency(totalOwnedQty * Number(product.current_price || 0))}
                     </p>
                     <p className="text-sm text-muted-foreground">Total Value</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Owned {totalOwnedQty.toLocaleString("en-PK", { maximumFractionDigits: 2 })}
+                      {product.unit ? ` ${product.unit}` : ""}
+                    </p>
                   </div>
                 </div>
 
@@ -581,10 +637,30 @@ export default function ProductDetail() {
                 <div className="sm:hidden space-y-3">
                   <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                     <div className="flex items-center gap-3">
-                      <Hash className="w-5 h-5 text-primary" />
+                      <Warehouse className="w-5 h-5 text-primary" />
                       <div>
-                        <p className="text-xs text-muted-foreground">Quantity</p>
-                        <p className="text-lg font-bold text-foreground">{product.quantity}</p>
+                        <p className="text-xs text-muted-foreground">Warehouse</p>
+                        <p className="text-lg font-bold text-foreground tabular-nums">
+                          {warehouseQty.toLocaleString("en-PK", {
+                            maximumFractionDigits: 2,
+                          })}
+                        </p>
+                        {product.unit && (
+                          <p className="text-xs text-muted-foreground">{product.unit}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <MapPin className="w-5 h-5 text-sky-600" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">At client</p>
+                        <p className="text-lg font-bold text-foreground tabular-nums">
+                          {atClientQty.toLocaleString("en-PK", {
+                            maximumFractionDigits: 2,
+                          })}
+                        </p>
                         {product.unit && (
                           <p className="text-xs text-muted-foreground">{product.unit}</p>
                         )}
@@ -596,7 +672,9 @@ export default function ProductDetail() {
                       <DollarSign className="w-5 h-5 text-emerald-600" />
                       <div>
                         <p className="text-xs text-muted-foreground">Unit Price</p>
-                        <p className="text-lg font-bold text-foreground">{formatCurrency(product.current_price)}</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {formatCurrency(product.current_price)}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -606,7 +684,13 @@ export default function ProductDetail() {
                       <div>
                         <p className="text-xs text-muted-foreground">Total Value</p>
                         <p className="text-lg font-bold text-foreground">
-                          {formatCurrency(product.quantity * product.current_price)}
+                          {formatCurrency(
+                            totalOwnedQty * Number(product.current_price || 0)
+                          )}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Owned {totalOwnedQty.toLocaleString("en-PK", { maximumFractionDigits: 2 })}
+                          {product.unit ? ` ${product.unit}` : ""}
                         </p>
                       </div>
                     </div>

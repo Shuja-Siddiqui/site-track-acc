@@ -23,6 +23,9 @@ interface Batch {
   purchase_date: string;
   status: "active" | "exhausted" | "expired";
   unit?: string | null;
+  location?: "warehouse" | "at_client" | string | null;
+  location_account_receivable_id?: string | null;
+  location_client_name?: string | null;
   created_at: string;
   updated_at: string;
   product_name: string;
@@ -105,6 +108,22 @@ export default function ProductBatches() {
       default:
         return <Badge variant="outline">Unknown</Badge>;
     }
+  };
+
+  const getLocationBadge = (batch: Batch) => {
+    if (batch.location === "at_client") {
+      return (
+        <div className="space-y-0.5">
+          <Badge className="bg-sky-100 text-sky-800">At client</Badge>
+          {batch.location_client_name && (
+            <p className="text-xs text-muted-foreground truncate max-w-[10rem]">
+              {batch.location_client_name}
+            </p>
+          )}
+        </div>
+      );
+    }
+    return <Badge variant="secondary">Warehouse</Badge>;
   };
 
   if (isProductLoading) {
@@ -190,6 +209,7 @@ export default function ProductBatches() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Batch Number</TableHead>
+                    <TableHead>Location</TableHead>
                     <TableHead>Original Quantity</TableHead>
                     <TableHead>Available Quantity</TableHead>
                     <TableHead>Unit</TableHead>
@@ -208,6 +228,7 @@ export default function ProductBatches() {
                     return (
                     <TableRow key={batch.id}>
                       <TableCell>{batch.batch_number}</TableCell>
+                      <TableCell>{getLocationBadge(batch)}</TableCell>
                       <TableCell>
                         <div className="flex items-center space-x-1">
                           <span>{formatNumber(batch.original_quantity)}</span>

@@ -154,14 +154,15 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
   // Just use receivables directly as they're already filtered by the backend
   const filteredReceivables = receivables;
 
-  const formatCurrency = (amount: string | number | null) => {
-    if (!amount) return '?0.00';
-    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+  const formatCurrency = (amount: string | number | null | undefined) => {
+    const numAmount =
+      typeof amount === 'string' ? parseFloat(amount) : Number(amount ?? 0);
+    const safe = Number.isFinite(numAmount) ? numAmount : 0;
     return new Intl.NumberFormat('en-PK', {
       style: 'currency',
       currency: 'PKR',
       minimumFractionDigits: 2,
-    }).format(numAmount);
+    }).format(safe);
   };
 
   const formatDate = (date: string | Date | null) => {
