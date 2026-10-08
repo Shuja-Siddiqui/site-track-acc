@@ -1,231 +1,270 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
-import { Card, CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns";
+  PurchaserSiteLedgerFilters,
+  PurchaserSiteLedgerFilterValues,
+} from "@/components/account-reports/purchasersiteledger/filters";
+import {
+  AccountPayableLedgerTable,
+  LedgerTransaction,
+} from "@/components/account-reports/accountspayableledger/ledger-table";
+import { TransactionBookModal } from "@/components/account-reports/accountspayableledger/transaction-book-modal";
+import { Button } from "@/components/ui/button";
+import { Printer } from "lucide-react";
 
-interface FilterState {
-  purchaser_id: string;
-  account_receivable_id?: string;
-  date_from: string;
-  date_to: string;
+interface LedgerResponse {
+  openingBalance: number;
+  transactions: LedgerTransaction[];
+}
+
+function buildSitePurchaseParams(
+  filters: PurchaserSiteLedgerFilterValues,
+  withDates: boolean
+) {
+  const params = new URLSearchParams({
+    purchaser_id: filters.purchaser_id,
+    site_purchases: "true",
+  });
+  if (filters.account_receivable_id) {
+    params.set("account_receivable_id", filters.account_receivable_id);
+  }
+  if (withDates) {
+    params.set("date_from", filters.date_from);
+    params.set("date_to", filters.date_to);
+  }
+  return params;
+}
+
+function mapSitePurchaseTx(tx: any): LedgerTransaction {
+  const site = tx.account_receivable_name || "";
+  const vendor = tx.account_payable_name || "";
+  const invoice = tx.purchase_invoice_number || "";
+  const parts = [site, vendor, invoice].filter(Boolean);
+  const composed =
+    parts.length > 0
+      ? parts.join(" · ")
+      : tx.description || "Site purchase";
+
+  return {
+    id: tx.id,
+    date: tx.date ?? null,
+    description: composed,
+    total_amount: tx.total_amount,
+    paid_amount: tx.paid_amount,
+    remaining_payment: tx.remaining_payment,
+    freight_amount: tx.freight_amount,
+    freight_paid: tx.freight_paid,
+    freight_source_account_id: tx.freight_source_account_id,
+    freight_source_account_name: tx.freight_source_account_name,
+    type: tx.type,
+    created_at: tx.created_at,
+  };
+}
+
+function applyPurchaseLedgerDelta(tx: any, balance: number): number {
+  let debit = 0;
+  let credit = 0;
+  const invoiceTotal = Number(tx.total_amount ?? 0) || 0;
+  const paid = Number(tx.paid_amount ?? 0) || 0;
+
+  if (
+    tx.type === "purchase" ||
+    tx.type === "advance_purchase_inventory" ||
+    tx.type === "payable_advance"
+  ) {
+    credit = invoiceTotal;
+    debit = paid;
+  } else if (tx.type === "advance_purchase_payment" || tx.type === "pay_able") {
+    debit = paid;
+    credit = 0;
+  } else if (tx.type === "purchase_return") {
+    debit = -paid;
+    credit = -invoiceTotal;
+  } else {
+    if (invoiceTotal > 0) credit = invoiceTotal;
+    else if (invoiceTotal < 0) debit = Math.abs(invoiceTotal);
+  }
+
+  let next = balance + credit - debit;
+  const freightAmount = Number(tx.freight_amount ?? 0) || 0;
+  if (freightAmount > 0 && tx.freight_paid !== true) {
+    next += freightAmount;
+  }
+  return next;
 }
 
 export default function PurchaserSiteLedgerPage() {
-  const today = new Date().toISOString().split("T")[0];
-  const defaultFrom = (() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 6);
-    return d.toISOString().split("T")[0];
-  })();
-  const [purchaserId, setPurchaserId] = useState("");
-  const [siteId, setSiteId] = useState("");
-  const [dateFrom, setDateFrom] = useState(defaultFrom);
-  const [dateTo, setDateTo] = useState(today);
-  const [filters, setFilters] = useState<FilterState | null>(null);
+  const [filters, setFilters] = useState<PurchaserSiteLedgerFilterValues | null>(null);
   const [trigger, setTrigger] = useState(0);
-
-  const { data: purchasersRes } = useQuery({
-    queryKey: ["/api/purchasers", "site-ledger"],
-    queryFn: async () => {
-      const res = await fetch(getApiUrl("/api/purchasers?status=active"), { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to load purchasers");
-      return res.json();
-    },
-  });
-
-  const { data: sitesRes } = useQuery({
-    queryKey: ["/api/account-receivables", "site-ledger"],
-    queryFn: async () => {
-      const res = await fetch(getApiUrl("/api/account-receivables?status=active"), { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to load sites");
-      return res.json();
-    },
-  });
+  const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
 
   const { data: companyRes } = useQuery({
-    queryKey: ["/api/companies", "by-purchaser", purchaserId],
+    queryKey: ["/api/companies", "by-purchaser", filters?.purchaser_id],
     queryFn: async () => {
+      if (!filters?.purchaser_id) return null;
       const res = await fetch(getApiUrl("/api/companies"), { credentials: "include" });
       if (!res.ok) throw new Error("Failed to load companies");
       const json = await res.json();
-      const company = (json.data || []).find((c: { purchaser_id?: string }) => c.purchaser_id === purchaserId);
-      return company || null;
+      return (
+        (json.data || []).find(
+          (c: { purchaser_id?: string }) => c.purchaser_id === filters.purchaser_id
+        ) || null
+      );
     },
-    enabled: !!purchaserId,
+    enabled: !!filters?.purchaser_id,
   });
 
-  const { data: txData, isFetching } = useQuery({
-    queryKey: ["purchaser-site-ledger", filters, trigger],
+  const { data: purchaserRes } = useQuery({
+    queryKey: ["/api/purchasers", filters?.purchaser_id],
     queryFn: async () => {
-      if (!filters) return [];
-      const params = new URLSearchParams({
-        purchaser_id: filters.purchaser_id,
-        site_purchases: "true",
-        date_from: filters.date_from,
-        date_to: filters.date_to,
-      });
-      if (filters.account_receivable_id) {
-        params.set("account_receivable_id", filters.account_receivable_id);
-      }
-      const res = await fetch(getApiUrl(`/api/transactions?${params.toString()}`), {
+      if (!filters?.purchaser_id) return null;
+      const res = await fetch(getApiUrl(`/api/purchasers/${filters.purchaser_id}`), {
         credentials: "include",
       });
-      if (!res.ok) throw new Error("Failed to fetch purchases");
-      const json = await res.json();
-      return json.data || [];
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!filters?.purchaser_id,
+  });
+
+  const { data, isFetching } = useQuery<LedgerResponse | null>({
+    queryKey: ["purchaser-site-ledger", filters, trigger],
+    queryFn: async () => {
+      if (!filters?.purchaser_id || !filters.date_from || !filters.date_to) {
+        return null;
+      }
+
+      const resMain = await fetch(
+        getApiUrl(`/api/transactions?${buildSitePurchaseParams(filters, true).toString()}`),
+        { credentials: "include" }
+      );
+      if (!resMain.ok) throw new Error("Failed to fetch site purchases");
+      const mainJson = await resMain.json();
+      let mainTx: LedgerTransaction[] = (mainJson.data || []).map(mapSitePurchaseTx);
+
+      mainTx = mainTx.sort((a, b) => {
+        const da = a.date ? new Date(a.date).getTime() : 0;
+        const db = b.date ? new Date(b.date).getTime() : 0;
+        if (da !== db) return da - db;
+        const ca = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const cb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return ca - cb;
+      });
+
+      const resAll = await fetch(
+        getApiUrl(`/api/transactions?${buildSitePurchaseParams(filters, false).toString()}`),
+        { credentials: "include" }
+      );
+      if (!resAll.ok) throw new Error("Failed to fetch all site purchases");
+      const allTx: any[] = (await resAll.json()).data ?? [];
+
+      const dateFrom = new Date(filters.date_from);
+      dateFrom.setHours(0, 0, 0, 0);
+      const prevTx = allTx.filter((tx) => {
+        if (!tx.date) return false;
+        const txDate = new Date(tx.date);
+        txDate.setHours(0, 0, 0, 0);
+        return txDate < dateFrom;
+      });
+
+      prevTx.sort((a, b) => {
+        const da = a.date ? new Date(a.date).getTime() : 0;
+        const db = b.date ? new Date(b.date).getTime() : 0;
+        if (da !== db) return da - db;
+        const ca = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const cb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return ca - cb;
+      });
+
+      let openingBalance = 0;
+      prevTx.forEach((tx) => {
+        openingBalance = applyPurchaseLedgerDelta(tx, openingBalance);
+      });
+
+      return { openingBalance, transactions: mainTx };
     },
     enabled: !!filters?.purchaser_id && !!filters.date_from && !!filters.date_to,
   });
 
-  const purchasers = purchasersRes?.data || [];
-  const sites = sitesRes?.data || [];
-  const transactions = txData || [];
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const purchaserName = purchaserRes?.data?.name;
+  const companyName = companyRes?.company_name;
 
   return (
-    <div className="flex-1 overflow-auto p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Purchaser Site / Vendor Ledger</h1>
-          <p className="text-muted-foreground">
-            Purchases tagged to client sites for the purchaser&apos;s company
-            {companyRes?.company_name ? ` (${companyRes.company_name})` : ""}.
-          </p>
-        </div>
-
-        <Card>
-          <CardContent className="p-3 sm:p-4">
-            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
-              <Select
-                value={purchaserId}
-                onValueChange={(v) => {
-                  setPurchaserId(v);
-                  setSiteId("");
-                }}
-              >
-                <SelectTrigger aria-label="Purchaser" className="w-full sm:w-[200px]">
-                  <SelectValue placeholder="Select purchaser" />
-                </SelectTrigger>
-                <SelectContent>
-                  {purchasers.map((p: { id: string; name: string }) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={siteId || "all"}
-                onValueChange={(v) => setSiteId(v === "all" ? "" : v)}
-              >
-                <SelectTrigger aria-label="Site" className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="All tagged sites" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All tagged sites</SelectItem>
-                  {sites.map((s: { id: string; name: string }) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Input
-                type="date"
-                max={today}
-                aria-label="Date from"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full sm:w-[150px]"
-              />
-              <Input
-                type="date"
-                max={today}
-                aria-label="Date to"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-full sm:w-[150px]"
-              />
-
-              <Button
-                className="w-full sm:w-auto h-9"
-                disabled={!purchaserId || !dateFrom || !dateTo || isFetching}
-                onClick={() => {
-                  setFilters({
-                    purchaser_id: purchaserId,
-                    account_receivable_id: siteId || undefined,
-                    date_from: dateFrom,
-                    date_to: dateTo,
-                  });
-                  setTrigger((t) => t + 1);
-                }}
-              >
-                View
-              </Button>
+    <>
+      <style>{`
+        @media print {
+          .no-print { display: none !important; }
+        }
+      `}</style>
+      <div
+        className="flex-1 overflow-auto p-4 sm:p-6"
+        data-testid="purchaser-site-ledger-page"
+      >
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex items-center justify-between no-print">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                Purchaser Site / Vendor Ledger
+              </h1>
+              <p className="text-muted-foreground">
+                Site-tagged purchases for{" "}
+                {purchaserName ? (
+                  <span className="font-medium">{purchaserName}</span>
+                ) : (
+                  "a purchaser"
+                )}
+                {companyName ? ` (${companyName})` : ""} with opening balance and book details
+              </p>
             </div>
-          </CardContent>
-        </Card>
+            <div className="md:block hidden">
+              {data && data.transactions.length > 0 && (
+                <Button variant="outline" onClick={handlePrint} className="no-print">
+                  <Printer className="h-4 w-4 mr-2" />
+                  Print Ledger
+                </Button>
+              )}
+            </div>
+          </div>
 
-        <Card>
-          <CardContent className="p-0">
-            {isFetching ? (
-              <div className="p-6 space-y-2">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Site</TableHead>
-                    <TableHead>Vendor</TableHead>
-                    <TableHead>Invoice</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                    <TableHead className="text-right">Paid</TableHead>
-                    <TableHead className="text-right">Remaining</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {transactions.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                        No site-tagged purchases for this filter.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    transactions.map((tx: any) => (
-                      <TableRow key={tx.id}>
-                        <TableCell>{tx.date ? format(new Date(tx.date), "dd/MM/yyyy") : "—"}</TableCell>
-                        <TableCell>{tx.account_receivable_name || "—"}</TableCell>
-                        <TableCell>{tx.account_payable_name || "—"}</TableCell>
-                        <TableCell>{tx.purchase_invoice_number || "—"}</TableCell>
-                        <TableCell className="text-right">{tx.total_amount ?? "—"}</TableCell>
-                        <TableCell className="text-right">{tx.paid_amount ?? "—"}</TableCell>
-                        <TableCell className="text-right">{tx.remaining_payment ?? "—"}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+          <div className="no-print">
+            <PurchaserSiteLedgerFilters
+              onApply={(values) => {
+                setFilters(values);
+                setTrigger((t) => t + 1);
+              }}
+              isLoadingLedger={isFetching}
+            />
+          </div>
+
+          <div className="md:hidden block w-full no-print">
+            {data && data.transactions.length > 0 && (
+              <Button variant="outline" onClick={handlePrint} className="w-full">
+                <Printer className="h-4 w-4 mr-2 text-primary" />
+                Print Ledger
+              </Button>
             )}
-          </CardContent>
-        </Card>
+          </div>
+
+          <AccountPayableLedgerTable
+            openingBalance={data?.openingBalance ?? 0}
+            transactions={data?.transactions ?? []}
+            isLoading={isFetching}
+            dateFrom={filters?.date_from}
+            onViewBook={(id: string) => setSelectedTxId(id)}
+          />
+
+          <TransactionBookModal
+            isOpen={!!selectedTxId}
+            transactionId={selectedTxId}
+            onClose={() => setSelectedTxId(null)}
+          />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
