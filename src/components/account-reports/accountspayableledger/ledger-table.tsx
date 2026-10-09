@@ -10,6 +10,10 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  getDispatchFreightSettlementApDebitCredit,
+  isDispatchFreightSettlementType,
+} from "@/lib/dispatch-freight-settlement-ledger";
 
 export interface LedgerTransaction {
   id: string;
@@ -73,9 +77,12 @@ export function AccountPayableLedgerTable({
       let debit = 0;
       let credit = 0;
 
-      // Determine debit/credit based on transaction type
-      // IMPORTANT: For A/P (vendor), Purchases increase what we owe (CREDIT), Payments decrease it (DEBIT)
-      if (
+      const settlement = getDispatchFreightSettlementApDebitCredit(tx);
+      if (settlement) {
+        debit = settlement.debit;
+        credit = settlement.credit;
+        if (debit === 0 && credit === 0) return;
+      } else if (
         tx.type === "purchase" ||
         tx.type === "Purchase" ||
         tx.type === "PURCHASE" ||
@@ -141,6 +148,9 @@ export function AccountPayableLedgerTable({
         credit,
         balance: running,
       });
+
+      // Settlements: party shares on the main row only — never expand freight_amount.
+      if (isDispatchFreightSettlementType(tx.type)) return;
 
       const freightAmount = Number(tx.freight_amount ?? 0) || 0;
       const freightPaid = tx.freight_paid === true;

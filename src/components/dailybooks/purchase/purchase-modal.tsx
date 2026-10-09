@@ -374,10 +374,12 @@ function SearchableReceivingAccountSelect({
   const selectedAccount = accounts.find((acc: any) => acc.id === value);
 
   return (
-    <div className="space-y-1">
-      <label className="text-sm font-medium leading-none">
-        Receiving Account <span className="text-destructive">*</span>
-      </label>
+    <div className="flex flex-col gap-1.5">
+      <div className="h-5 flex items-center">
+        <label className="text-sm font-medium leading-none">
+          Receiving Account <span className="text-destructive">*</span>
+        </label>
+      </div>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -1750,19 +1752,35 @@ export function PurchaseModal({
                 </div>
               </div>
               {recordSaleNow && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border p-3 bg-muted/20">
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium leading-none text-muted-foreground">
-                      Sale total (from rates)
-                    </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20">
+                  <div className="flex flex-col gap-1.5">
+                    <div className="h-5 flex items-center">
+                      <label className="text-sm font-medium leading-none text-muted-foreground">
+                        Sale total (from rates)
+                      </label>
+                    </div>
                     <div className="h-9 flex items-center px-3 rounded-md border bg-background text-sm font-medium tabular-nums">
                       {computedSaleTotal.toFixed(2)}
                     </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium leading-none">
-                      Sale paid amount
-                    </label>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="h-5 flex items-center gap-1.5 min-w-0">
+                      <label
+                        className={cn(
+                          "text-sm font-medium leading-none shrink-0",
+                          parseFloat(salePaidAmount || "0") > 0
+                            ? "text-amber-950 font-semibold"
+                            : "text-foreground"
+                        )}
+                      >
+                        Sale paid amount
+                      </label>
+                      {parseFloat(salePaidAmount || "0") > 0 && (
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-amber-700 truncate">
+                          Check
+                        </span>
+                      )}
+                    </div>
                     <Input
                       type="text"
                       inputMode="decimal"
@@ -1773,8 +1791,17 @@ export function PurchaseModal({
                         value = value.replace(/[^0-9.]/g, "");
                         setSalePaidAmount(value);
                       }}
-                      className="h-9"
+                      className={cn(
+                        "h-9 tabular-nums",
+                        parseFloat(salePaidAmount || "0") > 0 &&
+                          "border-amber-400 bg-amber-50 font-semibold focus-visible:ring-amber-400"
+                      )}
                     />
+                    {parseFloat(salePaidAmount || "0") > 0 && (
+                      <p className="text-[11px] leading-snug text-amber-800">
+                        Confirm client paid — set 0 if unpaid.
+                      </p>
+                    )}
                   </div>
                   {parseFloat(salePaidAmount || "0") > 0 ? (
                     <SearchableReceivingAccountSelect
@@ -1783,10 +1810,12 @@ export function PurchaseModal({
                       onChange={setSaleReceivingAccountId}
                     />
                   ) : (
-                    <div className="space-y-1">
-                      <label className="text-sm font-medium leading-none text-muted-foreground">
-                        Receiving Account
-                      </label>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="h-5 flex items-center">
+                        <label className="text-sm font-medium leading-none text-muted-foreground">
+                          Receiving Account
+                        </label>
+                      </div>
                       <div className="h-9 flex items-center px-3 rounded-md border border-dashed text-sm text-muted-foreground">
                         Not needed when paid is 0
                       </div>

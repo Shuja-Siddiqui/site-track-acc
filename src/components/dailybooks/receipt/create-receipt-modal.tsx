@@ -322,7 +322,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const selectedClientId =
     selectionType === "client" ? form.watch("account_receivable_id") || "" : "";
 
-  // Open sales with unpaid freight (vendor/company paid on dispatch) — client should reimburse via receipt
+  // Open sales with freight billed to client (freight_paid=false)
   const { data: clientSalesFreightResponse } = useQuery({
     queryKey: ["/api/transactions", "receipt-freight", selectedClientId],
     queryFn: () =>
@@ -333,15 +333,31 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
     enabled: !!selectedClientId && isOpen,
   });
 
+  /**
+   * Remaining freight after prior receipts.
+   * Sale remaining includes goods + unpaid freight; AR balance is net of receipts.
+   * Freight still owed = min(billed freight, AR − goods-still-open).
+   */
   const unpaidFreightFromSales = useMemo(() => {
-    const rows = clientSalesFreightResponse?.data || [];
-    return rows.reduce((sum: number, tx: any) => {
+    const sales = clientSalesFreightResponse?.data || [];
+    let freightBilled = 0;
+    let goodsOutstanding = 0;
+    for (const tx of sales) {
+      const remaining = Number(tx.remaining_payment ?? 0) || 0;
       const freight = Number(tx.freight_amount ?? 0) || 0;
-      if (freight <= 0) return sum;
-      if (tx.freight_paid === true) return sum;
-      return sum + freight;
-    }, 0);
-  }, [clientSalesFreightResponse]);
+      const unpaidFrt =
+        freight > 0 && tx.freight_paid !== true ? freight : 0;
+      freightBilled += unpaidFrt;
+      goodsOutstanding += Math.max(0, remaining - unpaidFrt);
+    }
+    if (freightBilled <= 0) return 0;
+    const arBalance = Math.max(0, Number(selectedEntityBalance) || 0);
+    const freightStillOwed = Math.min(
+      freightBilled,
+      Math.max(0, arBalance - goodsOutstanding)
+    );
+    return Math.round(freightStillOwed * 100) / 100;
+  }, [clientSalesFreightResponse, selectedEntityBalance]);
 
   return (
     <>
@@ -583,7 +599,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Included in AR balance above — from vendor/company-paid dispatch freight on open sales. Collect it in this receipt.
+                  Remaining freight after prior receipts (collected freight is subtracted). Included in AR balance above.
                 </p>
               </div>
             )}

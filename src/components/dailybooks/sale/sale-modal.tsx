@@ -460,9 +460,20 @@ function SearchableFreightAccountSelect({ form, accounts }: SearchableToAccountS
   );
 }
 
+const SALE_ITEM_COLUMN_HEADERS = [
+  { label: "Product", className: "text-left w-[180px]" },
+  { label: "Sale Price/Unit", className: "text-center w-[100px]" },
+  { label: "Discount %", className: "text-center w-[70px]" },
+  { label: "Discount/Unit", className: "text-center w-[90px]" },
+  { label: "Total Discount", className: "text-center w-[100px]" },
+  { label: "Total Amount", className: "text-center w-[90px]" },
+  { label: "", className: "text-center w-[40px]" },
+] as const;
+
 // Product Row Component for table layout
 interface SaleProductRowProps {
   item: SaleItem;
+  itemIndex: number;
   availableProducts: any[];
   selectedProduct: any;
   batches: BatchWithDetails[];
@@ -474,7 +485,8 @@ interface SaleProductRowProps {
 }
 
 function SaleProductRow({ 
-  item, 
+  item,
+  itemIndex,
   availableProducts, 
   selectedProduct, 
   batches,
@@ -498,6 +510,26 @@ function SaleProductRow({
 
   return (
     <>
+      {/* Column headers above every product so 2nd+ stay labeled after scrolling */}
+      <tr className={cn("bg-muted/50", itemIndex > 0 && "border-t-2 border-border")}>
+        {SALE_ITEM_COLUMN_HEADERS.map((col) => (
+          <td
+            key={col.label || "actions"}
+            className={cn("px-2 py-2 font-medium text-muted-foreground", col.className)}
+          >
+            {itemIndex > 0 && col.label === "Product" ? (
+              <span className="inline-flex items-center gap-1.5 text-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  #{itemIndex + 1}
+                </span>
+                {col.label}
+              </span>
+            ) : (
+              col.label
+            )}
+          </td>
+        ))}
+      </tr>
       <tr className="border-b">
         <td className="px-2 py-2 w-[180px] min-w-[180px] max-w-[180px]">
           <Popover open={productOpen} onOpenChange={setProductOpen}>
@@ -1749,19 +1781,8 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                     <div className="overflow-x-auto -mx-4 sm:mx-0">
                       <div className="min-w-full inline-block">
                         <table className="w-full text-xs table-fixed">
-                          <thead className="bg-muted/50">
-                            <tr>
-                              <th className="px-2 py-2 text-left font-medium w-[180px]">Product</th>
-                              <th className="px-2 py-2 text-center font-medium w-[100px]">Sale Price/Unit</th>
-                              <th className="px-2 py-2 text-center font-medium w-[70px]">Discount %</th>
-                              <th className="px-2 py-2 text-center font-medium w-[90px]">Discount/Unit</th>
-                              <th className="px-2 py-2 text-center font-medium w-[100px]">Total Discount</th>
-                              <th className="px-2 py-2 text-center font-medium w-[90px]">Total Amount</th>
-                              <th className="px-2 py-2 text-center font-medium w-[40px]"></th>
-                            </tr>
-                          </thead>
                           <tbody>
-                            {saleItems.map((item) => {
+                            {saleItems.map((item, itemIndex) => {
                               const batches = productBatches[item.product_id] || [];
                               const availableProducts = getAvailableProducts(item.id);
                               const selectedProduct = products.find((p: any) => p.id === item.product_id);
@@ -1770,6 +1791,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                                 <SaleProductRow
                                   key={item.id}
                                   item={item}
+                                  itemIndex={itemIndex}
                                   availableProducts={availableProducts}
                                   selectedProduct={selectedProduct}
                                   batches={batches}

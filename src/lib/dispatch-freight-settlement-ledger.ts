@@ -1,0 +1,171 @@
+/** Ledger amounts for dispatch freight settlement rows (unique types, not description). */
+
+export const DISPATCH_OUTBOUND_FREIGHT_SETTLEMENT =
+  "dispatch_outbound_freight_settlement";
+export const DISPATCH_RETURN_FREIGHT_SETTLEMENT =
+  "dispatch_return_freight_settlement";
+/** Legacy single type — kept for older rows only. */
+export const DISPATCH_FREIGHT_SETTLEMENT_LEGACY = "dispatch_freight_settlement";
+
+export type DispatchFreightShares = {
+  total: number;
+  company: number;
+  client: number;
+  vendor: number;
+};
+
+function n(v: string | number | null | undefined): number {
+  return parseFloat(String(v ?? 0)) || 0;
+}
+
+function pickAmount(desc: string, key: string): number {
+  const re = new RegExp(`${key}\\s+([\\d.]+)`, "i");
+  const m = desc.match(re);
+  return m ? parseFloat(m[1]) || 0 : 0;
+}
+
+/** Shares from description (audit / company-vendor amounts). */
+export function parseDispatchFreightSettlementShares(
+  description: string | null | undefined
+): DispatchFreightShares | null {
+  if (!description) return null;
+  if (!/freight settlement/i.test(description)) return null;
+  return {
+    total: pickAmount(description, "total"),
+    company: pickAmount(description, "company"),
+    client: pickAmount(description, "client"),
+    vendor: pickAmount(description, "vendor"),
+  };
+}
+
+export function isDispatchOutboundFreightSettlement(type?: string | null): boolean {
+  return type === DISPATCH_OUTBOUND_FREIGHT_SETTLEMENT;
+}
+
+export function isDispatchReturnFreightSettlement(type?: string | null): boolean {
+  return type === DISPATCH_RETURN_FREIGHT_SETTLEMENT;
+}
+
+export function isDispatchFreightSettlementType(type?: string | null): boolean {
+  return (
+    type === DISPATCH_OUTBOUND_FREIGHT_SETTLEMENT ||
+    type === DISPATCH_RETURN_FREIGHT_SETTLEMENT ||
+    type === DISPATCH_FREIGHT_SETTLEMENT_LEGACY
+  );
+}
+
+/**
+ * Client share stored on the row as remaining_payment for new settlement types.
+ * Legacy rows fall back to description parse.
+ */
+export function getSettlementClientShare(tx: {
+  type?: string | null;
+  remaining_payment?: string | number | null;
+  description?: string | null;
+}): number {
+  if (
+    isDispatchOutboundFreightSettlement(tx.type) ||
+    isDispatchReturnFreightSettlement(tx.type)
+  ) {
+    return n(tx.remaining_payment);
+  }
+  const shares = parseDispatchFreightSettlementShares(tx.description);
+  return shares?.client ?? 0;
+}
+
+/**
+ * Company share on vendor bill when company > 0 and not paid from bank/cash.
+ * `freight_paid === true` on these rows means company paid from bank.
+ */
+export function isCompanyShareOnVendorBill(tx: {
+  freight_paid?: boolean | null;
+}): boolean {
+  return tx.freight_paid !== true;
+}
+
+function companyOnBillAmount(tx: {
+  freight_paid?: boolean | null;
+  description?: string | null;
+}): number {
+  if (!isCompanyShareOnVendorBill(tx)) return 0;
+  const shares = parseDispatchFreightSettlementShares(tx.description);
+  return shares && shares.company > 0 ? shares.company : 0;
+}
+
+/**
+ * A/R impact by unique type:
+ * - outbound: credit = cleared form outbound (total_amount), debit = client share
+ * - return: debit = client share only
+ * - legacy: debit = client from description (old behaviour)
+ */
+export function getDispatchFreightSettlementArDebitCredit(tx: {
+  type?: string | null;
+  description?: string | null;
+  total_amount?: string | number | null;
+  remaining_payment?: string | number | null;
+}): { debit: number; credit: number } | null {
+  if (!isDispatchFreightSettlementType(tx.type)) return null;
+
+  if (isDispatchOutboundFreightSettlement(tx.type)) {
+    return {
+      debit: getSettlementClientShare(tx),
+      credit: n(tx.total_amount),
+    };
+  }
+
+  if (isDispatchReturnFreightSettlement(tx.type)) {
+    return {
+      debit: getSettlementClientShare(tx),
+      credit: 0,
+    };
+  }
+
+  // Legacy dispatch_freight_settlement
+  const shares = parseDispatchFreightSettlementShares(tx.description);
+  if (!shares) return { debit: 0, credit: 0 };
+  if (/^Outbound freight settlement/i.test(tx.description || "")) {
+    return { debit: shares.client, credit: shares.total };
+  }
+  return { debit: shares.client > 0 ? shares.client : 0, credit: 0 };
+}
+
+/**
+ * A/P impact by unique type (mirrors AR clear logic for outbound):
+ * - outbound: debit = cleared form outbound (total_amount), credit = company on vendor bill
+ *   (vendor/client leave AP via the clear; do not debit vendor again)
+ * - return: debit = vendor share, credit = company on vendor bill (new freight, no clear)
+ * - legacy outbound: same clear pattern; legacy return: vendor/company shares
+ */
+export function getDispatchFreightSettlementApDebitCredit(tx: {
+  type?: string | null;
+  description?: string | null;
+  freight_paid?: boolean | null;
+  total_amount?: string | number | null;
+}): { debit: number; credit: number } | null {
+  if (!isDispatchFreightSettlementType(tx.type)) return null;
+
+  const shares = parseDispatchFreightSettlementShares(tx.description);
+  const companyCredit = companyOnBillAmount(tx);
+
+  if (isDispatchOutboundFreightSettlement(tx.type)) {
+    return {
+      debit: n(tx.total_amount),
+      credit: companyCredit,
+    };
+  }
+
+  if (isDispatchReturnFreightSettlement(tx.type)) {
+    const vendorDebit = shares && shares.vendor > 0 ? shares.vendor : 0;
+    return { debit: vendorDebit, credit: companyCredit };
+  }
+
+  // Legacy
+  if (!shares) return { debit: 0, credit: 0 };
+  if (/^Outbound freight settlement/i.test(tx.description || "")) {
+    return { debit: shares.total, credit: companyCredit };
+  }
+  return {
+    debit: shares.vendor > 0 ? shares.vendor : 0,
+    credit: companyCredit,
+  };
+}
