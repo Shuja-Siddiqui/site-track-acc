@@ -12,6 +12,7 @@ import {
 import { TransactionBookModal } from "@/components/account-reports/accountspayableledger/transaction-book-modal";
 import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
+import { getDispatchFreightSettlementApDebitCredit } from "@/lib/dispatch-freight-settlement-ledger";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -63,6 +64,11 @@ function mapSitePurchaseTx(tx: any): LedgerTransaction {
 }
 
 function applyPurchaseLedgerDelta(tx: any, balance: number): number {
+  const settlement = getDispatchFreightSettlementApDebitCredit(tx);
+  if (settlement) {
+    return balance + settlement.credit - settlement.debit;
+  }
+
   let debit = 0;
   let credit = 0;
   const invoiceTotal = Number(tx.total_amount ?? 0) || 0;

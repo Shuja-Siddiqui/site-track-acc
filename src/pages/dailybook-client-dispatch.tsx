@@ -97,7 +97,7 @@ export default function DailyBookClientDispatch() {
       const params = new URLSearchParams();
       params.append(
         "type",
-        "purchase,advance_purchase_inventory,purchase_return,sale_return"
+        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
       );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
@@ -167,7 +167,7 @@ export default function DailyBookClientDispatch() {
       const params = new URLSearchParams();
       params.append(
         "type",
-        "purchase,advance_purchase_inventory,purchase_return,sale_return"
+        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
       );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
@@ -222,7 +222,12 @@ export default function DailyBookClientDispatch() {
   };
 
   const handleViewPayable = (payable: Payable) => {
-    if (payable.type === "sale_return") {
+    if (
+      payable.type === "sale_return" ||
+      payable.type === "dispatch_freight_settlement" ||
+      payable.type === "dispatch_outbound_freight_settlement" ||
+      payable.type === "dispatch_return_freight_settlement"
+    ) {
       setSelectedReceivableId(payable.id);
       setIsReceivableDetailOpen(true);
       return;

@@ -19,9 +19,13 @@ interface Transaction {
   type: string;
   profit_loss?: string | number | null;
   total_amount?: string;
+  paid_amount?: string | number | null;
   remaining_payment?: string | number | null;
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;
+  account_payable_id?: string | null;
+  date?: string | null;
+  created_at?: string | null;
 }
 
 /** Unpaid freight still sitting in remaining (vendor AP / client AR). */
@@ -39,11 +43,70 @@ const AP_FREIGHT_TYPES = new Set([
   "advance_purchase_inventory",
   "payable_advance",
 ]);
+const AP_PAYMENT_TYPES = new Set(["pay_able"]);
 const AR_FREIGHT_TYPES = new Set([
   "sale",
   "advance_sale_inventory",
   "receivable_advance",
 ]);
+
+/** Stable oldest-first key (created_at has time; date alone collides same-day). */
+function apBillSortKey(tx: Transaction): string {
+  const ts = tx.created_at || tx.date || "";
+  return `${ts}|${tx.id}`;
+}
+
+/**
+ * After applying vendor payments FIFO to purchase remainings, how much of the
+ * still-open balance is freight (so Actual = live AP balance − this).
+ */
+function apOpenFreightAfterPayments(txs: Transaction[]): number {
+  const byVendor = new Map<
+    string,
+    {
+      bills: Array<{ remaining: number; freight: number; freightPaid: boolean; sortKey: string }>;
+      paid: number;
+    }
+  >();
+
+  for (const tx of txs) {
+    const apId = tx.account_payable_id;
+    if (!apId) continue;
+    if (AP_FREIGHT_TYPES.has(tx.type)) {
+      const row = byVendor.get(apId) || { bills: [], paid: 0 };
+      row.bills.push({
+        remaining: parseFloat(String(tx.remaining_payment ?? 0)) || 0,
+        freight: parseFloat(String(tx.freight_amount ?? 0)) || 0,
+        freightPaid: tx.freight_paid === true,
+        sortKey: apBillSortKey(tx),
+      });
+      byVendor.set(apId, row);
+    } else if (AP_PAYMENT_TYPES.has(tx.type)) {
+      const row = byVendor.get(apId) || { bills: [], paid: 0 };
+      row.paid += parseFloat(String(tx.paid_amount ?? 0)) || 0;
+      byVendor.set(apId, row);
+    }
+  }
+
+  let openFreight = 0;
+  for (const row of byVendor.values()) {
+    let pool = Math.max(0, row.paid);
+    const bills = [...row.bills].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    for (const bill of bills) {
+      const rem = Math.max(0, bill.remaining);
+      const settled = Math.min(rem, pool);
+      pool -= settled;
+      const openRem = rem - settled;
+      if (openRem <= 0) continue;
+      const unpaidFrt =
+        !bill.freightPaid && bill.freight > 0
+          ? Math.min(bill.freight, openRem)
+          : 0;
+      openFreight += unpaidFrt;
+    }
+  }
+  return Math.round(openFreight * 100) / 100;
+}
 
 export function FinancialSummaryCards() {
   const { data: payablesData } = useQuery<{
@@ -117,7 +180,7 @@ export function FinancialSummaryCards() {
     return sum + (balance < 0 ? Math.abs(balance) : 0);
   }, 0) || 0);
 
-  // Freight still owed to vendors (AP) vs still collectible from clients (AR)
+  // Freight totals (AP unchanged logic) + AR collectible freight
   const { apFreight, arFreight } = useMemo(() => {
     const txs = transactionsData?.data || [];
     let ap = 0;
@@ -134,7 +197,14 @@ export function FinancialSummaryCards() {
     };
   }, [transactionsData?.data]);
 
-  const apActual = Math.max(0, Math.round((totalPayables - apFreight) * 100) / 100);
+  // Payables Actual = live AP balance minus freight still open after payments
+  const apActual = useMemo(() => {
+    const txs = transactionsData?.data || [];
+    const openFrt = apOpenFreightAfterPayments(txs);
+    return Math.max(0, Math.round((totalPayables - openFrt) * 100) / 100);
+  }, [transactionsData?.data, totalPayables]);
+
+  // AR card unchanged: balance minus freight estimate
   const arActual = Math.max(0, Math.round((totalReceivables - arFreight) * 100) / 100);
 
   const profitLoss = useMemo(() => {

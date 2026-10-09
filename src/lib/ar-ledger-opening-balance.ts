@@ -1,5 +1,10 @@
 /** Shared A/R ledger opening-balance logic for site and agency scopes. */
 
+import {
+  getDispatchFreightSettlementArDebitCredit,
+  isDispatchFreightSettlementType,
+} from "@/lib/dispatch-freight-settlement-ledger";
+
 /** Purchase / AP-side types that may be tagged to an AR site for filters only. */
 const AP_SIDE_TYPES = new Set([
   "purchase",
@@ -19,6 +24,9 @@ export function isArLedgerTransaction(tx: { type?: string | null }): boolean {
 }
 
 export function getArLedgerDebitCredit(tx: any): { debit: number; credit: number } {
+  const settlement = getDispatchFreightSettlementArDebitCredit(tx);
+  if (settlement) return settlement;
+
   let debit = 0;
   let credit = 0;
 
@@ -71,6 +79,8 @@ export function getArFreightDebitCredit(tx: any): {
   freightPaid: boolean;
 } | null {
   if (!isArLedgerTransaction(tx)) return null;
+  // Settlements never expand freight_amount as a Freight Remaining sub-row.
+  if (isDispatchFreightSettlementType(tx.type)) return null;
   const freightAmount = Number(tx.freight_amount ?? 0) || 0;
   if (freightAmount <= 0) return null;
   const freightPaid = tx.freight_paid === true;

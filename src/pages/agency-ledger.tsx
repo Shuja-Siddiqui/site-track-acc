@@ -7,7 +7,10 @@ import {
 } from "@/components/account-reports/accountreceavbleledger/ledger-table";
 import { TransactionBookModal } from "@/components/account-reports/accountreceavbleledger/transaction-book-modal";
 import { getApiUrl } from "@/lib/queryClient";
-import { buildArLedgerTransactionParams } from "@/lib/ar-ledger-opening-balance";
+import {
+  buildArLedgerTransactionParams,
+  computeArOpeningBalanceFromTransactions,
+} from "@/lib/ar-ledger-opening-balance";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -87,47 +90,10 @@ export default function AgencyLedgerPage() {
         }
       }
 
-      let openingBalance = initialBalance;
-      if (prevTx.length > 0) {
-        prevTx.sort((a, b) => {
-          const da = a.date ? new Date(a.date).getTime() : 0;
-          const db = b.date ? new Date(b.date).getTime() : 0;
-          if (da !== db) return da - db;
-          const ca = a.created_at ? new Date(a.created_at).getTime() : 0;
-          const cb = b.created_at ? new Date(b.created_at).getTime() : 0;
-          return ca - cb;
-        });
-
-        prevTx.forEach((tx) => {
-          let debit = 0;
-          let credit = 0;
-          if (
-            tx.type === "sale" ||
-            tx.type === "receivable_advance" ||
-            tx.type === "advance_sale_inventory" ||
-            tx.type === "advance_sale_payment"
-          ) {
-            if (tx.type === "advance_sale_payment") {
-              credit = Number(tx.paid_amount ?? 0) || 0;
-            } else {
-              debit = Number(tx.total_amount ?? 0) || 0;
-              credit = Number(tx.paid_amount ?? 0) || 0;
-            }
-          } else if (tx.type === "receive_able") {
-            credit = Number(tx.paid_amount ?? 0) || 0;
-          } else if (tx.type === "pay_able_client") {
-            debit = Number(tx.paid_amount ?? 0) || 0;
-          } else if (tx.type === "sale_return") {
-            debit = -(Number(tx.total_amount ?? 0) || 0);
-            credit = -(Number(tx.paid_amount ?? 0) || 0);
-          }
-          openingBalance = openingBalance + debit - credit;
-          const freightAmount = Number(tx.freight_amount ?? 0) || 0;
-          if (freightAmount > 0 && tx.freight_paid !== true) {
-            openingBalance += freightAmount;
-          }
-        });
-      }
+      const openingBalance = computeArOpeningBalanceFromTransactions(
+        prevTx,
+        initialBalance
+      );
 
       return { openingBalance, transactions: mainTx };
     },

@@ -14,6 +14,7 @@ import {
   getArLedgerDebitCredit,
   isArLedgerTransaction,
 } from "@/lib/ar-ledger-opening-balance";
+import { isDispatchFreightSettlementType } from "@/lib/dispatch-freight-settlement-ledger";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -265,6 +266,9 @@ export default function AccountReceivableLedger() {
       }
 
       const { debit, credit } = getArLedgerDebitCredit(tx);
+      if (isDispatchFreightSettlementType(tx.type) && debit === 0 && credit === 0) {
+        return;
+      }
       running = running + debit - credit;
       rows.push({
         ...tx,

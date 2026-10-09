@@ -15,6 +15,7 @@ import {
     getArLedgerDebitCredit,
     isArLedgerTransaction,
 } from "@/lib/ar-ledger-opening-balance";
+import { isDispatchFreightSettlementType } from "@/lib/dispatch-freight-settlement-ledger";
 
 export interface LedgerTransaction {
     id: string;
@@ -79,6 +80,10 @@ export function AccountReceivableLedgerTable({
             }
 
             const { debit, credit } = getArLedgerDebitCredit(tx);
+            // Settlement with no client share: omit from AR (vendor/company-only legs).
+            if (isDispatchFreightSettlementType(tx.type) && debit === 0 && credit === 0) {
+                return;
+            }
 
             // Standard accounting: balance = previous + debit - credit (for asset accounts)
             running = running + debit - credit;

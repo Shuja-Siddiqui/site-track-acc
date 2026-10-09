@@ -17,7 +17,9 @@ interface TrialBalanceData {
     otherExpense: number;
     lostAndDamageExpense: number;
     freightPaid?: number;
-    freightExpense?: number; // alias of freightPaid
+    freightPaidGross?: number;
+    freightRecovered?: number;
+    freightExpense?: number; // alias of freightPaid (net)
     expenses: number; // Total for backward compatibility
     total: number;
   };
@@ -59,10 +61,15 @@ export default function TrialBalance() {
     queryFn: () => apiRequest("GET", "/api/accounts/trial-balance"),
   });
 
-  // Same Freight Paid figure as dashboard card
+  // Same net Freight Paid as /api/transactions/stats (gross − client reimbursement)
   const { data: txStatsData } = useQuery<{
     success: boolean;
-    data: { freightPaidTotal?: number; freightPaidCount?: number };
+    data: {
+      freightPaidTotal?: number;
+      freightPaidGross?: number;
+      freightRecovered?: number;
+      freightPaidCount?: number;
+    };
   }>({
     queryKey: ["/api/transactions/stats"],
     queryFn: () => apiRequest("GET", "/api/transactions/stats"),
@@ -70,9 +77,15 @@ export default function TrialBalance() {
 
   const trialBalance = data?.data;
   const freightPaidTotal = Number(txStatsData?.data?.freightPaidTotal || 0);
+  const freightPaidGross = Number(
+    txStatsData?.data?.freightPaidGross ?? trialBalance?.debit.freightPaidGross ?? 0
+  );
+  const freightRecovered = Number(
+    txStatsData?.data?.freightRecovered ?? trialBalance?.debit.freightRecovered ?? 0
+  );
   const freightPaidCount = Number(txStatsData?.data?.freightPaidCount || 0);
 
-  // Prefer dashboard stats freight; fall back to trial-balance payload
+  // Prefer stats net freight; fall back to trial-balance payload
   const backendFreight = Number(
     trialBalance?.debit.freightPaid ?? trialBalance?.debit.freightExpense ?? 0
   );
@@ -121,13 +134,16 @@ export default function TrialBalance() {
           <Card>
             <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
               <div>
-                <p className="text-sm text-muted-foreground">Freight Paid</p>
+                <p className="text-sm text-muted-foreground">Freight Paid (net)</p>
                 <p className="text-xl font-semibold tabular-nums">{formatCurrency(freightPaid)}</p>
               </div>
               <p className="text-xs text-muted-foreground">
-                Same as dashboard · company + vendor reimbursed
+                Paid {formatCurrency(freightPaidGross || freightPaid)}
+                {freightRecovered > 0
+                  ? ` − recovered from client ${formatCurrency(freightRecovered)}`
+                  : ""}
                 {freightPaidCount > 0
-                  ? ` · ${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"}`
+                  ? ` · ${freightPaidCount} purchase txn${freightPaidCount === 1 ? "" : "s"}`
                   : ""}
               </p>
             </CardContent>
@@ -234,13 +250,15 @@ export default function TrialBalance() {
                     </tr>
                   )}
 
-                  {/* Freight Paid — same amount as dashboard /api/transactions/stats */}
+                  {/* Freight Paid — net of client reimbursement */}
                   {freightPaid > 0 && (
                     <tr className="border-b">
                       <td className="p-2 pl-6">
                         Freight Paid
                         <span className="block text-xs font-normal text-muted-foreground">
-                          Company + vendor reimbursed
+                          {freightRecovered > 0
+                            ? `Net · paid ${formatCurrency(freightPaidGross || freightPaid)} − recovered ${formatCurrency(freightRecovered)}`
+                            : "Company + vendor (net of client recovery)"}
                         </span>
                       </td>
                       <td className="text-right p-2">{formatCurrency(freightPaid)}</td>

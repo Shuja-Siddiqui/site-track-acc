@@ -6,6 +6,10 @@ import { AccountPayableLedgerFilters, LedgerFilterValues } from "../components/a
 import { AccountPayableLedgerTable, LedgerTransaction } from "../components/account-reports/accountspayableledger/ledger-table";
 import { TransactionBookModal } from "../components/account-reports/accountspayableledger/transaction-book-modal";
 import { getApiUrl } from "@/lib/queryClient";
+import {
+  getDispatchFreightSettlementApDebitCredit,
+  isDispatchFreightSettlementType,
+} from "@/lib/dispatch-freight-settlement-ledger";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -151,6 +155,14 @@ export default function AccountPayableLedger() {
         prevTx.forEach((tx) => {
           let debit = 0;
           let credit = 0;
+
+          const settlement = getDispatchFreightSettlementApDebitCredit(tx);
+          if (settlement) {
+            debit = settlement.debit;
+            credit = settlement.credit;
+            openingBalance = openingBalance + credit - debit;
+            return;
+          }
 
           if (
             tx.type === "purchase" ||
@@ -309,7 +321,12 @@ export default function AccountPayableLedger() {
       let debit = 0;
       let credit = 0;
 
-      if (
+      const settlement = getDispatchFreightSettlementApDebitCredit(tx);
+      if (settlement) {
+        debit = settlement.debit;
+        credit = settlement.credit;
+        if (debit === 0 && credit === 0) return;
+      } else if (
         tx.type === "purchase" ||
         tx.type === "Purchase" ||
         tx.type === "PURCHASE" ||
@@ -360,6 +377,8 @@ export default function AccountPayableLedger() {
         credit,
         balance: running,
       });
+
+      if (isDispatchFreightSettlementType(tx.type)) return;
 
       const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
       const freightPaid = (tx as any).freight_paid === true;
