@@ -4,6 +4,9 @@ import { LucideIcon } from "lucide-react";
 interface StatCardProps {
   title: string;
   value: string;
+  /** Optional right-side amount (e.g. freight) shown after a vertical divider */
+  secondaryValue?: string;
+  secondaryLabel?: string;
   change?: string;
   changeType?: "positive" | "negative";
   bgColor: string;
@@ -14,54 +17,71 @@ interface StatCardProps {
 export function StatCard({
   title,
   value,
+  secondaryValue,
+  secondaryLabel,
   change,
-  changeType = "positive",
   bgColor,
   textColor = "text-black",
   icon: Icon,
 }: StatCardProps) {
+  const showSplit = Boolean(secondaryValue);
+
   return (
     <div
       className={cn(
-        "relative rounded-lg p-6 bg-white overflow-hidden w-auto border border-black/20",
+        "relative rounded-lg p-4 sm:p-5 bg-white w-full border border-black/20",
         // bgColor
       )}
     >
-      {/* Overlay gradient effects */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-       
-      />
-      {/* Decorative dots pattern in top right */}
-      {/* <div className="absolute top-4 right-4 opacity-90 z-10">
-        <div className="grid grid-cols-9 gap-1.5">
-          {Array.from({ length: 27 }).map((_, i) => (
-            <div
-              key={i}
-              className="w-1.5 h-1.5 rounded-full bg-primary"
-            />
-          ))}
-        </div>
-      </div> */}
-
-      {/* Content */}
       <div className="relative z-10">
-        {/* Title with Icon on right */}
-        <div className={cn("text-xl font-medium mb-3  flex items-center justify-between", "opacity-90")}>
+        <div className="text-base sm:text-lg font-medium mb-3 flex items-center justify-between opacity-90">
           <span>{title}</span>
-          {Icon && <Icon className="w-5 h-5" />}
+          {Icon && <Icon className="w-5 h-5 shrink-0" />}
         </div>
 
-        {/* Value and Change */}
-        <div className="flex items-baseline justify-between mb-4">
-          <div className={cn("text-3xl font-bold tracking-tight", textColor)}>
-            {value}
+        {showSplit ? (
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-x-3 items-start mb-3">
+            <div className="min-w-0">
+              {change && (
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">
+                  {change}
+                </p>
+              )}
+              <div
+                className={cn(
+                  "text-lg sm:text-xl font-bold tracking-tight tabular-nums leading-snug break-words",
+                  textColor
+                )}
+              >
+                {value}
+              </div>
+            </div>
+            <div className="w-px self-stretch bg-black/20 min-h-[2.5rem]" aria-hidden />
+            <div className="min-w-0">
+              {secondaryLabel && (
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">
+                  {secondaryLabel}
+                </p>
+              )}
+              <div
+                className={cn(
+                  "text-lg sm:text-xl font-bold tracking-tight tabular-nums leading-snug break-words",
+                  textColor
+                )}
+              >
+                {secondaryValue}
+              </div>
+            </div>
           </div>
-          
-        </div>
+        ) : (
+          <div className="mb-3">
+            <div className={cn("text-2xl sm:text-3xl font-bold tracking-tight tabular-nums", textColor)}>
+              {value}
+            </div>
+          </div>
+        )}
 
-        {/* Decorative line */}
-        <div className={cn("w-[50%] h-[2px] bg-black/50 rounded-full text-black", "opacity-60")} />
+        <div className="w-1/2 h-[2px] bg-black/50 rounded-full opacity-60" />
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/dashboard-new/stat-card";
-import { TrendingUp, TrendingDown, ArrowUpRight, ArrowDownLeft, Users, CreditCard } from "lucide-react";
+import { TrendingUp, TrendingDown, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
 
 interface AccountPayable {
@@ -19,10 +19,33 @@ interface Transaction {
   type: string;
   profit_loss?: string | number | null;
   total_amount?: string;
+  remaining_payment?: string | number | null;
+  freight_amount?: string | number | null;
+  freight_paid?: boolean | null;
 }
 
+/** Unpaid freight still sitting in remaining (vendor AP / client AR). */
+function outstandingFreightFromTx(tx: Transaction): number {
+  if (tx.freight_paid === true) return 0;
+  const freight = parseFloat(String(tx.freight_amount ?? 0)) || 0;
+  if (freight <= 0) return 0;
+  const remaining = parseFloat(String(tx.remaining_payment ?? 0)) || 0;
+  if (remaining <= 0) return 0;
+  return Math.min(freight, remaining);
+}
+
+const AP_FREIGHT_TYPES = new Set([
+  "purchase",
+  "advance_purchase_inventory",
+  "payable_advance",
+]);
+const AR_FREIGHT_TYPES = new Set([
+  "sale",
+  "advance_sale_inventory",
+  "receivable_advance",
+]);
+
 export function FinancialSummaryCards() {
-  // Fetch account payables
   const { data: payablesData } = useQuery<{
     success: boolean;
     data: AccountPayable[];
@@ -35,7 +58,6 @@ export function FinancialSummaryCards() {
     },
   });
 
-  // Fetch account receivables
   const { data: receivablesData } = useQuery<{
     success: boolean;
     data: AccountReceivable[];
@@ -48,7 +70,6 @@ export function FinancialSummaryCards() {
     },
   });
 
-  // Fetch transactions for profit/loss calculation
   const { data: transactionsData } = useQuery<{
     success: boolean;
     data: Transaction[];
@@ -78,44 +99,56 @@ export function FinancialSummaryCards() {
     }).format(numAmount);
   };
 
-  // Calculate Payables: Sum of payables with positive balance + Sum of receivables with negative balance
+  // Payables: positive AP balances + negative AR balances (as absolute)
   const totalPayables = (payablesData?.data?.reduce((sum, payable) => {
     const balance = parseFloat(payable.balance || '0');
-    // Only include positive balances
     return sum + (balance > 0 ? balance : 0);
   }, 0) || 0) + (receivablesData?.data?.reduce((sum, receivable) => {
     const balance = parseFloat(receivable.balance || '0');
-    // Only include negative balances (they become positive in payables)
     return sum + (balance < 0 ? Math.abs(balance) : 0);
   }, 0) || 0);
 
-  // Calculate Receivables: Sum of receivables with positive balance + Sum of payables with negative balance
+  // Receivables: positive AR balances + negative AP balances (as absolute)
   const totalReceivables = (receivablesData?.data?.reduce((sum, receivable) => {
     const balance = parseFloat(receivable.balance || '0');
-    // Only include positive balances
     return sum + (balance > 0 ? balance : 0);
   }, 0) || 0) + (payablesData?.data?.reduce((sum, payable) => {
     const balance = parseFloat(payable.balance || '0');
-    // Only include negative balances (they become positive in receivables)
     return sum + (balance < 0 ? Math.abs(balance) : 0);
   }, 0) || 0);
 
-  // Calculate profit/loss from transactions
-  // Sum of profit_loss field from all transactions that have it
+  // Freight still owed to vendors (AP) vs still collectible from clients (AR)
+  const { apFreight, arFreight } = useMemo(() => {
+    const txs = transactionsData?.data || [];
+    let ap = 0;
+    let ar = 0;
+    for (const tx of txs) {
+      const frt = outstandingFreightFromTx(tx);
+      if (frt <= 0) continue;
+      if (AP_FREIGHT_TYPES.has(tx.type)) ap += frt;
+      else if (AR_FREIGHT_TYPES.has(tx.type)) ar += frt;
+    }
+    return {
+      apFreight: Math.round(ap * 100) / 100,
+      arFreight: Math.round(ar * 100) / 100,
+    };
+  }, [transactionsData?.data]);
+
+  const apActual = Math.max(0, Math.round((totalPayables - apFreight) * 100) / 100);
+  const arActual = Math.max(0, Math.round((totalReceivables - arFreight) * 100) / 100);
+
   const profitLoss = useMemo(() => {
     if (!transactionsData?.data || transactionsData.data.length === 0) {
       return 0;
     }
-    
+
     return transactionsData.data.reduce((sum, transaction) => {
-      // Check if profit_loss exists (not null/undefined/empty string) and parse it
-      if (transaction.profit_loss !== null && 
-          transaction.profit_loss !== undefined && 
+      if (transaction.profit_loss !== null &&
+          transaction.profit_loss !== undefined &&
           transaction.profit_loss !== '') {
         const profitValue = String(transaction.profit_loss).trim();
         if (profitValue) {
           const profit = parseFloat(profitValue);
-          // Handle NaN case (if parsing fails)
           if (!isNaN(profit)) {
             return sum + profit;
           }
@@ -128,13 +161,11 @@ export function FinancialSummaryCards() {
   const isProfit = profitLoss > 0;
   const profitLossFormatted = formatCurrency(Math.abs(profitLoss));
 
-  // Get counts
   const payablesCount = payablesData?.data?.length || 0;
   const receivablesCount = receivablesData?.data?.length || 0;
 
   return (
     <div className="h-full flex flex-col gap-2">
-      {/* Profit/Loss Card */}
       <div className="flex-1 min-h-0">
         <StatCard
           title={isProfit ? "Profit" : "Loss"}
@@ -145,29 +176,32 @@ export function FinancialSummaryCards() {
         />
       </div>
 
-      {/* Payables Card */}
       <div className="flex-1 min-h-0">
         <StatCard
           title="Payables"
-          value={formatCurrency(totalPayables)}
+          value={formatCurrency(apActual)}
+          change="Actual"
+          secondaryValue={formatCurrency(apFreight)}
+          secondaryLabel="Freight (AP)"
           bgColor=""
           textColor="text-black"
           icon={ArrowUpRight}
         />
       </div>
 
-      {/* Receivables Card */}
       <div className="flex-1 min-h-0">
         <StatCard
           title="Receivables"
-          value={formatCurrency(totalReceivables)}
+          value={formatCurrency(arActual)}
+          change="Actual"
+          secondaryValue={formatCurrency(arFreight)}
+          secondaryLabel="Freight (AR)"
           bgColor=""
           textColor="text-black"
           icon={ArrowDownLeft}
         />
       </div>
 
-      {/* Account Counts - Two cards side by side */}
       <div className="flex-1 min-h-0 flex gap-2">
         <div className="flex-1">
           <StatCard
@@ -175,7 +209,6 @@ export function FinancialSummaryCards() {
             value={payablesCount.toString()}
             bgColor=""
             textColor="text-black"
-            // icon={CreditCard}
           />
         </div>
         <div className="flex-1">
@@ -184,7 +217,6 @@ export function FinancialSummaryCards() {
             value={receivablesCount.toString()}
             bgColor=""
             textColor="text-black"
-            // icon={CreditCard}
           />
         </div>
       </div>

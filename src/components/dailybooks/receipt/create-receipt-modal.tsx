@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -319,6 +319,30 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
     ? (typeof selectedEntity.balance === 'string' ? parseFloat(selectedEntity.balance) : selectedEntity.balance)
     : 0;
 
+  const selectedClientId =
+    selectionType === "client" ? form.watch("account_receivable_id") || "" : "";
+
+  // Open sales with unpaid freight (vendor/company paid on dispatch) — client should reimburse via receipt
+  const { data: clientSalesFreightResponse } = useQuery({
+    queryKey: ["/api/transactions", "receipt-freight", selectedClientId],
+    queryFn: () =>
+      apiRequest(
+        "GET",
+        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory`
+      ),
+    enabled: !!selectedClientId && isOpen,
+  });
+
+  const unpaidFreightFromSales = useMemo(() => {
+    const rows = clientSalesFreightResponse?.data || [];
+    return rows.reduce((sum: number, tx: any) => {
+      const freight = Number(tx.freight_amount ?? 0) || 0;
+      if (freight <= 0) return sum;
+      if (tx.freight_paid === true) return sum;
+      return sum + freight;
+    }, 0);
+  }, [clientSalesFreightResponse]);
+
   return (
     <>
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -550,6 +574,20 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
               />
             </div>
 
+            {selectionType === "client" && selectedClientId && unpaidFreightFromSales > 0 && (
+              <div className="rounded-md border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-900 px-3 py-2 text-sm space-y-1">
+                <div className="flex justify-between gap-2 text-amber-900 dark:text-amber-100">
+                  <span className="font-medium">Freight client owes you</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatCurrency(unpaidFreightFromSales)}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Included in AR balance above — from vendor/company-paid dispatch freight on open sales. Collect it in this receipt.
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
@@ -676,6 +714,16 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                     {formatCurrency(parseFloat(pendingReceiptData.total_amount || '0'))}
                   </span>
                 </div>
+                {pendingEntity.type === "client" && unpaidFreightFromSales > 0 && (
+                  <div className="flex justify-between">
+                    <span className="font-medium text-muted-foreground">
+                      Freight client owes (on open sales):
+                    </span>
+                    <span className="font-semibold text-amber-700">
+                      {formatCurrency(unpaidFreightFromSales)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="font-medium text-muted-foreground">Receipt Amount:</span>
                   <span className="font-semibold text-green-600">

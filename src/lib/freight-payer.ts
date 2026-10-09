@@ -59,8 +59,10 @@ export function shouldBillDispatchFreightToClientFromTx(tx: {
 export function getFreightPayerDescription(payer: FreightPayer | null): string {
   if (!payer) return "";
   if (payer === "vendor") {
-    return "You owe the vendor for freight; client also owes you that freight amount";
+    return "Vendor paid freight — you reimburse vendor (AP); client reimburses you (AR / receipt)";
   }
-  if (payer === "company") return "Client owes you freight reimbursement";
-  return "Client paid freight — no freight in your books";
+  if (payer === "company") {
+    return "Company paid freight — client reimburses you (AR / receipt)";
+  }
+  return "Client paid the transporter directly — no freight on your AP or AR";
 }

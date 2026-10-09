@@ -67,6 +67,33 @@ interface BatchWithDetails {
   purchase_date: string;
   location?: 'warehouse' | 'at_client';
   location_account_receivable_id?: string | null;
+  transaction_id?: string;
+  purchase_freight_amount?: string | number | null;
+  purchase_total_qty?: string | number | null;
+  freight_per_unit?: string;
+  cost_plus_freight_per_unit?: string;
+  billable_freight_to_client?: boolean;
+}
+
+/** Cost and freight/unit from purchase batch meta (API or local fallback). */
+function getBatchCostFreight(batch: BatchWithDetails): {
+  cost: number;
+  freightPerUnit: number;
+  costPlusFreight: number;
+} {
+  const cost = parseFloat(String(batch.purchase_price_per_unit || "0")) || 0;
+  let freightPerUnit = parseFloat(String(batch.freight_per_unit || "0")) || 0;
+  if (freightPerUnit <= 0) {
+    const freightAmt = parseFloat(String(batch.purchase_freight_amount ?? "0")) || 0;
+    const purchaseQty = parseFloat(String(batch.purchase_total_qty ?? "0")) || 0;
+    if (freightAmt > 0 && purchaseQty > 0 && batch.billable_freight_to_client !== false) {
+      freightPerUnit = freightAmt / purchaseQty;
+    }
+  }
+  const fromApi = parseFloat(String(batch.cost_plus_freight_per_unit || ""));
+  const costPlusFreight =
+    Number.isFinite(fromApi) && fromApi > 0 ? fromApi : cost + freightPerUnit;
+  return { cost, freightPerUnit, costPlusFreight };
 }
 
 interface BatchAllocation {
@@ -628,7 +655,7 @@ function SaleProductRow({
       {/* Batch Selection Table - shown below the product row */}
       {item.product_id && batches.length > 0 && (
         <tr>
-          <td colSpan={8} className="px-0 py-0">
+          <td colSpan={9} className="px-0 py-0">
             <div className="border rounded-lg m-2">
               <div className="p-3 bg-muted/50 border-b">
                 <h4 className="text-sm font-medium">Select Batches</h4>
@@ -643,7 +670,8 @@ function SaleProductRow({
                     <TableHead>Batch Number</TableHead>
                     <TableHead>Location</TableHead>
                     <TableHead>Available Qty</TableHead>
-                    <TableHead>Purchase Price/Unit</TableHead>
+                    <TableHead>Cost / Unit</TableHead>
+                    <TableHead>Cost + Frt / Unit</TableHead>
                     <TableHead>Sale Quantity</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -653,6 +681,12 @@ function SaleProductRow({
                     const batchAllocation = item.selectedBatches.find(b => b.batch_id === batch.id);
                     const locationLabel =
                       batch.location === 'at_client' ? 'At client' : 'Warehouse';
+                    const { cost, freightPerUnit, costPlusFreight } = getBatchCostFreight(batch);
+                    const fmt = (n: number) =>
+                      new Intl.NumberFormat("en-PK", {
+                        style: "currency",
+                        currency: "PKR",
+                      }).format(n);
                     
                     return (
                       <TableRow key={batch.id}>
@@ -672,11 +706,14 @@ function SaleProductRow({
                           </span>
                         </TableCell>
                         <TableCell>{parseFloat(batch.available_quantity).toFixed(2)}</TableCell>
-                        <TableCell>
-                          {new Intl.NumberFormat('en-PK', {
-                            style: 'currency',
-                            currency: 'PKR',
-                          }).format(parseFloat(batch.purchase_price_per_unit))}
+                        <TableCell className="text-sm tabular-nums">{fmt(cost)}</TableCell>
+                        <TableCell className="text-sm tabular-nums">
+                          {fmt(costPlusFreight)}
+                          {freightPerUnit > 0 && (
+                              <span className="block text-[10px] text-muted-foreground">
+                                +frt {fmt(freightPerUnit)}
+                              </span>
+                            )}
                         </TableCell>
                         <TableCell>
                           {isSelected ? (
@@ -808,11 +845,54 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     enabled: isOpen,
   });
   const companies = companiesResponse?.data || [];
+
+  const selectedReceivableIdForQty = form.watch('account_receivable_id');
+
+  // Warehouse + at_client (for selected AR) so dropdown Available matches sellable stock
+  const { data: sellableQtyResponse } = useQuery({
+    queryKey: [
+      '/api/batch-inventory/sellable-quantities',
+      selectedReceivableIdForQty || '',
+      selectedCompanyId || '',
+    ],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (selectedReceivableIdForQty) {
+        params.set('account_receivable_id', selectedReceivableIdForQty);
+      }
+      if (selectedCompanyId) {
+        params.set('company_id', selectedCompanyId);
+      }
+      return apiRequest(
+        'GET',
+        `/api/batch-inventory/sellable-quantities?${params.toString()}`
+      );
+    },
+    enabled: isOpen && !!selectedCompanyId,
+  });
+
+  const sellableQtyByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of sellableQtyResponse?.data || []) {
+      map.set(row.product_id, parseFloat(row.available_quantity) || 0);
+    }
+    return map;
+  }, [sellableQtyResponse]);
   
-  // Filter products based on selected company
-  const products = selectedCompanyId 
-    ? allProducts.filter((p: any) => p.company_id === selectedCompanyId)
-    : [];
+  // Filter products based on selected company; Available = warehouse + at_client for AR
+  const products = useMemo(() => {
+    const companyProducts = selectedCompanyId
+      ? allProducts.filter((p: any) => p.company_id === selectedCompanyId)
+      : [];
+    // Until sellable qty loads, keep warehouse product.quantity
+    if (sellableQtyResponse === undefined) {
+      return companyProducts;
+    }
+    return companyProducts.map((p: any) => ({
+      ...p,
+      quantity: String(sellableQtyByProduct.get(p.id) ?? 0),
+    }));
+  }, [allProducts, selectedCompanyId, sellableQtyByProduct, sellableQtyResponse]);
 
 
   const createSaleWithProductsMutation = useMutation({
@@ -959,14 +1039,17 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       return;
     }
 
-    const freightAmount = parseFloat((data as any).freight_amount || "0") || 0;
+    // At-client-only sale: no sale freight line (dispatch freight recovered by API)
+    const freightAmount = hideSaleFreightBox
+      ? 0
+      : parseFloat((data as any).freight_amount || "0") || 0;
     const freightEncoded = encodeFreightPayer(
       freightPayer,
       (data as any).freight_source_account_id
     );
-    const freightPaid = freightEncoded.freight_paid;
+    const freightPaid = hideSaleFreightBox ? false : freightEncoded.freight_paid;
     const companyPaysFreight =
-      freightPayer === "company" && freightAmount > 0;
+      !hideSaleFreightBox && freightPayer === "company" && freightAmount > 0;
 
     if (companyPaysFreight && !(data as any).freight_source_account_id) {
       toast({
@@ -1066,7 +1149,12 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     
     // Calculate remaining payment correctly
     // Allow negative values for overpayments (handled by backend)
-    const calculatedRemaining = calculateRemainingWithFreight(calculatedTotal, advancePayment, freightAmount, freightPaid);
+    const calculatedRemaining = calculateRemainingWithFreight(
+      calculatedTotal,
+      advancePayment,
+      freightAmount,
+      freightPaid
+    );
     processedData.remaining_payment = calculatedRemaining.toFixed(2);
     
     // Add user_id (NEW)
@@ -1450,6 +1538,34 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     );
   };
 
+  /** Selected batch locations — hide sale freight UI when only at-client stock is used. */
+  const saleBatchLocations = useMemo(() => {
+    let hasAtClient = false;
+    let hasWarehouse = false;
+    for (const item of saleItems) {
+      const batches = productBatches[item.product_id] || [];
+      for (const sel of item.selectedBatches) {
+        const batch = batches.find((b) => b.id === sel.batch_id);
+        if (!batch) continue;
+        if (batch.location === "at_client") hasAtClient = true;
+        else hasWarehouse = true;
+      }
+    }
+    return { hasAtClient, hasWarehouse };
+  }, [saleItems, productBatches]);
+
+  /** Pure client-premises sale: no new freight line (dispatch freight recovered separately). */
+  const hideSaleFreightBox =
+    saleBatchLocations.hasAtClient && !saleBatchLocations.hasWarehouse;
+
+  // Clear sale freight fields when switching to at-client-only stock
+  useEffect(() => {
+    if (!hideSaleFreightBox) return;
+    form.setValue("freight_amount", "0.00");
+    form.setValue("freight_source_account_id" as any, "");
+    form.clearErrors("freight_source_account_id" as any);
+  }, [hideSaleFreightBox, form]);
+
   // Calculate total amount from sale items
   useEffect(() => {
     const total = saleItems.reduce((sum, item) => {
@@ -1464,23 +1580,37 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     // Calculate remaining payment
     // Allow negative values for overpayments (handled by backend)
     const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
-    const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
+    const freightAmount = hideSaleFreightBox
+      ? 0
+      : parseFloat(form.getValues('freight_amount') || '0');
     const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
-    const remaining = calculateRemainingWithFreight(total, enteredAmount, freightAmount, freightPaid);
+    const remaining = calculateRemainingWithFreight(
+      total,
+      enteredAmount,
+      freightAmount,
+      freightPaid
+    );
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
-  }, [saleItems, form, freightPayer]);
+  }, [saleItems, form, freightPayer, hideSaleFreightBox]);
 
   // Update remaining payment when amount changes
   // Allow negative values for overpayments (handled by backend)
   useEffect(() => {
     const enteredAmount = parseFloat(form.getValues('paid_amount') || '0');
-    const freightAmount = parseFloat(form.getValues('freight_amount') || '0');
+    const freightAmount = hideSaleFreightBox
+      ? 0
+      : parseFloat(form.getValues('freight_amount') || '0');
     const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
-    const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
+    const remaining = calculateRemainingWithFreight(
+      calculatedTotal,
+      enteredAmount,
+      freightAmount,
+      freightPaid
+    );
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
-  }, [form.watch('paid_amount'), form.watch('freight_amount'), freightPayer, calculatedTotal, form]);
+  }, [form.watch('paid_amount'), form.watch('freight_amount'), freightPayer, calculatedTotal, form, hideSaleFreightBox]);
 
   // Reset form when modal closes
   useEffect(() => {
@@ -1579,6 +1709,12 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
               />
             </div>
 
+            {/* Client first — needed for at-client stock before picking products */}
+            <SearchableAccountReceivableSelect
+              form={form}
+              accountReceivables={accountReceivables}
+            />
+
             {/* Sale Items Section */}
             <div>
               <Card>
@@ -1602,7 +1738,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   {!selectedCompanyId ? (
                     <div className="text-center py-8 text-muted-foreground">
                       <Calculator className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                      <p>Please select a company first to view and add products.</p>
+                      <p>Select client and company first to view and add products.</p>
                     </div>
                   ) : saleItems.length === 0 ? (
                     <div className="text-center py-8 text-muted-foreground">
@@ -1738,7 +1874,8 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
               />
             </div>
 
-            {/* Freight section — company or client */}
+            {/* Freight section — hide when sale is only from at-client stock */}
+            {!hideSaleFreightBox && (
             <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1">
                 <label className="text-sm font-medium leading-none">Freight paid by</label>
@@ -1804,7 +1941,12 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                           const freightAmount = parseFloat(value || '0') || 0;
                           const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
                           form.setValue("freight_paid", freightPaid);
-                          const remaining = calculateRemainingWithFreight(calculatedTotal, enteredAmount, freightAmount, freightPaid);
+                          const remaining = calculateRemainingWithFreight(
+                            calculatedTotal,
+                            enteredAmount,
+                            freightAmount,
+                            freightPaid
+                          );
                           setRemainingPayment(remaining);
                           form.setValue('remaining_payment', remaining.toFixed(2));
                           if (freightAmount <= 0 || freightPayer !== "company") {
@@ -1823,6 +1965,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                   <SearchableFreightAccountSelect form={form} accounts={accounts} />
                 )}
             </div>
+            )}
 
             {/* Payment + party — 2-column to use horizontal space */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1852,7 +1995,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                             const remaining = calculateRemainingWithFreight(
                               calculatedTotal,
                               enteredAmount,
-                              freightAmount,
+                              hideSaleFreightBox ? 0 : freightAmount,
                               freightPaid
                             );
                             setRemainingPayment(remaining);
@@ -1869,11 +2012,6 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                     <FormMessage />
                   </FormItem>
                 )}
-              />
-
-              <SearchableAccountReceivableSelect
-                form={form}
-                accountReceivables={accountReceivables}
               />
 
               {parseFloat(form.watch("paid_amount") || "0") > 0 && (

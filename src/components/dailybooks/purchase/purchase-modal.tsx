@@ -42,7 +42,10 @@ import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
 import { Loader2, Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { cn, scrollFormToTop } from "@/lib/utils";
-import { shouldBillDispatchFreightToClient } from "@/lib/freight-payer";
+import {
+  getFreightPayerDescription,
+  shouldBillDispatchFreightToClient,
+} from "@/lib/freight-payer";
 
 /** Who paid freight — encoded as freight_paid + freight_source_account_id (no DB column). */
 type FreightPayer = "vendor" | "company" | "client";
@@ -1015,6 +1018,13 @@ export function PurchaseModal({
     setSalePaidAmount(computedSaleTotal > 0 ? computedSaleTotal.toFixed(2) : "");
   }, [computedSaleTotal, recordSaleNow, isClientDispatch]);
 
+  const freightAmtWatch = parseFloat(form.watch("freight_amount") || "0") || 0;
+  const deferredFreightToClient =
+    isClientDispatch &&
+    !recordSaleNow &&
+    shouldBillDispatchFreightToClient(freightPayer) &&
+    freightAmtWatch > 0;
+
   useEffect(() => {
     if (parseFloat(salePaidAmount || "0") <= 0) {
       setSaleReceivingAccountId("");
@@ -1424,7 +1434,7 @@ export function PurchaseModal({
       );
       const salePaid = salePaidAmount?.trim() || "0.00";
       const salePaidNum = parseFloat(salePaid) || 0;
-      // Only company-paid freight is billed back to the client (unpaid on sale / AR)
+      // Vendor or company freight is billed unpaid on the sale so client reimburses via AR / receipt
       const billFreightToClient =
         shouldBillDispatchFreightToClient(freightPayer) && freightAmtNum > 0;
       const saleRemaining =
@@ -1697,22 +1707,46 @@ export function PurchaseModal({
                   form={form}
                   accountReceivables={accountReceivables}
                 />
-                <div className="flex items-center space-x-2 rounded-md border px-3 py-2 h-[calc(100%-0.25rem)] min-h-[2.5rem]">
-                  <Checkbox
-                    id="record-sale-now"
-                    checked={recordSaleNow}
-                    onCheckedChange={(checked) => {
-                      const on = checked === true;
-                      setRecordSaleNow(on);
-                      if (!on) {
-                        setSalePaidAmount("");
-                        setSaleReceivingAccountId("");
-                      }
-                    }}
-                  />
-                  <label htmlFor="record-sale-now" className="text-sm font-medium leading-none">
-                    Record sale now
-                  </label>
+                <div className="flex flex-col justify-center gap-1 rounded-md border px-3 py-2 min-h-[2.5rem]">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="record-sale-now"
+                      checked={recordSaleNow}
+                      onCheckedChange={(checked) => {
+                        const on = checked === true;
+                        setRecordSaleNow(on);
+                        if (!on) {
+                          setSalePaidAmount("");
+                          setSaleReceivingAccountId("");
+                          // No sale yet — client can't be freight payer on this purchase
+                          if (freightPayer === "client") {
+                            setFreightPayer("vendor");
+                            form.setValue("freight_paid", false);
+                            form.setValue("freight_source_account_id" as any, "");
+                            form.clearErrors("freight_source_account_id" as any);
+                            const paid = parseFloat(form.getValues("paid_amount") || "0") || 0;
+                            const freightAmt = parseFloat(form.getValues("freight_amount") || "0") || 0;
+                            const remaining = calculateRemainingWithFreight(
+                              calculatedTotal,
+                              paid,
+                              freightAmt,
+                              false
+                            );
+                            setRemainingPayment(remaining);
+                            form.setValue("remaining_payment", remaining.toFixed(2));
+                          }
+                        }
+                      }}
+                    />
+                    <label htmlFor="record-sale-now" className="text-sm font-medium leading-none">
+                      Record sale now
+                    </label>
+                  </div>
+                  {!recordSaleNow && (
+                    <p className="text-xs text-muted-foreground pl-6">
+                      Stock stays at the client until you sell later
+                    </p>
+                  )}
                 </div>
               </div>
               {recordSaleNow && (
@@ -1922,9 +1956,18 @@ export function PurchaseModal({
                   <SelectContent>
                     <SelectItem value="vendor">Vendor</SelectItem>
                     <SelectItem value="company">Company</SelectItem>
-                    <SelectItem value="client">Client</SelectItem>
+                    {!(isClientDispatch && !recordSaleNow) && (
+                      <SelectItem value="client">Client</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
+                {isClientDispatch && (
+                  <p className="text-xs text-muted-foreground leading-snug">
+                    {deferredFreightToClient
+                      ? "Client will reimburse freight when you sell these goods later"
+                      : getFreightPayerDescription(freightPayer)}
+                  </p>
+                )}
               </div>
               <FormField
                 control={form.control}
@@ -2216,16 +2259,42 @@ export function PurchaseModal({
             </div>
           </div>
 
+          {isClientDispatch && !pendingSalePayload && (
+            <div className="rounded-md border p-3 text-sm bg-muted/30 text-muted-foreground">
+              Stock will sit at the client until you sell later
+              {deferredFreightToClient
+                ? " — freight will be billed to the client on that sale"
+                : ""}
+              .
+            </div>
+          )}
+
           {pendingSalePayload?.transaction && (
             <div className="rounded-md border p-3 text-sm space-y-1 bg-muted/30">
               <p className="font-medium">Sale to client</p>
               <p>
-                <span className="text-muted-foreground">Sale total:</span>{" "}
+                <span className="text-muted-foreground">Sale total (goods):</span>{" "}
                 {pendingSalePayload.transaction.total_amount}
               </p>
               <p>
                 <span className="text-muted-foreground">Sale paid:</span>{" "}
                 {pendingSalePayload.transaction.paid_amount}
+              </p>
+              {parseFloat(String(pendingSalePayload.transaction.freight_amount || 0)) > 0 && (
+                <p className="text-amber-800 dark:text-amber-200">
+                  <span className="text-muted-foreground">Freight client owes you:</span>{" "}
+                  <span className="font-semibold">
+                    {pendingSalePayload.transaction.freight_amount}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {" "}
+                    (unpaid on AR — collect via receipt)
+                  </span>
+                </p>
+              )}
+              <p>
+                <span className="text-muted-foreground">Sale remaining (incl. freight):</span>{" "}
+                {pendingSalePayload.transaction.remaining_payment}
               </p>
               {pendingSalePayload.transaction.destination_account_id && (
                 <p>

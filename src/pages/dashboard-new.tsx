@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/dashboard-new/stat-card";
 import { LatestTransactions } from "@/components/dashboard-new/latest-transactions";
 import { FinancialSummaryCards } from "@/components/dashboard-new/financial-summary-cards";
-import { Coins, DollarSign, Package, ShoppingCart, Truck, TrendingUp, Warehouse } from "lucide-react";
+import { Coins, DollarSign, Package, ShoppingCart, TrendingUp, Warehouse } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/auth-context";
 import { shouldMaskAccountBalances } from "@/lib/role-access";
@@ -10,8 +10,6 @@ import { shouldMaskAccountBalances } from "@/lib/role-access";
 interface TransactionStats {
   totalTransactions: number;
   typeStats: Array<{ type: string; count: number; totalAmount: number }>;
-  freightPaidCount?: number;
-  freightPaidTotal?: number;
 }
 
 export default function DashboardNew() {
@@ -109,8 +107,6 @@ export default function DashboardNew() {
   const saleCount = typeStats.find((t) => t.type === "receive_able")?.count || 0;
   const purchaseAmount = typeStats.find((t) => t.type === "payable")?.totalAmount || 0;
   const saleAmount = typeStats.find((t) => t.type === "receive_able")?.totalAmount || 0;
-  const freightPaidTotal = txStatsData?.data?.freightPaidTotal || 0;
-  const freightPaidCount = txStatsData?.data?.freightPaidCount || 0;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 p-6">
@@ -153,16 +149,10 @@ export default function DashboardNew() {
               bgColor="bg-gradient-to-br from-purple-600 to-indigo-600"
               icon={Package}
             />
-            <StatCard
-              title="Freight Paid"
-              value={formatCurrency(freightPaidTotal)}
-              change={`${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"} · co. + vendor`}
-              bgColor="bg-gradient-to-br from-sky-600 to-sky-700"
-              icon={Truck}
-            />
+            {/* Freight Paid card hidden for now */}
           </div>
         ) : (
-          <div className="w-full lg:w-[100%] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="w-full lg:w-[100%] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
             <StatCard
               title="Capital"
               value={maskBalances ? "••••••" : formatCurrency(capital)}
@@ -181,13 +171,7 @@ export default function DashboardNew() {
               bgColor="bg-gradient-to-br from-purple-600 to-indigo-600"
               icon={Package}
             />
-            <StatCard
-              title="Freight Paid"
-              value={maskBalances ? "••••••" : formatCurrency(freightPaidTotal)}
-              change={`${freightPaidCount} txn${freightPaidCount === 1 ? "" : "s"} · co. + vendor`}
-              bgColor="bg-gradient-to-br from-sky-600 to-sky-700"
-              icon={Truck}
-            />
+            {/* Freight Paid card hidden for now */}
           </div>
         )}
 
