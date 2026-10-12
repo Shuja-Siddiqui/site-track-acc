@@ -83,13 +83,21 @@ export function isCompanyShareOnVendorBill(tx: {
   return tx.freight_paid !== true;
 }
 
-function companyOnBillAmount(tx: {
+/** Company share that stays on the vendor bill (not paid from bank/cash). */
+export function getSettlementCompanyOnBillShare(tx: {
   freight_paid?: boolean | null;
   description?: string | null;
 }): number {
   if (!isCompanyShareOnVendorBill(tx)) return 0;
   const shares = parseDispatchFreightSettlementShares(tx.description);
   return shares && shares.company > 0 ? shares.company : 0;
+}
+
+function companyOnBillAmount(tx: {
+  freight_paid?: boolean | null;
+  description?: string | null;
+}): number {
+  return getSettlementCompanyOnBillShare(tx);
 }
 
 /**

@@ -3,6 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/dashboard-new/stat-card";
 import { TrendingUp, TrendingDown, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
+import {
+  getSettlementClientShare,
+  getSettlementCompanyOnBillShare,
+  isDispatchOutboundFreightSettlement,
+  isDispatchReturnFreightSettlement,
+  parseDispatchFreightSettlementShares,
+} from "@/lib/dispatch-freight-settlement-ledger";
 
 interface AccountPayable {
   id: string;
@@ -24,6 +31,7 @@ interface Transaction {
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;
   account_payable_id?: string | null;
+  description?: string | null;
   date?: string | null;
   created_at?: string | null;
 }
@@ -58,7 +66,7 @@ function apBillSortKey(tx: Transaction): string {
 
 /**
  * After applying vendor payments FIFO to purchase remainings, how much of the
- * still-open balance is freight (so Actual = live AP balance − this).
+ * still-open purchase freight is unpaid (before settlement clears).
  */
 function apOpenFreightAfterPayments(txs: Transaction[]): number {
   const byVendor = new Map<
@@ -105,7 +113,57 @@ function apOpenFreightAfterPayments(txs: Transaction[]): number {
       openFreight += unpaidFrt;
     }
   }
-  return Math.round(openFreight * 100) / 100;
+  return openFreight;
+}
+
+function roundMoney(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+/**
+ * UI-only: unpaid freight left on AP after settlement clears.
+ * Does not change posting — only dashboard card display.
+ */
+function computeOpenApFreight(txs: Transaction[]): number {
+  let open = apOpenFreightAfterPayments(txs);
+
+  for (const tx of txs) {
+    if (isDispatchOutboundFreightSettlement(tx.type)) {
+      const cleared = parseFloat(String(tx.total_amount ?? 0)) || 0;
+      open -= cleared;
+      open += getSettlementCompanyOnBillShare(tx);
+    } else if (isDispatchReturnFreightSettlement(tx.type)) {
+      open += getSettlementCompanyOnBillShare(tx);
+      const shares = parseDispatchFreightSettlementShares(tx.description);
+      if (shares && shares.vendor > 0) open -= shares.vendor;
+    }
+  }
+
+  return roundMoney(Math.max(0, open));
+}
+
+/**
+ * UI-only: unpaid freight left on AR after settlement clears.
+ */
+function computeOpenArFreight(txs: Transaction[]): number {
+  let open = 0;
+  for (const tx of txs) {
+    if (AR_FREIGHT_TYPES.has(tx.type)) {
+      open += outstandingFreightFromTx(tx);
+    }
+  }
+
+  for (const tx of txs) {
+    if (isDispatchOutboundFreightSettlement(tx.type)) {
+      const cleared = parseFloat(String(tx.total_amount ?? 0)) || 0;
+      open -= cleared;
+      open += getSettlementClientShare(tx);
+    } else if (isDispatchReturnFreightSettlement(tx.type)) {
+      open += getSettlementClientShare(tx);
+    }
+  }
+
+  return roundMoney(Math.max(0, open));
 }
 
 export function FinancialSummaryCards() {
@@ -180,32 +238,18 @@ export function FinancialSummaryCards() {
     return sum + (balance < 0 ? Math.abs(balance) : 0);
   }, 0) || 0);
 
-  // Freight totals (AP unchanged logic) + AR collectible freight
+  // Unpaid freight left after settlement clears (UI display only)
   const { apFreight, arFreight } = useMemo(() => {
     const txs = transactionsData?.data || [];
-    let ap = 0;
-    let ar = 0;
-    for (const tx of txs) {
-      const frt = outstandingFreightFromTx(tx);
-      if (frt <= 0) continue;
-      if (AP_FREIGHT_TYPES.has(tx.type)) ap += frt;
-      else if (AR_FREIGHT_TYPES.has(tx.type)) ar += frt;
-    }
     return {
-      apFreight: Math.round(ap * 100) / 100,
-      arFreight: Math.round(ar * 100) / 100,
+      apFreight: computeOpenApFreight(txs),
+      arFreight: computeOpenArFreight(txs),
     };
   }, [transactionsData?.data]);
 
-  // Payables Actual = live AP balance minus freight still open after payments
-  const apActual = useMemo(() => {
-    const txs = transactionsData?.data || [];
-    const openFrt = apOpenFreightAfterPayments(txs);
-    return Math.max(0, Math.round((totalPayables - openFrt) * 100) / 100);
-  }, [transactionsData?.data, totalPayables]);
-
-  // AR card unchanged: balance minus freight estimate
-  const arActual = Math.max(0, Math.round((totalReceivables - arFreight) * 100) / 100);
+  // Actual = live balance − freight still unpaid/uncleared
+  const apActual = Math.max(0, roundMoney(totalPayables - apFreight));
+  const arActual = Math.max(0, roundMoney(totalReceivables - arFreight));
 
   const profitLoss = useMemo(() => {
     if (!transactionsData?.data || transactionsData.data.length === 0) {
