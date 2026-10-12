@@ -54,6 +54,12 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
   });
   const accountPayables = accountPayablesResponse?.data || [];
 
+  const { data: accountReceivablesResponse } = useQuery({
+    queryKey: ['/api/account-receivables'],
+    queryFn: () => apiRequest('GET', '/api/account-receivables'),
+  });
+  const accountReceivables = accountReceivablesResponse?.data || [];
+
   const formatCurrency = (amount: string | number | null | undefined) => {
     const n = typeof amount === "number" ? amount : parseFloat(String(amount ?? 0));
     return new Intl.NumberFormat("en-PK", {
@@ -80,18 +86,32 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
       paid_amount: "",
       remaining_payment: "0.00",
       date: new Date().toISOString().split('T')[0],
+      account_payable_id: "",
+      account_receivable_id: "",
+      source_account_id: "",
     },
   });
 
   const selectedAccountPayableId = form.watch("account_payable_id");
+  const selectedAccountReceivableId = form.watch("account_receivable_id");
   const formSelectedVendor = useMemo(
     () => accountPayables.find((ap: any) => ap.id === selectedAccountPayableId) ?? null,
     [accountPayables, selectedAccountPayableId]
+  );
+  const formSelectedAr = useMemo(
+    () =>
+      accountReceivables.find((ar: any) => ar.id === selectedAccountReceivableId) ?? null,
+    [accountReceivables, selectedAccountReceivableId]
   );
   const formSelectedVendorBalance = formSelectedVendor
     ? typeof formSelectedVendor.balance === "string"
       ? parseFloat(formSelectedVendor.balance)
       : Number(formSelectedVendor.balance ?? 0)
+    : 0;
+  const formSelectedArBalance = formSelectedAr
+    ? typeof formSelectedAr.balance === "string"
+      ? parseFloat(formSelectedAr.balance)
+      : Number(formSelectedAr.balance ?? 0)
     : 0;
 
   const createAdvancePaymentMutation = useMutation({
@@ -104,6 +124,7 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
       queryClient.invalidateQueries({ queryKey: ['/api/accounts/stats'] });
       queryClient.invalidateQueries({ queryKey: ['/api/account-payables'] });
       queryClient.invalidateQueries({ queryKey: ['/api/account-payables/stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/account-receivables'] });
       
       if (data?.data?.source_account_id) {
         queryClient.invalidateQueries({ queryKey: [`/api/accounts/${data.data.source_account_id}`] });
@@ -112,6 +133,11 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
       if (data?.data?.account_payable_id) {
         queryClient.invalidateQueries({ queryKey: [`/api/account-payables/${data.data.account_payable_id}`] });
         queryClient.invalidateQueries({ queryKey: ['/api/transactions/account-payable', data.data.account_payable_id] });
+      }
+      if (data?.data?.account_receivable_id) {
+        queryClient.invalidateQueries({
+          queryKey: [`/api/account-receivables/${data.data.account_receivable_id}`],
+        });
       }
       
       toast({
@@ -129,6 +155,7 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
         date: new Date().toISOString().split('T')[0],
         source_account_id: "",
         account_payable_id: "",
+        account_receivable_id: "",
       });
       setIsConfirmOpen(false);
       setPendingTransaction(null);
@@ -152,6 +179,14 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
       toast({
         title: "Validation Error",
         description: "Please select a vendor",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!data.account_receivable_id) {
+      toast({
+        title: "Validation Error",
+        description: "Please select an account receivable (site/client)",
         variant: "destructive",
       });
       return;
@@ -196,10 +231,11 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
       }
     }
 
-    // Prepare advance payment data
+    // Prepare advance payment data — tag AR so advance is tied to that site/client
     const advancePaymentData: InsertTransaction = {
       type: 'advance_purchase_payment',
       account_payable_id: data.account_payable_id,
+      account_receivable_id: data.account_receivable_id,
       source_account_id: data.source_account_id,
       paid_amount: data.paid_amount,
       total_amount: data.paid_amount,
@@ -236,6 +272,14 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
     [accountPayables, pendingTransaction?.account_payable_id]
   );
 
+  const selectedReceivable = useMemo(
+    () =>
+      accountReceivables.find(
+        (ar: any) => ar.id === pendingTransaction?.account_receivable_id
+      ),
+    [accountReceivables, pendingTransaction?.account_receivable_id]
+  );
+
   const selectedAccount = useMemo(
     () => accounts.find((acc: any) => acc.id === pendingTransaction?.source_account_id),
     [accounts, pendingTransaction?.source_account_id]
@@ -259,6 +303,7 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
         date: new Date().toISOString().split('T')[0],
         source_account_id: "",
         account_payable_id: "",
+        account_receivable_id: "",
       });
     }
   }, [isOpen, form]);
@@ -321,45 +366,82 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
               />
             </div>
 
-            <FormField
-              control={form.control}
-              name="account_payable_id"
-              render={({ field }) => (
-                <FormItem className="space-y-1">
-                  <FormLabel>
-                    Vendor <span className="text-destructive">*</span>
-                  </FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value || undefined}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select vendor" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accountPayables.map((ap: any) => (
-                        <SelectItem key={ap.id} value={ap.id}>
-                          {ap.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {formSelectedVendor && (
-                    <p className="text-xs text-muted-foreground">
-                      Balance:{" "}
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          formSelectedVendorBalance > 0 ? "text-orange-600" : "text-green-600"
-                        )}
-                      >
-                        {formatCurrency(formSelectedVendorBalance)}
-                      </span>
-                    </p>
-                  )}
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="account_payable_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Vendor <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || undefined}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select vendor" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {accountPayables.map((ap: any) => (
+                          <SelectItem key={ap.id} value={ap.id}>
+                            {ap.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {formSelectedVendor && (
+                      <p className="text-xs text-muted-foreground">
+                        Balance:{" "}
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            formSelectedVendorBalance > 0 ? "text-orange-600" : "text-green-600"
+                          )}
+                        >
+                          {formatCurrency(formSelectedVendorBalance)}
+                        </span>
+                      </p>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="account_receivable_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Account receivable <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || undefined}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select AR / site" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {accountReceivables.map((ar: any) => (
+                          <SelectItem key={ar.id} value={ar.id}>
+                            {ar.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {formSelectedAr && (
+                      <p className="text-xs text-muted-foreground">
+                        Balance:{" "}
+                        <span className="font-semibold">
+                          {formatCurrency(formSelectedArBalance)}
+                        </span>
+                      </p>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
@@ -483,6 +565,10 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
             <p>
               <span className="font-medium">Vendor:</span>{' '}
               {selectedVendor?.name || '-'}
+            </p>
+            <p>
+              <span className="font-medium">Account receivable:</span>{' '}
+              {selectedReceivable?.name || '-'}
             </p>
             <p>
               <span className="font-medium">Source Account:</span>{' '}

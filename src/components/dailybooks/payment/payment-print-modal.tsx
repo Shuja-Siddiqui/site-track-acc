@@ -22,6 +22,7 @@ interface PaymentTransaction {
   id: string;
   type: string;
   account_payable_id: string;
+  account_receivable_id?: string | null;
   source_account_id?: string | null;
   total_amount: string | number;
   paid_amount?: string | number;
@@ -40,6 +41,20 @@ interface PaymentTransaction {
     address?: string;
   } | null;
   account_payable?: {
+    id: string;
+    name: string;
+    number?: string;
+    city?: string;
+    address?: string;
+  } | null;
+  accountReceivable?: {
+    id: string;
+    name: string;
+    number?: string;
+    city?: string;
+    address?: string;
+  } | null;
+  account_receivable?: {
     id: string;
     name: string;
     number?: string;
@@ -118,6 +133,8 @@ export function PaymentPrintModal({ isOpen, onClose, payment, keepDetailModalOpe
     const letterheadConfig = letterheadConfigFromKey(letterhead, companies, baseUrl);
     const headerHtml = getPrintLetterheadHeader(letterheadConfig, baseUrl);
     const accountPayable = payment.accountPayable || payment.account_payable;
+    const accountReceivable = payment.accountReceivable || payment.account_receivable;
+    const isAdvance = payment.type === "advance_purchase_payment";
 
     const invoiceNumber = payment.payment_invoice_number || payment.id.substring(0, 8).toUpperCase();
     
@@ -266,6 +283,15 @@ export function PaymentPrintModal({ isOpen, onClose, payment, keepDetailModalOpe
                 ${accountPayable?.city ? `<p>City: ${accountPayable.city}</p>` : ''}
                 ${accountPayable?.address ? `<p>Address: ${accountPayable.address}</p>` : ''}
               </div>
+              ${
+                isAdvance && accountReceivable?.name
+                  ? `<div class="info-section" style="margin-top: 16px;">
+                <h3>Advance for AR</h3>
+                <p><strong>${accountReceivable.name}</strong></p>
+                ${accountReceivable.city ? `<p>City: ${accountReceivable.city}</p>` : ""}
+              </div>`
+                  : ""
+              }
             </div>
           </div>
 

@@ -553,6 +553,8 @@ export function PayablesTable({
                                     payable.type === 'sale_return' ? 'destructive' :
                                     payable.type === 'advance_purchase_payment' ? 'secondary' :
                                     payable.type === 'advance_purchase_inventory' ? 'outline' :
+                                    payable.type === 'sale' ? 'default' :
+                                    payable.type === 'advance_sale_inventory' ? 'outline' :
                                     'default'
                                   }
                                   className="text-[10px] px-1.5 py-0.5"
@@ -562,6 +564,8 @@ export function PayablesTable({
                                    payable.type === 'sale_return' ? 'Dispatch Return' :
                                    payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                    payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
+                                   payable.type === 'sale' ? 'Sale' :
+                                   payable.type === 'advance_sale_inventory' ? 'Advance Sale' :
                                    payable.type || 'N/A'}
                                 </Badge>
                               </TableCell>
@@ -681,6 +685,8 @@ export function PayablesTable({
                                   payable.type === 'sale_return' ? 'destructive' :
                                   payable.type === 'advance_purchase_payment' ? 'secondary' :
                                   payable.type === 'advance_purchase_inventory' ? 'outline' :
+                                  payable.type === 'sale' ? 'default' :
+                                  payable.type === 'advance_sale_inventory' ? 'outline' :
                                   'default'
                                 }
                                 className="text-[10px] px-1.5 py-0.5"
@@ -690,6 +696,8 @@ export function PayablesTable({
                                  payable.type === 'sale_return' ? 'Dispatch Return' :
                                  payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                  payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
+                                 payable.type === 'sale' ? 'Sale' :
+                                 payable.type === 'advance_sale_inventory' ? 'Advance Sale' :
                                  payable.type || 'N/A'}
                               </Badge>
                               <Button

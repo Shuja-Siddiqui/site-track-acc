@@ -1446,6 +1446,7 @@ export function PurchaseModal({
           type: salePaidNum > 0 ? "sale" : "advance_sale_inventory",
           date: processedData.date,
           account_receivable_id: processedData.account_receivable_id,
+          stock_destination: "client",
           destination_account_id:
             salePaidNum > 0 ? saleReceivingAccountId || null : null,
           total_amount: saleTotal.toFixed(2),

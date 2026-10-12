@@ -223,6 +223,8 @@ export default function DailyBookClientDispatch() {
 
   const handleViewPayable = (payable: Payable) => {
     if (
+      payable.type === "sale" ||
+      payable.type === "advance_sale_inventory" ||
       payable.type === "sale_return" ||
       payable.type === "dispatch_freight_settlement" ||
       payable.type === "dispatch_outbound_freight_settlement" ||

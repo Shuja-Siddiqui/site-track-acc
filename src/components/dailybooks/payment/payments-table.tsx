@@ -30,6 +30,7 @@ interface PaymentTransaction {
   id: string;
   type: string;
   account_payable_id: string;
+  account_receivable_id?: string | null;
   source_account_id?: string | null;
   total_amount: string | number;
   paid_amount: string | number;
@@ -41,6 +42,13 @@ interface PaymentTransaction {
   created_at: string;
   updated_at: string;
   accountPayable?: {
+    id: string;
+    name: string;
+    number?: string;
+    city?: string;
+    address?: string;
+  } | null;
+  accountReceivable?: {
     id: string;
     name: string;
     number?: string;
@@ -164,6 +172,11 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
   const handleAccountPayableClick = (accountPayableId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setLocation(`/account-payables/${accountPayableId}`);
+  };
+
+  const handleAccountReceivableClick = (accountReceivableId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setLocation(`/account-receivables/${accountReceivableId}`);
   };
 
   const clearFilters = () => {
@@ -516,14 +529,31 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                                     <ExternalLink className="w-3 h-3 flex-shrink-0" />
                                   </button>
                                 ) : payment.accountPayable?.name ? (
-                                  <button
-                                    onClick={(e) => handleAccountPayableClick(payment.account_payable_id!, e)}
-                                    className="text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors text-left"
-                                    title={`View ${payment.accountPayable.name} details`}
-                                  >
-                                    <span className="truncate">{payment.accountPayable.name}</span>
-                                    <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                                  </button>
+                                  <div className="space-y-0.5 min-w-0">
+                                    <button
+                                      onClick={(e) => handleAccountPayableClick(payment.account_payable_id!, e)}
+                                      className="text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors text-left"
+                                      title={`View ${payment.accountPayable.name} details`}
+                                    >
+                                      <span className="truncate">{payment.accountPayable.name}</span>
+                                      <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                                    </button>
+                                    {payment.type === "advance_purchase_payment" &&
+                                      payment.accountReceivable?.name && (
+                                        <button
+                                          onClick={(e) =>
+                                            handleAccountReceivableClick(
+                                              payment.account_receivable_id!,
+                                              e
+                                            )
+                                          }
+                                          className="text-xs text-red-600 hover:text-red-800 hover:underline block truncate text-left"
+                                          title={`Advance for AR: ${payment.accountReceivable.name}`}
+                                        >
+                                          AR: {payment.accountReceivable.name}
+                                        </button>
+                                      )}
+                                  </div>
                                 ) : (
                                   <span className="text-sm text-muted-foreground">-</span>
                                 )}
@@ -604,18 +634,41 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                               </button>
                             </div>
                           ) : payment.accountPayable?.name ? (
-                            <div>
-                              <p className="text-xs text-muted-foreground uppercase tracking-wider">Vendor</p>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAccountPayableClick(payment.account_payable_id!, e);
-                                }}
-                                className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
-                              >
-                                <span>{payment.accountPayable.name}</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
+                            <div className="space-y-2">
+                              <div>
+                                <p className="text-xs text-muted-foreground uppercase tracking-wider">Vendor</p>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAccountPayableClick(payment.account_payable_id!, e);
+                                  }}
+                                  className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 transition-colors"
+                                >
+                                  <span>{payment.accountPayable.name}</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </button>
+                              </div>
+                              {payment.type === "advance_purchase_payment" &&
+                                payment.accountReceivable?.name && (
+                                  <div>
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
+                                      Advance for AR
+                                    </p>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleAccountReceivableClick(
+                                          payment.account_receivable_id!,
+                                          e
+                                        );
+                                      }}
+                                      className="text-sm font-medium text-red-600 hover:text-red-800 hover:underline flex items-center space-x-1 transition-colors"
+                                    >
+                                      <span>{payment.accountReceivable.name}</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
                             </div>
                           ) : null}
 

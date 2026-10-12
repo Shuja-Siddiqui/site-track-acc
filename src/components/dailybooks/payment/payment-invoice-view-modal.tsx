@@ -15,6 +15,7 @@ interface PaymentTransaction {
   id: string;
   type: string;
   account_payable_id: string;
+  account_receivable_id?: string | null;
   source_account_id?: string | null;
   total_amount: string | number;
   paid_amount?: string | number;
@@ -36,6 +37,22 @@ interface PaymentTransaction {
   account_payable?: {
     id: string;
     ap_id?: string | null;
+    name: string;
+    number?: string;
+    city?: string;
+    address?: string;
+  } | null;
+  accountReceivable?: {
+    id: string;
+    ar_id?: string | null;
+    name: string;
+    number?: string;
+    city?: string;
+    address?: string;
+  } | null;
+  account_receivable?: {
+    id: string;
+    ar_id?: string | null;
     name: string;
     number?: string;
     city?: string;
@@ -162,6 +179,8 @@ export function PaymentInvoiceViewModal({
   if (!isOpen || !paymentId) return null;
 
   const vendor = payment?.accountPayable || payment?.account_payable || null;
+  const receivable =
+    payment?.accountReceivable || payment?.account_receivable || null;
   const paymentMode = getModeOfPaymentLabel(payment?.mode_of_payment);
   const isAdvance = payment?.type === "advance_purchase_payment";
   const paidAmount =
@@ -257,6 +276,19 @@ export function PaymentInvoiceViewModal({
                     <p className="text-stone-600 text-xs mt-0.5 leading-relaxed">
                       {vendor.address}
                     </p>
+                  )}
+                  {isAdvance && receivable?.name && (
+                    <div className="mt-3 pt-3 border-t border-stone-200">
+                      <p className="text-[10px] uppercase tracking-[0.14em] text-stone-500 mb-1">
+                        Advance for AR
+                      </p>
+                      <p className="font-semibold text-base leading-snug text-red-800">
+                        {receivable.name}
+                      </p>
+                      {receivable.city && (
+                        <p className="text-stone-700">{receivable.city}</p>
+                      )}
+                    </div>
                   )}
                 </div>
                 <div className="sm:text-right space-y-1">
