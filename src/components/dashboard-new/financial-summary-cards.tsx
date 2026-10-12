@@ -284,11 +284,6 @@ export function FinancialSummaryCards() {
     return sum + (balance < 0 ? Math.abs(balance) : 0);
   }, 0) || 0;
 
-  // Payables: positive AP + client overpayment (negative AR as abs)
-  const totalPayables = positiveAp + clientCredit;
-  // Receivables: positive AR + vendor prepaid (negative AP as abs)
-  const totalReceivables = positiveAr + vendorPrepaid;
-
   // Unpaid freight (UI only): cap by positive AP/AR only — never by vendor/client credits
   const { apFreight, arFreight } = useMemo(() => {
     const txs = transactionsData?.data || [];

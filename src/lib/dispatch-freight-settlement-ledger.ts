@@ -55,6 +55,21 @@ export function isDispatchFreightSettlementType(type?: string | null): boolean {
 }
 
 /**
+ * Case 3 outbound: original purchase freight was client-paid.
+ * AP is residual-only (no full clear); AR still refunds co+ve overpay.
+ * Matches old + new description tags.
+ */
+export function isOutboundResidualOnlyNoClear(tx: {
+  description?: string | null;
+}): boolean {
+  const d = tx.description || "";
+  return (
+    /residual AP only \(client paid original/i.test(d) ||
+    /residual only \(client paid original; no clear\)/i.test(d)
+  );
+}
+
+/**
  * Client share stored on the row as remaining_payment for new settlement types.
  * Legacy rows fall back to description parse.
  */
@@ -111,10 +126,20 @@ export function getDispatchFreightSettlementArDebitCredit(tx: {
   description?: string | null;
   total_amount?: string | number | null;
   remaining_payment?: string | number | null;
+  freight_paid?: boolean | null;
 }): { debit: number; credit: number } | null {
   if (!isDispatchFreightSettlementType(tx.type)) return null;
 
   if (isDispatchOutboundFreightSettlement(tx.type)) {
+    // Case 3 + company bank: cash already settles company slice of client refund;
+    // AR credit left is vendor share only (debit client, credit client+vendor).
+    if (isOutboundResidualOnlyNoClear(tx) && tx.freight_paid === true) {
+      const shares = parseDispatchFreightSettlementShares(tx.description);
+      const client = getSettlementClientShare(tx);
+      const vendor = shares && shares.vendor > 0 ? shares.vendor : 0;
+      return { debit: client, credit: client + vendor };
+    }
+    // Cases 1–2 clear, or Case 3 company-on-AP: debit client, credit full outbound
     return {
       debit: getSettlementClientShare(tx),
       credit: n(tx.total_amount),
@@ -156,6 +181,11 @@ export function getDispatchFreightSettlementApDebitCredit(tx: {
   const companyCredit = companyOnBillAmount(tx);
 
   if (isDispatchOutboundFreightSettlement(tx.type)) {
+    // Case 3: residual only — same shape as return (vendor debit, company-on-bill credit)
+    if (isOutboundResidualOnlyNoClear(tx)) {
+      const vendorDebit = shares && shares.vendor > 0 ? shares.vendor : 0;
+      return { debit: vendorDebit, credit: companyCredit };
+    }
     return {
       debit: n(tx.total_amount),
       credit: companyCredit,
