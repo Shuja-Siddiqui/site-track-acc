@@ -69,6 +69,24 @@ export function isOutboundResidualOnlyNoClear(tx: {
   );
 }
 
+/** Case 2 outbound: company paid purchase freight — clear AR only; residual AP. */
+export function isOutboundCompanyPaidResidualAp(tx: {
+  description?: string | null;
+}): boolean {
+  return /cleared AR only \(company paid original; residual AP/i.test(
+    tx.description || ""
+  );
+}
+
+/** Outbound rows where AP must not use full clear amount. */
+export function isOutboundApResidualOnly(tx: {
+  description?: string | null;
+}): boolean {
+  return (
+    isOutboundResidualOnlyNoClear(tx) || isOutboundCompanyPaidResidualAp(tx)
+  );
+}
+
 /**
  * Client share stored on the row as remaining_payment for new settlement types.
  * Legacy rows fall back to description parse.
@@ -181,10 +199,18 @@ export function getDispatchFreightSettlementApDebitCredit(tx: {
   const companyCredit = companyOnBillAmount(tx);
 
   if (isDispatchOutboundFreightSettlement(tx.type)) {
-    // Case 3: residual only — same shape as return (vendor debit, company-on-bill credit)
-    if (isOutboundResidualOnlyNoClear(tx)) {
+    // Case 2/3: residual AP only — vendor debit, company-on-bill credit (not full clear)
+    if (isOutboundApResidualOnly(tx)) {
       const vendorDebit = shares && shares.vendor > 0 ? shares.vendor : 0;
-      return { debit: vendorDebit, credit: companyCredit };
+      // Case 2: company already paid on purchase — not on bill (no second cash / expense-only)
+      const noOutboundCompanyCash =
+        /no outbound company cash|company expense recognized;\s*no outbound cash/i.test(
+          tx.description || ""
+        );
+      return {
+        debit: vendorDebit,
+        credit: noOutboundCompanyCash ? 0 : companyCredit,
+      };
     }
     return {
       debit: n(tx.total_amount),
