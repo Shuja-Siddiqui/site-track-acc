@@ -14,6 +14,7 @@ import { ReceivableInvoiceViewModal } from "@/components/dailybooks/sale/receiva
 import { ReceivablePrintModal } from "@/components/dailybooks/sale/receivable-print-modal";
 import { AccountReceivableFormModal } from "@/components/account-receivables/account-receivable-form-modal";
 import { AccountReceivableDeleteModal } from "@/components/account-receivables/account-receivable-delete-modal";
+import { InventoryHistoryTable } from "@/components/products/inventory-history-table";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { FreightAmountBadge } from "@/components/transactions/freight-amount-badge";
@@ -67,6 +68,94 @@ export default function AccountReceivableDetailPage() {
 
   const accountReceivable = accountReceivableData?.data;
 
+  // Stock in/out at this AR site (mirrors product detail inventory history)
+  const { data: inventoryHistoryResponse, isLoading: inventoryHistoryLoading } = useQuery<{
+    success: boolean;
+    data: any[];
+    count: number;
+  }>({
+    queryKey: ['/api/account-receivables', accountReceivableId, 'inventory-history'],
+    queryFn: async () => {
+      const response = await fetch(
+        getApiUrl(`/api/account-receivables/${accountReceivableId}/inventory-history`),
+        { credentials: 'include' }
+      );
+      if (!response.ok) {
+        throw new Error('Failed to fetch inventory history');
+      }
+      const data = await response.json();
+      return {
+        ...data,
+        data: (data.data || []).map((record: any) => {
+          // Site lens (AR only): In = bags arrived on this site, Out = left this site.
+          // Product detail page keeps company/warehouse signing — do not reuse that here.
+          const qtyAbs = Math.abs(parseFloat(String(record.quantity ?? 0)) || 0);
+          const before = parseFloat(String(record.quantity_before ?? NaN));
+          const after = parseFloat(String(record.quantity_after ?? NaN));
+          const junctionType = String(record.type || "").toLowerCase();
+          const txnType = String(record.transaction_type || "").toLowerCase();
+          const typeBlob = `${junctionType} ${txnType}`;
+
+          let signedChange = 0;
+          if (qtyAbs > 0) {
+            if (typeBlob.includes("sale_return") || typeBlob.includes("purchase_return")) {
+              // Material left the site (returned to us / vendor)
+              signedChange = -qtyAbs;
+            } else if (
+              typeBlob.includes("purchase") ||
+              typeBlob.includes("advance_purchase_inventory")
+            ) {
+              // Dispatch / purchase delivered to site
+              signedChange = qtyAbs;
+            } else if (typeBlob.includes("sale")) {
+              const warehouseUnchanged =
+                Number.isFinite(before) &&
+                Number.isFinite(after) &&
+                before === after;
+              if (warehouseUnchanged) {
+                // Sold from stock already sitting at this site (consignment) → Out
+                signedChange = -qtyAbs;
+              } else {
+                // Sold from our warehouse to this AR → site received bags → In
+                // (paid or unpaid does not change movement)
+                signedChange = qtyAbs;
+              }
+            } else {
+              const toClient =
+                record.stock_destination === "client" ||
+                String(record.notes || "")
+                  .toLowerCase()
+                  .includes("dispatched to client");
+              signedChange = toClient ? qtyAbs : qtyAbs;
+            }
+          }
+
+          return {
+            id: record.id,
+            product_id: record.product_id,
+            product_name: record.product_name || null,
+            transaction_id: record.transaction_id,
+            type: record.transaction_type || record.type || "purchase",
+            quantity_change: signedChange.toFixed(2),
+            quantity_before: record.quantity_before || "0",
+            quantity_after: record.quantity_after || "0",
+            price_per_unit: record.unit_price || record.per_unit_rate || undefined,
+            total_amount: record.total_amount || undefined,
+            freight_amount: record.freight_amount,
+            freight_per_unit: record.freight_per_unit,
+            unit_with_freight: record.unit_with_freight,
+            freight_for_line: record.freight_for_line,
+            total_with_freight: record.total_with_freight,
+            notes: record.notes || undefined,
+            stock_destination: record.stock_destination || undefined,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+          };
+        }),
+      };
+    },
+    enabled: !!accountReceivableId,
+  });
 
   // Fetch ALL transactions for this account receivable
   const { data: transactionsData, isLoading: transactionsLoading } = useQuery<{
@@ -701,6 +790,14 @@ export default function AccountReceivableDetailPage() {
             )}
           </CardContent>
         </Card>
+
+        <InventoryHistoryTable
+          history={inventoryHistoryResponse?.data || []}
+          isLoading={inventoryHistoryLoading}
+          showProduct
+          useSignedMovementOnly
+          title="Inventory History · This site"
+        />
       </div>
 
       {/* Receivable Invoice View Modal */}

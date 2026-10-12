@@ -23,6 +23,7 @@ import { CopyableId } from "@/components/ui/copyable-id";
 interface InventoryHistoryRecord {
   id: string;
   product_id: string;
+  product_name?: string | null;
   transaction_id: string;
   type: string;
   quantity_change: string;
@@ -46,9 +47,23 @@ interface InventoryHistoryRecord {
 interface InventoryHistoryTableProps {
   history: InventoryHistoryRecord[];
   isLoading: boolean;
+  /** Show product column (AR detail — many products per site). */
+  showProduct?: boolean;
+  title?: string;
+  /**
+   * When true, Movement uses quantity_change only (site lens on AR page).
+   * Default false keeps product-page behaviour (warehouse before→after).
+   */
+  useSignedMovementOnly?: boolean;
 }
 
-export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTableProps) {
+export function InventoryHistoryTable({
+  history,
+  isLoading,
+  showProduct = false,
+  title = "Inventory History",
+  useSignedMovementOnly = false,
+}: InventoryHistoryTableProps) {
   const formatCurrency = (amount: string | number | undefined | null) => {
     if (amount === undefined || amount === null || amount === "") return "-";
     const n = parseFloat(String(amount));
@@ -71,12 +86,16 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
   };
 
   /**
-   * Warehouse before→after when it changes.
+   * Warehouse before→after when it changes (product page).
    * Client dispatch leaves warehouse qty unchanged (0→0) while stock moves at the client —
    * fall back to signed line qty from quantity_change / type.
+   * AR page passes useSignedMovementOnly so Movement follows site lens in quantity_change.
    */
   const getSignedMovement = (record: InventoryHistoryRecord) => {
     const mapped = parseFloat(String(record.quantity_change ?? 0)) || 0;
+    if (useSignedMovementOnly) {
+      return mapped;
+    }
     const before = parseFloat(String(record.quantity_before ?? NaN));
     const after = parseFloat(String(record.quantity_after ?? NaN));
     if (Number.isFinite(before) && Number.isFinite(after)) {
@@ -129,7 +148,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Package className="w-5 h-5" />
-            <span>Inventory History</span>
+            <span>{title}</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -148,7 +167,7 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
       <CardHeader>
         <CardTitle className="flex items-center space-x-2">
           <Package className="w-5 h-5" />
-          <span>Inventory History</span>
+          <span>{title}</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -170,6 +189,11 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Transaction ID
                     </TableHead>
+                    {showProduct && (
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                        Product
+                      </TableHead>
+                    )}
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Type
                     </TableHead>
@@ -216,6 +240,11 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                         <TableCell className="whitespace-nowrap">
                           <CopyableId id={record.transaction_id} />
                         </TableCell>
+                        {showProduct && (
+                          <TableCell className="whitespace-nowrap text-sm font-medium max-w-[160px] truncate">
+                            {record.product_name || "-"}
+                          </TableCell>
+                        )}
                         <TableCell className="whitespace-nowrap">
                           <Badge variant="outline" className="capitalize">
                             {record.type}
@@ -287,6 +316,14 @@ export function InventoryHistoryTable({ history, isLoading }: InventoryHistoryTa
                       <span className="text-xs text-muted-foreground">Transaction ID</span>
                       <CopyableId id={record.transaction_id} />
                     </div>
+                    {showProduct && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground">Product</span>
+                        <span className="text-sm font-medium truncate max-w-[70%]">
+                          {record.product_name || "-"}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <Badge variant="outline" className="capitalize text-xs">
                         {record.type}
