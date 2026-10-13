@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -76,6 +77,8 @@ function n(v: string | number | null | undefined): number {
 
 function FreightBearerBlock({
   title,
+  hint,
+  idPrefix,
   amount,
   onAmountChange,
   bearer,
@@ -93,6 +96,8 @@ function FreightBearerBlock({
   accounts,
 }: {
   title: string;
+  hint: string;
+  idPrefix: string;
   amount: string;
   onAmountChange: (v: string) => void;
   bearer: BearerMode;
@@ -112,22 +117,30 @@ function FreightBearerBlock({
   const total = n(amount);
   const companyShare =
     bearer === "company" ? total : bearer === "split" ? n(companyAmt) : 0;
+  const splitSum = n(companyAmt) + n(clientAmt) + n(vendorAmt);
+  const splitMismatch = bearer === "split" && total > 0 && Math.abs(splitSum - total) > 0.01;
 
   return (
-    <div className="rounded-md border p-3 space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <Label>{title}</Label>
+    <div className="rounded-md border p-2 space-y-2 h-full">
+      <div>
+        <p className="text-sm font-medium leading-none">{title}</p>
+        <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">{hint}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-0.5">
+          <Label className="text-xs">Amount</Label>
           <Input
+            className="h-8"
             inputMode="decimal"
             value={amount}
             onChange={(e) => onAmountChange(moneyInput(e.target.value))}
           />
         </div>
-        <div className="space-y-1">
-          <Label>Borne by</Label>
+        <div className="space-y-0.5">
+          <Label className="text-xs">Who pays</Label>
           <Select value={bearer} onValueChange={(v) => onBearerChange(v as BearerMode)}>
-            <SelectTrigger>
+            <SelectTrigger className="h-8">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -141,62 +154,76 @@ function FreightBearerBlock({
       </div>
 
       {bearer === "split" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="space-y-1">
-            <Label>Company</Label>
-            <Input
-              inputMode="decimal"
-              value={companyAmt}
-              onChange={(e) => onCompanyAmt(moneyInput(e.target.value))}
-            />
+        <div className="space-y-1">
+          <div className="grid grid-cols-3 gap-1.5">
+            <div className="space-y-0.5">
+              <Label className="text-xs">Company</Label>
+              <Input
+                className="h-8"
+                inputMode="decimal"
+                value={companyAmt}
+                onChange={(e) => onCompanyAmt(moneyInput(e.target.value))}
+              />
+            </div>
+            <div className="space-y-0.5">
+              <Label className="text-xs">Client</Label>
+              <Input
+                className="h-8"
+                inputMode="decimal"
+                value={clientAmt}
+                onChange={(e) => onClientAmt(moneyInput(e.target.value))}
+              />
+            </div>
+            <div className="space-y-0.5">
+              <Label className="text-xs">Vendor</Label>
+              <Input
+                className="h-8"
+                inputMode="decimal"
+                value={vendorAmt}
+                onChange={(e) => onVendorAmt(moneyInput(e.target.value))}
+              />
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label>Client</Label>
-            <Input
-              inputMode="decimal"
-              value={clientAmt}
-              onChange={(e) => onClientAmt(moneyInput(e.target.value))}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>Vendor</Label>
-            <Input
-              inputMode="decimal"
-              value={vendorAmt}
-              onChange={(e) => onVendorAmt(moneyInput(e.target.value))}
-            />
-          </div>
+          <p
+            className={`text-[11px] leading-none ${
+              splitMismatch ? "text-destructive" : "text-muted-foreground"
+            }`}
+          >
+            {splitMismatch
+              ? `Shares ${splitSum.toFixed(2)} must equal ${total.toFixed(2)}`
+              : "Shares must equal amount"}
+          </p>
         </div>
       )}
 
       {companyShare > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <Label>Company pay</Label>
+        <div className="grid grid-cols-1 gap-2">
+          <div className="space-y-0.5">
+            <Label className="text-xs">Pay company share from</Label>
             <RadioGroup
               value={companyPay}
               onValueChange={(v) => onCompanyPay(v as CompanyPay)}
-              className="flex gap-4 pt-2"
+              className="flex flex-wrap gap-3 pt-1"
             >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="bank" id={`${title}-bank`} />
-                <Label htmlFor={`${title}-bank`} className="font-normal cursor-pointer">
+              <div className="flex items-center gap-1.5">
+                <RadioGroupItem value="bank" id={`${idPrefix}-bank`} />
+                <Label htmlFor={`${idPrefix}-bank`} className="text-xs font-normal cursor-pointer">
                   Bank / Cash
                 </Label>
               </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="ap" id={`${title}-ap`} />
-                <Label htmlFor={`${title}-ap`} className="font-normal cursor-pointer">
+              <div className="flex items-center gap-1.5">
+                <RadioGroupItem value="ap" id={`${idPrefix}-ap`} />
+                <Label htmlFor={`${idPrefix}-ap`} className="text-xs font-normal cursor-pointer">
                   Vendor bill
                 </Label>
               </div>
             </RadioGroup>
           </div>
           {companyPay === "bank" && (
-            <div className="space-y-1">
-              <Label>Pay from</Label>
+            <div className="space-y-0.5">
+              <Label className="text-xs">Pay from</Label>
               <Select value={sourceAccountId} onValueChange={onSourceAccountId}>
-                <SelectTrigger>
+                <SelectTrigger className="h-8">
                   <SelectValue placeholder="Select account" />
                 </SelectTrigger>
                 <SelectContent>
@@ -598,18 +625,21 @@ export function ClientDispatchReturnModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Client dispatch return — Vendor</DialogTitle>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto gap-3 p-4 sm:p-5">
+        <DialogHeader className="space-y-1 pb-0">
+          <DialogTitle>Return to vendor</DialogTitle>
+          <DialogDescription>
+            Undo the client sale, return stock to the vendor, and settle freight.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <div className="space-y-3">
           {/* 1. Header */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Client</Label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="space-y-0.5 sm:col-span-2">
+              <Label className="text-xs">Client</Label>
               <Select value={clientId} onValueChange={setClientId}>
-                <SelectTrigger>
+                <SelectTrigger className="h-8">
                   <SelectValue placeholder="Select client" />
                 </SelectTrigger>
                 <SelectContent>
@@ -621,15 +651,25 @@ export function ClientDispatchReturnModal({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <Label>Date</Label>
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <div className="space-y-0.5">
+              <Label className="text-xs">Date</Label>
+              <Input
+                className="h-8"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </div>
           </div>
 
           {/* 2. Goods */}
-          <div className="space-y-2">
-            <Label>Sold lines</Label>
+          <div className="space-y-1.5">
+            <div>
+              <Label className="text-sm">Goods to return</Label>
+              <p className="text-[11px] text-muted-foreground leading-snug">
+                Client rate = credit to client. Vendor rate = debit from vendor.
+              </p>
+            </div>
             {!clientId ? (
               <p className="text-sm text-muted-foreground">Select a client</p>
             ) : returnableLoading ? (
@@ -642,13 +682,13 @@ export function ClientDispatchReturnModal({
               <div className="rounded-md border overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-10" />
-                      <TableHead>Product</TableHead>
-                      <TableHead>Returnable</TableHead>
-                      <TableHead>Qty</TableHead>
-                      <TableHead>Client rate</TableHead>
-                      <TableHead>Vendor rate</TableHead>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="w-8 h-8 px-2" />
+                      <TableHead className="h-8 px-2 text-xs">Product</TableHead>
+                      <TableHead className="h-8 px-2 text-xs">Available</TableHead>
+                      <TableHead className="h-8 px-2 text-xs">Qty</TableHead>
+                      <TableHead className="h-8 px-2 text-xs">Client rate</TableHead>
+                      <TableHead className="h-8 px-2 text-xs">Vendor rate</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -656,23 +696,27 @@ export function ClientDispatchReturnModal({
                       const checked = selectedSold.has(line.id);
                       return (
                         <TableRow key={line.id}>
-                          <TableCell>
+                          <TableCell className="py-1.5 px-2">
                             <Checkbox
                               checked={checked}
                               onCheckedChange={(c) => toggleSold(line.id, !!c)}
                             />
                           </TableCell>
-                          <TableCell>
-                            <div className="font-medium">{line.product_name}</div>
-                            <div className="text-xs text-muted-foreground">
+                          <TableCell className="py-1.5 px-2">
+                            <div className="font-medium text-sm leading-tight">
+                              {line.product_name}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
                               {line.batch_number}
                               {line.sale_invoice_number ? ` · ${line.sale_invoice_number}` : ""}
                             </div>
                           </TableCell>
-                          <TableCell>{n(line.quantity_returnable).toFixed(2)}</TableCell>
-                          <TableCell>
+                          <TableCell className="py-1.5 px-2 text-sm tabular-nums">
+                            {n(line.quantity_returnable).toFixed(2)}
+                          </TableCell>
+                          <TableCell className="py-1.5 px-2">
                             <Input
-                              className="w-24"
+                              className="w-20 h-8"
                               disabled={!checked}
                               value={soldQty[line.id] || ""}
                               onChange={(e) =>
@@ -683,9 +727,9 @@ export function ClientDispatchReturnModal({
                               }
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="py-1.5 px-2">
                             <Input
-                              className="w-24"
+                              className="w-20 h-8"
                               disabled={!checked}
                               value={clientRate[line.id] || ""}
                               onChange={(e) =>
@@ -696,9 +740,9 @@ export function ClientDispatchReturnModal({
                               }
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="py-1.5 px-2">
                             <Input
-                              className="w-24"
+                              className="w-20 h-8"
                               disabled={!checked}
                               value={vendorRate[line.id] || ""}
                               onChange={(e) =>
@@ -718,61 +762,75 @@ export function ClientDispatchReturnModal({
             )}
           </div>
 
-          {/* 3. Cash */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Refund paid</Label>
-              <Input
-                value={salePaidAmount}
-                onChange={(e) => setSalePaidAmount(moneyInput(e.target.value))}
-              />
-            </div>
-            {n(salePaidAmount) > 0 && (
-              <div className="space-y-1">
-                <Label>Refund account</Label>
-                <Select value={sourceAccountId} onValueChange={setSourceAccountId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select account" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((a: any) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+          {/* 3. Money */}
+          <div className="space-y-1.5">
+            <Label className="text-sm">Money</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="rounded-md border p-2 space-y-1.5">
+                <div>
+                  <p className="text-xs font-medium">Client refund</p>
+                  <p className="text-[11px] text-muted-foreground">Cash you pay the client</p>
+                </div>
+                <Input
+                  className="h-8"
+                  value={salePaidAmount}
+                  onChange={(e) => setSalePaidAmount(moneyInput(e.target.value))}
+                  placeholder="0.00"
+                />
+                {n(salePaidAmount) > 0 && (
+                  <div className="space-y-0.5">
+                    <Label className="text-xs">Pay from</Label>
+                    <Select value={sourceAccountId} onValueChange={setSourceAccountId}>
+                      <SelectTrigger className="h-8">
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts.map((a: any) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {a.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
-            )}
-            <div className="space-y-1">
-              <Label>Cash from vendor</Label>
-              <Input
-                value={purchasePaidAmount}
-                onChange={(e) => setPurchasePaidAmount(moneyInput(e.target.value))}
-              />
-            </div>
-            {n(purchasePaidAmount) > 0 && (
-              <div className="space-y-1">
-                <Label>Vendor cash account</Label>
-                <Select value={destAccountId} onValueChange={setDestAccountId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select account" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((a: any) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+
+              <div className="rounded-md border p-2 space-y-1.5">
+                <div>
+                  <p className="text-xs font-medium">From vendor</p>
+                  <p className="text-[11px] text-muted-foreground">Cash vendor pays you</p>
+                </div>
+                <Input
+                  className="h-8"
+                  value={purchasePaidAmount}
+                  onChange={(e) => setPurchasePaidAmount(moneyInput(e.target.value))}
+                  placeholder="0.00"
+                />
+                {n(purchasePaidAmount) > 0 && (
+                  <div className="space-y-0.5">
+                    <Label className="text-xs">Receive into</Label>
+                    <Select value={destAccountId} onValueChange={setDestAccountId}>
+                      <SelectTrigger className="h-8">
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts.map((a: any) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {a.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
             {(n(salePaidAmount) > 0 || n(purchasePaidAmount) > 0) && (
-              <div className="space-y-1">
-                <Label>Mode</Label>
+              <div className="space-y-0.5 max-w-xs">
+                <Label className="text-xs">Payment mode</Label>
                 <Select value={modeOfPayment} onValueChange={setModeOfPayment}>
-                  <SelectTrigger>
+                  <SelectTrigger className="h-8">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -786,65 +844,76 @@ export function ClientDispatchReturnModal({
             )}
           </div>
 
-          {/* 4–5 Freight */}
-          <FreightBearerBlock
-            title="Outbound freight"
-            amount={outboundAmount}
-            onAmountChange={setOutboundAmount}
-            bearer={outboundBearer}
-            onBearerChange={setOutboundBearer}
-            companyAmt={outboundCo}
-            clientAmt={outboundCl}
-            vendorAmt={outboundVe}
-            onCompanyAmt={setOutboundCo}
-            onClientAmt={setOutboundCl}
-            onVendorAmt={setOutboundVe}
-            companyPay={outboundPay}
-            onCompanyPay={setOutboundPay}
-            sourceAccountId={outboundSource}
-            onSourceAccountId={setOutboundSource}
-            accounts={accounts}
-          />
-
-          <FreightBearerBlock
-            title="Return freight"
-            amount={returnAmount}
-            onAmountChange={setReturnAmount}
-            bearer={returnBearer}
-            onBearerChange={setReturnBearer}
-            companyAmt={returnCo}
-            clientAmt={returnCl}
-            vendorAmt={returnVe}
-            onCompanyAmt={setReturnCo}
-            onClientAmt={setReturnCl}
-            onVendorAmt={setReturnVe}
-            companyPay={returnPay}
-            onCompanyPay={setReturnPay}
-            sourceAccountId={returnSource}
-            onSourceAccountId={setReturnSource}
-            accounts={accounts}
-          />
-
-          {/* Totals strip */}
-          <div className="text-sm rounded-md bg-muted/50 px-3 py-2 flex flex-wrap gap-x-4 gap-y-1">
-            <span>Client goods {clientGoods.toFixed(2)}</span>
-            <span>Vendor goods {vendorGoods.toFixed(2)}</span>
-            <span>Outbound {n(outboundAmount).toFixed(2)}</span>
-            <span>Return {n(returnAmount).toFixed(2)}</span>
-            <span className="font-medium">Company loss {companyLossPreview.toFixed(2)}</span>
+          {/* 4. Freight — side by side */}
+          <div className="space-y-1.5">
+            <Label className="text-sm">Freight</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <FreightBearerBlock
+                title="Outbound freight"
+                hint="Freight already paid to get goods to the client"
+                idPrefix="outbound"
+                amount={outboundAmount}
+                onAmountChange={setOutboundAmount}
+                bearer={outboundBearer}
+                onBearerChange={setOutboundBearer}
+                companyAmt={outboundCo}
+                clientAmt={outboundCl}
+                vendorAmt={outboundVe}
+                onCompanyAmt={setOutboundCo}
+                onClientAmt={setOutboundCl}
+                onVendorAmt={setOutboundVe}
+                companyPay={outboundPay}
+                onCompanyPay={setOutboundPay}
+                sourceAccountId={outboundSource}
+                onSourceAccountId={setOutboundSource}
+                accounts={accounts}
+              />
+              <FreightBearerBlock
+                title="Return freight"
+                hint="Freight to send goods back to the vendor"
+                idPrefix="return"
+                amount={returnAmount}
+                onAmountChange={setReturnAmount}
+                bearer={returnBearer}
+                onBearerChange={setReturnBearer}
+                companyAmt={returnCo}
+                clientAmt={returnCl}
+                vendorAmt={returnVe}
+                onCompanyAmt={setReturnCo}
+                onClientAmt={setReturnCl}
+                onVendorAmt={setReturnVe}
+                companyPay={returnPay}
+                onCompanyPay={setReturnPay}
+                sourceAccountId={returnSource}
+                onSourceAccountId={setReturnSource}
+                accounts={accounts}
+              />
+            </div>
           </div>
 
-          {/* 6. Notes */}
-          <div className="space-y-1">
-            <Label>Notes</Label>
+          {/* 5. Summary */}
+          <div className="text-xs rounded-md bg-muted/50 px-2.5 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+            <span>Client goods {clientGoods.toFixed(2)}</span>
+            <span>Vendor goods {vendorGoods.toFixed(2)}</span>
+            <span>Outbound freight {n(outboundAmount).toFixed(2)}</span>
+            <span>Return freight {n(returnAmount).toFixed(2)}</span>
+            <span className="font-medium">
+              Company freight share {companyLossPreview.toFixed(2)}
+            </span>
+          </div>
+
+          <div className="space-y-0.5">
+            <Label className="text-xs">Notes</Label>
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              rows={2}
+              rows={1}
+              className="min-h-8 py-1.5"
+              placeholder="Optional"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2 pt-0">
             <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
               Cancel
             </Button>
