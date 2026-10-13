@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,7 +13,11 @@ import { TransactionDeleteModal } from "@/components/transactions/transaction-de
 import { TransactionDetailModal } from "@/components/transactions/transaction-detail-modal";
 import type { TransactionWithRelations, Transaction } from "@/types/transactions";
 
+const TRANSACTION_REALTIME_KEYS = [["/api/transactions"], ["/api/transactions/stats"]] as const;
+
 export default function TransactionsPage() {
+  useRealtimeInvalidation("transactions", TRANSACTION_REALTIME_KEYS);
+
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);

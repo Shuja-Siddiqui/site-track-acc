@@ -8,6 +8,15 @@ import {
   getDispatchFreightSettlementArDebitCredit,
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
+import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
+
+const SUMMARY_TX_KEYS = [
+  ["/api/transactions"],
+  ["/api/account-payables"],
+  ["/api/account-receivables"],
+] as const;
+const SUMMARY_AP_KEYS = [["/api/account-payables"]] as const;
+const SUMMARY_AR_KEYS = [["/api/account-receivables"]] as const;
 
 interface AccountPayable {
   id: string;
@@ -211,6 +220,11 @@ export function computeOpenArFreight(txs: Transaction[]): number {
 }
 
 export function FinancialSummaryCards() {
+  // Payables/Receivables cards need AP/AR balance + tx freight — refetch on those table changes.
+  useRealtimeInvalidation("transactions", SUMMARY_TX_KEYS);
+  useRealtimeInvalidation("account_payables", SUMMARY_AP_KEYS);
+  useRealtimeInvalidation("account_receivables", SUMMARY_AR_KEYS);
+
   const { data: payablesData } = useQuery<{
     success: boolean;
     data: AccountPayable[];
