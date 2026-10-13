@@ -39,6 +39,20 @@ export default function DailyBookReceipts() {
   useRealtimeInvalidation("accounts", [["/api/accounts"]] as const);
 
   const queryClient = useQueryClient();
+
+  // Warm AR/AP cache on page entry (cold Supabase pool can take ~3–4s on first hit).
+  // Create Receipt Client/Vendor dropdown shares these query keys.
+  useEffect(() => {
+    void queryClient.prefetchQuery({
+      queryKey: ["/api/account-receivables"],
+      queryFn: () => apiRequest("GET", "/api/account-receivables"),
+    });
+    void queryClient.prefetchQuery({
+      queryKey: ["/api/account-payables"],
+      queryFn: () => apiRequest("GET", "/api/account-payables"),
+    });
+  }, [queryClient]);
+
   const [isCreateReceiptModalOpen, setIsCreateReceiptModalOpen] = useState(false);
   const [isAdvancePaymentModalOpen, setIsAdvancePaymentModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);

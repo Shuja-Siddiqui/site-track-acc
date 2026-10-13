@@ -6,13 +6,35 @@ import { Coins, DollarSign, Package, ShoppingCart, TrendingUp, Warehouse } from 
 import { getApiUrl } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/auth-context";
 import { shouldMaskAccountBalances } from "@/lib/role-access";
+import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
 
 interface TransactionStats {
   totalTransactions: number;
   typeStats: Array<{ type: string; count: number; totalAmount: number }>;
 }
 
+/** Realtime → invalidate existing dashboard query keys only (no UX/logic change). */
+const DASHBOARD_TRANSACTION_KEYS = [
+  ["/api/transactions"],
+  ["/api/transactions/stats"],
+  ["/api/accounts"],
+  ["/api/account-payables"],
+  ["/api/account-receivables"],
+] as const;
+
+const DASHBOARD_ACCOUNT_KEYS = [["/api/accounts"]] as const;
+const DASHBOARD_BATCH_KEYS = [["/api/batch-inventory"]] as const;
+const DASHBOARD_AP_KEYS = [["/api/account-payables"]] as const;
+const DASHBOARD_AR_KEYS = [["/api/account-receivables"]] as const;
+
 export default function DashboardNew() {
+  // Payment/receipt updates AR/AP row balances — subscribe to those tables directly.
+  useRealtimeInvalidation("transactions", DASHBOARD_TRANSACTION_KEYS);
+  useRealtimeInvalidation("accounts", DASHBOARD_ACCOUNT_KEYS);
+  useRealtimeInvalidation("batch_inventory", DASHBOARD_BATCH_KEYS);
+  useRealtimeInvalidation("account_payables", DASHBOARD_AP_KEYS);
+  useRealtimeInvalidation("account_receivables", DASHBOARD_AR_KEYS);
+
   const { user } = useAuth();
   const maskBalances = shouldMaskAccountBalances(user?.role);
   const isPurchaser = user?.role === "purchaser";

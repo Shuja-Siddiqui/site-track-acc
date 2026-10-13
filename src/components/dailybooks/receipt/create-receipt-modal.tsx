@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -57,7 +57,26 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const [comboboxOpen, setComboboxOpen] = useState(false);
   const [clientAgencyFilter, setClientAgencyFilter] = useState<string>("");
 
-  // Fetch related data for dropdowns
+  // Tear down nested portals before Dialog unmounts — avoids Radix removeChild / focus crashes.
+  useEffect(() => {
+    if (!isOpen) {
+      setComboboxOpen(false);
+      setIsConfirmOpen(false);
+      setPendingReceiptData(null);
+      setPendingEntity(null);
+      setPendingDestinationAccount(null);
+    }
+  }, [isOpen]);
+
+  const handleDialogOpenChange = (open: boolean) => {
+    if (open) return;
+    setComboboxOpen(false);
+    setIsConfirmOpen(false);
+    onClose();
+  };
+
+  // Prefetch while page is open (modal stays mounted) so Client/Vendor is ready on open.
+  // First AR hit after a cold DB pool can take several seconds — show loading, don't look empty.
   const { data: accountsResponse } = useQuery({
     queryKey: ['/api/accounts'],
     queryFn: () => apiRequest('GET', '/api/accounts'),
@@ -65,7 +84,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   
   const accounts = accountsResponse?.data || [];
 
-  const { data: accountReceivablesResponse } = useQuery({
+  const {
+    data: accountReceivablesResponse,
+    isLoading: arLoading,
+  } = useQuery({
     queryKey: ['/api/account-receivables'],
     queryFn: () => apiRequest('GET', '/api/account-receivables'),
   });
@@ -77,41 +99,60 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   });
   const agencies = agenciesResponse?.data || [];
 
-  const { data: accountPayablesResponse } = useQuery({
+  const {
+    data: accountPayablesResponse,
+    isLoading: apLoading,
+  } = useQuery({
     queryKey: ['/api/account-payables'],
     queryFn: () => apiRequest('GET', '/api/account-payables'),
   });
   const accountPayables = accountPayablesResponse?.data || [];
 
+  // isLoading only — keep prior options visible during background refetch
+  const entityOptionsLoading = arLoading || apLoading;
+
   // Filter clients (positive balance) and vendors (negative balance)
-  const clients: ClientOrVendor[] = (accountReceivables || [])
-    .filter((ar: any) => {
-      if (clientAgencyFilter && ar.agency_id !== clientAgencyFilter) {
-        return false;
-      }
-      const balance = typeof ar.balance === 'string' ? parseFloat(ar.balance) : (ar.balance || 0);
-      return balance > 0;
-    })
-    .map((ar: any) => ({
-      id: ar.id,
-      name: ar.name,
-      balance: ar.balance,
-      type: 'client' as const,
-    }));
+  const clients: ClientOrVendor[] = useMemo(
+    () =>
+      (accountReceivables || [])
+        .filter((ar: any) => {
+          if (clientAgencyFilter && ar.agency_id !== clientAgencyFilter) {
+            return false;
+          }
+          const balance =
+            typeof ar.balance === 'string' ? parseFloat(ar.balance) : ar.balance || 0;
+          return balance > 0;
+        })
+        .map((ar: any) => ({
+          id: ar.id,
+          name: ar.name,
+          balance: ar.balance,
+          type: 'client' as const,
+        })),
+    [accountReceivables, clientAgencyFilter]
+  );
 
-  const vendors: ClientOrVendor[] = (accountPayables || [])
-    .filter((ap: any) => {
-      const balance = typeof ap.balance === 'string' ? parseFloat(ap.balance) : (ap.balance || 0);
-      return balance < 0;
-    })
-    .map((ap: any) => ({
-      id: ap.id,
-      name: ap.name,
-      balance: ap.balance,
-      type: 'vendor' as const,
-    }));
+  const vendors: ClientOrVendor[] = useMemo(
+    () =>
+      (accountPayables || [])
+        .filter((ap: any) => {
+          const balance =
+            typeof ap.balance === 'string' ? parseFloat(ap.balance) : ap.balance || 0;
+          return balance < 0;
+        })
+        .map((ap: any) => ({
+          id: ap.id,
+          name: ap.name,
+          balance: ap.balance,
+          type: 'vendor' as const,
+        })),
+    [accountPayables]
+  );
 
-  const allOptions: ClientOrVendor[] = [...clients, ...vendors];
+  const allOptions: ClientOrVendor[] = useMemo(
+    () => [...clients, ...vendors],
+    [clients, vendors]
+  );
 
   const form = useForm<InsertTransaction>({
     resolver: zodResolver(insertTransactionSchema),
@@ -283,6 +324,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
 
     const destinationAccount = accounts.find((acc: any) => acc.id === data.destination_account_id);
 
+    setComboboxOpen(false);
     setPendingReceiptData(receiptData);
     setPendingEntity(selectedEntity);
     setPendingDestinationAccount(destinationAccount);
@@ -361,8 +403,12 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
 
   return (
     <>
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto p-3 sm:p-4">
+    <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
+      <DialogContent
+        className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto p-3 sm:p-4"
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onEscapeKeyDown={() => setComboboxOpen(false)}
+      >
         <DialogHeader className="pb-1">
           <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
             <DollarSign className="h-5 w-5" />
@@ -422,20 +468,28 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                   <FormLabel>
                     Client / Vendor <span className="text-destructive">*</span>
                   </FormLabel>
-                  <Popover open={comboboxOpen} onOpenChange={setComboboxOpen}>
+                  <Popover modal open={comboboxOpen} onOpenChange={setComboboxOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
                           variant="outline"
                           role="combobox"
+                          disabled={entityOptionsLoading}
                           className={cn(
                             "w-full justify-between h-9",
                             !selectedEntityId && "text-muted-foreground"
                           )}
                         >
-                          {selectedEntity
-                            ? `${selectedEntity.name} (${selectedEntity.type === 'client' ? 'Client' : 'Vendor'})`
-                            : "Select client or vendor..."}
+                          {entityOptionsLoading ? (
+                            <span className="flex items-center gap-2">
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Loading clients / vendors...
+                            </span>
+                          ) : selectedEntity ? (
+                            `${selectedEntity.name} (${selectedEntity.type === 'client' ? 'Client' : 'Vendor'})`
+                          ) : (
+                            "Select client or vendor..."
+                          )}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                       </FormControl>
@@ -444,7 +498,11 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                       <Command>
                         <CommandInput placeholder="Search clients or vendors..." />
                         <CommandList>
-                          <CommandEmpty>No clients or vendors found.</CommandEmpty>
+                          <CommandEmpty>
+                            {entityOptionsLoading
+                              ? "Loading..."
+                              : "No clients or vendors found."}
+                          </CommandEmpty>
                           {clients.length > 0 && (
                             <CommandGroup heading="Clients">
                               {clients.map((client) => (
@@ -660,7 +718,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
               <Button
                 type="button"
                 variant="outline"
-                onClick={onClose}
+                onClick={() => handleDialogOpenChange(false)}
                 disabled={createReceiptMutation.isPending}
                 className="w-full sm:w-auto"
               >
@@ -706,7 +764,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
         });
       }
     }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-2xl max-h-[90vh] overflow-y-auto"
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>Confirm Receipt</DialogTitle>
         </DialogHeader>
