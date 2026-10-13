@@ -37,6 +37,7 @@ export interface LedgerTableProps {
   transactions: LedgerTransaction[];
   isLoading: boolean;
   dateFrom?: string;
+  emptyMessage?: string;
   onViewBook: (transactionId: string) => void;
 }
 
@@ -45,6 +46,7 @@ export function AccountPayableLedgerTable({
   transactions,
   isLoading,
   dateFrom,
+  emptyMessage = "No transactions found for the selected filters.",
   onViewBook,
 }: LedgerTableProps) {
   const rows = useMemo(() => {
@@ -334,8 +336,13 @@ export function AccountPayableLedgerTable({
                   )}
                   {rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        No transactions found for the selected filters.
+                      <TableCell colSpan={6} className="p-4">
+                        <div
+                          role="status"
+                          className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                        >
+                          {emptyMessage}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -448,8 +455,11 @@ export function AccountPayableLedgerTable({
                 </div>
               )}
               {rows.length === 0 ? (
-                <div className="py-8 text-center text-muted-foreground">
-                  No transactions found for the selected filters.
+                <div
+                  role="status"
+                  className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                >
+                  {emptyMessage}
                 </div>
               ) : (
                 rows.map((row) => (

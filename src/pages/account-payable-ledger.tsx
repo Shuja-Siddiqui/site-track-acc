@@ -61,6 +61,9 @@ export default function AccountPayableLedger() {
         date_from: filters.date_from,
         date_to: filters.date_to,
       });
+      if (filters.account_receivable_id) {
+        params.set("account_receivable_id", filters.account_receivable_id);
+      }
       if (filters.report_mode === "purchase") {
         params.set("type", "purchase,purchase_return");
       } else if (filters.report_mode === "product" && filters.product_id) {
@@ -95,6 +98,9 @@ export default function AccountPayableLedger() {
       const paramsAll = new URLSearchParams({
         account_payable_id: filters.account_payable_id,
       });
+      if (filters.account_receivable_id) {
+        paramsAll.set("account_receivable_id", filters.account_receivable_id);
+      }
       if (filters.report_mode === "purchase") {
         paramsAll.set("type", "purchase,purchase_return");
       } else if (filters.report_mode === "product" && filters.product_id) {
@@ -121,15 +127,17 @@ export default function AccountPayableLedger() {
         return txDate < dateFrom;
       });
 
-      // Fetch account payable to get initial_balance
-      const resAP = await fetch(getApiUrl(`/api/account-payables/${filters.account_payable_id}`), {
-        credentials: "include",
-      });
+      // Vendor initial_balance is AP-wide; skip when filtering by client (pair view).
       let initialBalance = 0;
-      if (resAP.ok) {
-        const apJson = await resAP.json();
-        if (apJson.success && apJson.data?.initial_balance) {
-          initialBalance = parseFloat(String(apJson.data.initial_balance)) || 0;
+      if (!filters.account_receivable_id) {
+        const resAP = await fetch(getApiUrl(`/api/account-payables/${filters.account_payable_id}`), {
+          credentials: "include",
+        });
+        if (resAP.ok) {
+          const apJson = await resAP.json();
+          if (apJson.success && apJson.data?.initial_balance) {
+            initialBalance = parseFloat(String(apJson.data.initial_balance)) || 0;
+          }
         }
       }
 
@@ -532,7 +540,11 @@ export default function AccountPayableLedger() {
             ${rows.length === 0 ? `
               <tr>
                 <td colspan="6" style="text-align: center; padding: 20px;">
-                  No transactions found for the selected filters.
+                  <strong style="display:inline-block;padding:10px 14px;border:1px solid #f59e0b;background:#fffbeb;color:#78350f;font-weight:700;">
+                    ${filters?.account_receivable_id
+                      ? "No transactions for this vendor and client."
+                      : "No transactions found for the selected filters."}
+                  </strong>
                 </td>
               </tr>
             ` : rows.map((row) => `
@@ -633,6 +645,11 @@ export default function AccountPayableLedger() {
             transactions={data?.transactions ?? []}
             isLoading={isFetching}
             dateFrom={filters?.date_from}
+            emptyMessage={
+              filters?.account_receivable_id
+                ? "No transactions for this vendor and client."
+                : "No transactions found for the selected filters."
+            }
             onViewBook={(id: string) => setSelectedTxId(id)}
           />
 

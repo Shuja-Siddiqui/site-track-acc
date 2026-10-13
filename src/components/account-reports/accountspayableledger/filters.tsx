@@ -12,6 +12,12 @@ interface AccountPayable {
   number?: string | null;
 }
 
+interface AccountReceivable {
+  id: string;
+  name: string;
+  number?: string | null;
+}
+
 interface Product {
   id: string;
   name: string;
@@ -21,6 +27,7 @@ export type ApReportMode = "general" | "purchase" | "product";
 
 export interface LedgerFilterValues {
   account_payable_id: string;
+  account_receivable_id?: string;
   report_mode: ApReportMode;
   product_id?: string;
   date_from: string;
@@ -43,6 +50,7 @@ export function AccountPayableLedgerFilters({
     return d.toISOString().split("T")[0];
   })();
   const [accountId, setAccountId] = useState("");
+  const [clientId, setClientId] = useState("");
   const [reportMode, setReportMode] = useState<ApReportMode>("general");
   const [productId, setProductId] = useState("");
   const [dateFrom, setDateFrom] = useState(defaultFrom);
@@ -61,6 +69,19 @@ export function AccountPayableLedgerFilters({
     },
   });
 
+  const { data: clientsResponse, isLoading: isClientsLoading } = useQuery({
+    queryKey: ["/api/account-receivables", "ap-ledger-dropdown"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/account-receivables?status=active"), {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error("Failed to fetch account receivables");
+      }
+      return res.json();
+    },
+  });
+
   const { data: productsResponse, isLoading: isProductsLoading } = useQuery({
     queryKey: ["/api/products", "ap-ledger-dropdown"],
     queryFn: async () => {
@@ -71,6 +92,9 @@ export function AccountPayableLedgerFilters({
   });
 
   const accounts: AccountPayable[] = accountsResponse?.data ?? [];
+  const clients: AccountReceivable[] = (clientsResponse?.data ?? []).filter(
+    (c: AccountReceivable & { status?: string }) => c.status !== "inactive"
+  );
   const products: Product[] = productsResponse?.data ?? [];
 
   const canApply = !!accountId && !!dateFrom && !!dateTo;
@@ -79,6 +103,7 @@ export function AccountPayableLedgerFilters({
     if (!canApply) return;
     onApply({
       account_payable_id: accountId,
+      account_receivable_id: clientId || undefined,
       report_mode: reportMode,
       product_id: productId || undefined,
       date_from: dateFrom,
@@ -88,6 +113,7 @@ export function AccountPayableLedgerFilters({
 
   const handleReset = () => {
     setAccountId("");
+    setClientId("");
     setReportMode("general");
     setProductId("");
     setDateFrom(defaultFrom);
@@ -111,6 +137,25 @@ export function AccountPayableLedgerFilters({
                 <SelectItem key={acct.id} value={acct.id}>
                   {acct.name}
                   {acct.number ? ` (${acct.number})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={clientId || "all"}
+            onValueChange={(v) => setClientId(v === "all" ? "" : v)}
+            disabled={isClientsLoading}
+          >
+            <SelectTrigger aria-label="Client" className="w-full sm:w-[200px]">
+              <SelectValue placeholder="All clients" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All clients</SelectItem>
+              {clients.map((client) => (
+                <SelectItem key={client.id} value={client.id}>
+                  {client.name}
+                  {client.number ? ` (${client.number})` : ""}
                 </SelectItem>
               ))}
             </SelectContent>
