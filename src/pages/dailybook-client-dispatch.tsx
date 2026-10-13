@@ -317,7 +317,7 @@ export default function DailyBookClientDispatch() {
             Client Dispatch
           </h1>
           <p className="text-muted-foreground">
-            Purchase products and send them directly to a client (optional sale now)
+            Purchase products and send them directly to a client
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">

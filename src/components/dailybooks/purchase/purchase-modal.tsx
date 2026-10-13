@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,7 +80,7 @@ interface PurchaseItem {
   discount_per_unit: string; // NEW: Auto-calculated discount per unit
   discount: string; // NEW: Total discount amount
   total_amount: string;
-  sale_price_per_unit: string; // Used when recording sale now
+  sale_price_per_unit: string; // Used when recording nested sale (client dispatch)
 }
 
 export type PurchaseModalMode = "warehouse" | "client-dispatch";
@@ -90,7 +89,7 @@ interface PurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
-  /** warehouse = stock to warehouse; client-dispatch = buy & send to client (optional sale now) */
+  /** warehouse = stock to warehouse; client-dispatch = buy & send to client (sale always recorded) */
   mode?: PurchaseModalMode;
 }
 
@@ -1705,53 +1704,11 @@ export function PurchaseModal({
 
           {isClientDispatch ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <SearchableAccountReceivableSelect
-                  form={form}
-                  accountReceivables={accountReceivables}
-                />
-                <div className="flex flex-col justify-center gap-1 rounded-md border px-3 py-2 min-h-[2.5rem]">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="record-sale-now"
-                      checked={recordSaleNow}
-                      onCheckedChange={(checked) => {
-                        const on = checked === true;
-                        setRecordSaleNow(on);
-                        if (!on) {
-                          setSalePaidAmount("");
-                          setSaleReceivingAccountId("");
-                          // No sale yet — client can't be freight payer on this purchase
-                          if (freightPayer === "client") {
-                            setFreightPayer("vendor");
-                            form.setValue("freight_paid", false);
-                            form.setValue("freight_source_account_id" as any, "");
-                            form.clearErrors("freight_source_account_id" as any);
-                            const paid = parseFloat(form.getValues("paid_amount") || "0") || 0;
-                            const freightAmt = parseFloat(form.getValues("freight_amount") || "0") || 0;
-                            const remaining = calculateRemainingWithFreight(
-                              calculatedTotal,
-                              paid,
-                              freightAmt,
-                              false
-                            );
-                            setRemainingPayment(remaining);
-                            form.setValue("remaining_payment", remaining.toFixed(2));
-                          }
-                        }
-                      }}
-                    />
-                    <label htmlFor="record-sale-now" className="text-sm font-medium leading-none">
-                      Record sale now
-                    </label>
-                  </div>
-                  {!recordSaleNow && (
-                    <p className="text-xs text-muted-foreground pl-6">
-                      Stock stays at the client until you sell later
-                    </p>
-                  )}
-                </div>
-              </div>
+              <SearchableAccountReceivableSelect
+                form={form}
+                accountReceivables={accountReceivables}
+              />
+              {/* Sale is always recorded on client dispatch (option removed). */}
               {recordSaleNow && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20">
                   <div className="flex flex-col gap-1.5">
