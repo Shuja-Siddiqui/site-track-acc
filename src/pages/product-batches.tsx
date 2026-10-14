@@ -31,6 +31,11 @@ interface Batch {
   product_name: string;
   discount?: string | number | null;
   discount_per_unit?: string | number | null;
+  /** Purchase freight allocated to this batch. */
+  freight_amount?: string | number | null;
+  freight_per_unit?: string | number | null;
+  cost_plus_freight_per_unit?: string | number | null;
+  total_with_freight?: string | number | null;
 }
 
 export default function ProductBatches() {
@@ -213,9 +218,11 @@ export default function ProductBatches() {
                     <TableHead>Original Quantity</TableHead>
                     <TableHead>Available Quantity</TableHead>
                     <TableHead>Unit</TableHead>
+                    <TableHead className="text-right">Cost + Freight / Unit</TableHead>
                     <TableHead className="text-right">Original Price / Unit</TableHead>
                     <TableHead className="text-right">Discount / Unit</TableHead>
                     <TableHead className="text-right">Price After Discount</TableHead>
+                    <TableHead className="text-right">Freight</TableHead>
                     <TableHead className="text-right">Total Price</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Purchase Date</TableHead>
@@ -242,6 +249,11 @@ export default function ProductBatches() {
                         </div>
                       </TableCell>
                       <TableCell>{batch.unit || "-"}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">
+                        {formatNumber(
+                          batch.cost_plus_freight_per_unit ?? batch.purchase_price_per_unit,
+                        )}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">
                         {formatNumber(getOriginalPricePerUnit(batch))}
                       </TableCell>
@@ -252,11 +264,20 @@ export default function ProductBatches() {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums font-medium">
+                      <TableCell className="text-right tabular-nums">
                         {formatNumber(batch.purchase_price_per_unit)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatNumber(batch.purchase_total_price)}
+                        {toNum(batch.freight_amount) > 0 ? (
+                          formatNumber(batch.freight_amount)
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatNumber(
+                          batch.total_with_freight ?? batch.purchase_total_price,
+                        )}
                       </TableCell>
                       <TableCell>{getStatusBadge(batch.status)}</TableCell>
                       <TableCell>

@@ -94,6 +94,8 @@ function FreightBearerBlock({
   sourceAccountId,
   onSourceAccountId,
   accounts,
+  /** Return freight: client/vendor shares paid from company bank, recovered on AR/AP */
+  advanceSharesNeedBankAccount = false,
 }: {
   title: string;
   hint: string;
@@ -113,12 +115,21 @@ function FreightBearerBlock({
   sourceAccountId: string;
   onSourceAccountId: (v: string) => void;
   accounts: any[];
+  advanceSharesNeedBankAccount?: boolean;
 }) {
   const total = n(amount);
   const companyShare =
     bearer === "company" ? total : bearer === "split" ? n(companyAmt) : 0;
+  const clientShare =
+    bearer === "client" ? total : bearer === "split" ? n(clientAmt) : 0;
+  const vendorShare =
+    bearer === "vendor" ? total : bearer === "split" ? n(vendorAmt) : 0;
   const splitSum = n(companyAmt) + n(clientAmt) + n(vendorAmt);
   const splitMismatch = bearer === "split" && total > 0 && Math.abs(splitSum - total) > 0.01;
+  const needsAdvanceAccount =
+    advanceSharesNeedBankAccount && (clientShare > 0 || vendorShare > 0);
+  const showPayFromAccount =
+    (companyShare > 0 && companyPay === "bank") || needsAdvanceAccount;
 
   return (
     <div className="rounded-md border p-2 space-y-2 h-full">
@@ -197,46 +208,58 @@ function FreightBearerBlock({
       )}
 
       {companyShare > 0 && (
-        <div className="grid grid-cols-1 gap-2">
-          <div className="space-y-0.5">
-            <Label className="text-xs">Pay company share from</Label>
-            <RadioGroup
-              value={companyPay}
-              onValueChange={(v) => onCompanyPay(v as CompanyPay)}
-              className="flex flex-wrap gap-3 pt-1"
-            >
-              <div className="flex items-center gap-1.5">
-                <RadioGroupItem value="bank" id={`${idPrefix}-bank`} />
-                <Label htmlFor={`${idPrefix}-bank`} className="text-xs font-normal cursor-pointer">
-                  Bank / Cash
-                </Label>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <RadioGroupItem value="ap" id={`${idPrefix}-ap`} />
-                <Label htmlFor={`${idPrefix}-ap`} className="text-xs font-normal cursor-pointer">
-                  Vendor bill
-                </Label>
-              </div>
-            </RadioGroup>
-          </div>
-          {companyPay === "bank" && (
-            <div className="space-y-0.5">
-              <Label className="text-xs">Pay from</Label>
-              <Select value={sourceAccountId} onValueChange={onSourceAccountId}>
-                <SelectTrigger className="h-8">
-                  <SelectValue placeholder="Select account" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((a: any) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                      {a.account_number ? ` (${a.account_number})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        <div className="space-y-0.5">
+          <Label className="text-xs">Pay company share from</Label>
+          <RadioGroup
+            value={companyPay}
+            onValueChange={(v) => onCompanyPay(v as CompanyPay)}
+            className="flex flex-wrap gap-3 pt-1"
+          >
+            <div className="flex items-center gap-1.5">
+              <RadioGroupItem value="bank" id={`${idPrefix}-bank`} />
+              <Label htmlFor={`${idPrefix}-bank`} className="text-xs font-normal cursor-pointer">
+                Bank / Cash
+              </Label>
             </div>
-          )}
+            <div className="flex items-center gap-1.5">
+              <RadioGroupItem value="ap" id={`${idPrefix}-ap`} />
+              <Label htmlFor={`${idPrefix}-ap`} className="text-xs font-normal cursor-pointer">
+                Vendor bill
+              </Label>
+            </div>
+          </RadioGroup>
+        </div>
+      )}
+
+      {needsAdvanceAccount && (
+        <p className="text-[11px] text-muted-foreground leading-snug">
+          Client/vendor shares are paid from company account now and recovered on AR (client) or
+          AP (vendor) later.
+        </p>
+      )}
+
+      {showPayFromAccount && (
+        <div className="space-y-0.5">
+          <Label className="text-xs">
+            {needsAdvanceAccount && !(companyShare > 0 && companyPay === "bank")
+              ? "Pay client/vendor share from"
+              : companyShare > 0 && needsAdvanceAccount
+                ? "Pay company + advances from"
+                : "Pay from"}
+          </Label>
+          <Select value={sourceAccountId} onValueChange={onSourceAccountId}>
+            <SelectTrigger className="h-8">
+              <SelectValue placeholder="Select account" />
+            </SelectTrigger>
+            <SelectContent>
+              {accounts.map((a: any) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                  {a.account_number ? ` (${a.account_number})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
     </div>
@@ -575,6 +598,15 @@ export function ClientDispatchReturnModal({
         });
         return;
       }
+      if ((returnSplit.client > 0 || returnSplit.vendor > 0) && !returnSource) {
+        toast({
+          title: "Error",
+          description:
+            "Select account for return client/vendor share (paid from company, recovered on AR/AP)",
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     mutation.mutate({
@@ -617,7 +649,12 @@ export function ClientDispatchReturnModal({
               client: returnSplit.client.toFixed(2),
               vendor: returnSplit.vendor.toFixed(2),
               company_pay: returnPay,
-              source_account_id: returnPay === "bank" ? returnSource || null : null,
+              source_account_id:
+                returnPay === "bank" ||
+                returnSplit.client > 0 ||
+                returnSplit.vendor > 0
+                  ? returnSource || null
+                  : null,
             }
           : null,
     });
@@ -870,7 +907,7 @@ export function ClientDispatchReturnModal({
               />
               <FreightBearerBlock
                 title="Return freight"
-                hint="Freight to send goods back to the vendor"
+                hint="Freight to send goods back. Client/vendor shares = paid from company account, recovered on AR/AP."
                 idPrefix="return"
                 amount={returnAmount}
                 onAmountChange={setReturnAmount}
@@ -887,6 +924,7 @@ export function ClientDispatchReturnModal({
                 sourceAccountId={returnSource}
                 onSourceAccountId={setReturnSource}
                 accounts={accounts}
+                advanceSharesNeedBankAccount
               />
             </div>
           </div>

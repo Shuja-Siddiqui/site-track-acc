@@ -364,36 +364,42 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const selectedClientId =
     selectionType === "client" ? form.watch("account_receivable_id") || "" : "";
 
-  // Sales freight + return-freight settlements (client share lives on return remaining_payment).
+  // Sales + freight settlements (client share is remaining_payment on outbound/return settlements).
   const { data: clientSalesFreightResponse } = useQuery({
     queryKey: ["/api/transactions", "receipt-freight", selectedClientId],
     queryFn: () =>
       apiRequest(
         "GET",
-        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory,dispatch_return_freight_settlement`
+        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory,dispatch_return_freight_settlement,dispatch_outbound_freight_settlement`
       ),
     enabled: !!selectedClientId && isOpen,
   });
 
   /**
    * Freight still owed by client (capped by AR).
-   * - Return settlements: remaining_payment = client share left after receipts.
-   * - Open sales: min(billed unpaid freight, AR − goods still open).
-   * Cap combined total by AR so stale sale rows after outbound clear cannot under/overstate
-   * (e.g. sale still shows freight 3000 while AR is only return freight 500).
+   * - Outbound/return settlements: remaining_payment = client share left after receipts
+   *   (Case 2 outbound split leaves client share here after AR clear).
+   * - Open sales: min(billed unpaid freight, AR − goods still open) when no settlement
+   *   remaining covers the balance (avoids stale sale freight after clear).
    */
   const unpaidFreightFromSales = useMemo(() => {
     const rows = clientSalesFreightResponse?.data || [];
     const arBalance = Math.max(0, Number(selectedEntityBalance) || 0);
     if (arBalance <= 0) return 0;
 
-    let returnFreightOwed = 0;
+    let settlementFreightOwed = 0;
     let freightBilled = 0;
     let goodsOutstanding = 0;
 
     for (const tx of rows) {
-      if (tx.type === "dispatch_return_freight_settlement") {
-        returnFreightOwed += Math.max(0, Number(tx.remaining_payment ?? 0) || 0);
+      if (
+        tx.type === "dispatch_return_freight_settlement" ||
+        tx.type === "dispatch_outbound_freight_settlement"
+      ) {
+        settlementFreightOwed += Math.max(
+          0,
+          Number(tx.remaining_payment ?? 0) || 0
+        );
         continue;
       }
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
@@ -404,6 +410,13 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       goodsOutstanding += Math.max(0, remaining - unpaidFrt);
     }
 
+    // Prefer settlement remaining when present (authoritative after outbound/return split).
+    if (settlementFreightOwed > 0.00001) {
+      return (
+        Math.round(Math.min(arBalance, settlementFreightOwed) * 100) / 100
+      );
+    }
+
     const saleFreightOwed =
       freightBilled > 0
         ? Math.min(
@@ -412,11 +425,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
           )
         : 0;
 
-    const freightStillOwed = Math.min(
-      arBalance,
-      returnFreightOwed + saleFreightOwed
-    );
-    return Math.round(freightStillOwed * 100) / 100;
+    return Math.round(Math.min(arBalance, saleFreightOwed) * 100) / 100;
   }, [clientSalesFreightResponse, selectedEntityBalance]);
 
   return (

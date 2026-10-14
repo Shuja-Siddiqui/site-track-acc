@@ -181,17 +181,18 @@ export function getDispatchFreightSettlementArDebitCredit(tx: {
 }
 
 /**
- * A/P impact by unique type (mirrors AR clear logic for outbound):
- * - outbound: debit = cleared form outbound (total_amount), credit = company on vendor bill
- *   (vendor/client leave AP via the clear; do not debit vendor again)
- * - return: debit = vendor share, credit = company on vendor bill (new freight, no clear)
- * - legacy outbound: same clear pattern; legacy return: vendor/company shares
+ * A/P impact by unique type:
+ * - Case 1 outbound: debit = clear total; credit = company-on-bill + client remittance
+ *   (vendor share absorbed; company bank share already paid in cash — not credited here)
+ * - Case 2/3 outbound: residual AP only — vendor debit, company-on-bill credit
+ * - return: debit = vendor share, credit = company on vendor bill
  */
 export function getDispatchFreightSettlementApDebitCredit(tx: {
   type?: string | null;
   description?: string | null;
   freight_paid?: boolean | null;
   total_amount?: string | number | null;
+  remaining_payment?: string | number | null;
 }): { debit: number; credit: number } | null {
   if (!isDispatchFreightSettlementType(tx.type)) return null;
 
@@ -212,9 +213,11 @@ export function getDispatchFreightSettlementApDebitCredit(tx: {
         credit: noOutboundCompanyCash ? 0 : companyCredit,
       };
     }
+    // Case 1: remittance to vendor = company (on bill) + client (collect then pay vendor)
+    const clientRemittance = getSettlementClientShare(tx);
     return {
       debit: n(tx.total_amount),
-      credit: companyCredit,
+      credit: companyCredit + clientRemittance,
     };
   }
 
