@@ -364,27 +364,38 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const selectedClientId =
     selectionType === "client" ? form.watch("account_receivable_id") || "" : "";
 
-  // Open sales with freight billed to client (freight_paid=false)
+  // Sales freight + return-freight settlements (client share lives on return remaining_payment).
   const { data: clientSalesFreightResponse } = useQuery({
     queryKey: ["/api/transactions", "receipt-freight", selectedClientId],
     queryFn: () =>
       apiRequest(
         "GET",
-        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory`
+        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory,dispatch_return_freight_settlement`
       ),
     enabled: !!selectedClientId && isOpen,
   });
 
   /**
-   * Remaining freight after prior receipts.
-   * Sale remaining includes goods + unpaid freight; AR balance is net of receipts.
-   * Freight still owed = min(billed freight, AR − goods-still-open).
+   * Freight still owed by client (capped by AR).
+   * - Return settlements: remaining_payment = client share left after receipts.
+   * - Open sales: min(billed unpaid freight, AR − goods still open).
+   * Cap combined total by AR so stale sale rows after outbound clear cannot under/overstate
+   * (e.g. sale still shows freight 3000 while AR is only return freight 500).
    */
   const unpaidFreightFromSales = useMemo(() => {
-    const sales = clientSalesFreightResponse?.data || [];
+    const rows = clientSalesFreightResponse?.data || [];
+    const arBalance = Math.max(0, Number(selectedEntityBalance) || 0);
+    if (arBalance <= 0) return 0;
+
+    let returnFreightOwed = 0;
     let freightBilled = 0;
     let goodsOutstanding = 0;
-    for (const tx of sales) {
+
+    for (const tx of rows) {
+      if (tx.type === "dispatch_return_freight_settlement") {
+        returnFreightOwed += Math.max(0, Number(tx.remaining_payment ?? 0) || 0);
+        continue;
+      }
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
       const freight = Number(tx.freight_amount ?? 0) || 0;
       const unpaidFrt =
@@ -392,11 +403,18 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       freightBilled += unpaidFrt;
       goodsOutstanding += Math.max(0, remaining - unpaidFrt);
     }
-    if (freightBilled <= 0) return 0;
-    const arBalance = Math.max(0, Number(selectedEntityBalance) || 0);
+
+    const saleFreightOwed =
+      freightBilled > 0
+        ? Math.min(
+            freightBilled,
+            Math.max(0, arBalance - goodsOutstanding)
+          )
+        : 0;
+
     const freightStillOwed = Math.min(
-      freightBilled,
-      Math.max(0, arBalance - goodsOutstanding)
+      arBalance,
+      returnFreightOwed + saleFreightOwed
     );
     return Math.round(freightStillOwed * 100) / 100;
   }, [clientSalesFreightResponse, selectedEntityBalance]);
@@ -794,7 +812,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                 {pendingEntity.type === "client" && unpaidFreightFromSales > 0 && (
                   <div className="flex justify-between">
                     <span className="font-medium text-muted-foreground">
-                      Freight client owes (on open sales):
+                      Freight client owes you:
                     </span>
                     <span className="font-semibold text-amber-700">
                       {formatCurrency(unpaidFreightFromSales)}
