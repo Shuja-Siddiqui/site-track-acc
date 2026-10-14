@@ -41,9 +41,12 @@ export function useRealtimeInvalidation(
             console.debug(`[realtime] ${table} ${payload.eventType}`);
           }
           for (const prefix of queryKeyPrefixes) {
-            // Mark stale + refetch active. Inactive caches (e.g. dashboard Balance
-            // while on purchase invoices) must not stay fresh for staleTime.
-            void queryClient.invalidateQueries({ queryKey: [...prefix] });
+            // refetchType all: update inactive dashboard Balance while user is on
+            // sale/purchase invoices (company freight debit / split share).
+            void queryClient.invalidateQueries({
+              queryKey: [...prefix],
+              refetchType: "all",
+            });
           }
         },
       )

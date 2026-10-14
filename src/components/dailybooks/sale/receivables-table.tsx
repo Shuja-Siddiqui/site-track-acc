@@ -30,6 +30,11 @@ import {
 } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { getApiUrl } from "@/lib/queryClient";
+import {
+  decodeFreightPayer,
+  getSaleFreightPayerDescription,
+  getSaleFreightPayerLabel,
+} from "@/lib/freight-payer";
 
 interface Receivable {
   id: string;
@@ -41,6 +46,8 @@ interface Receivable {
   remaining_payment: string | number;
   freight_amount?: string | number;
   freight_paid?: boolean;
+  freight_source_account_id?: string | null;
+  freight_source_account_name?: string | null;
   status: 'pending' | 'partial_pending' | 'paid';
   description?: string | null;
   due_date?: string | null;
@@ -92,9 +99,19 @@ interface ReceivablesTableProps {
   onEdit: (receivable: Receivable) => void;
   onDelete: (receivable: Receivable) => void;
   onFiltersChange?: (filters: ReceivableFilters) => void;
+  /** Sale invoices: show who paid freight (company / client / unpaid billed) */
+  showFreightPayerColumn?: boolean;
 }
 
-export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDelete, onFiltersChange }: ReceivablesTableProps) {
+export function ReceivablesTable({
+  receivables,
+  isLoading,
+  onView,
+  onEdit,
+  onDelete,
+  onFiltersChange,
+  showFreightPayerColumn = false,
+}: ReceivablesTableProps) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const todayIso = new Date().toISOString().split("T")[0];
@@ -477,6 +494,11 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[120px] min-w-[120px]">
                           Remaining
                         </TableHead>
+                        {showFreightPayerColumn && (
+                          <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[120px] min-w-[120px]">
+                            Freight paid by
+                          </TableHead>
+                        )}
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
                           Transaction Date
                         </TableHead>
@@ -486,7 +508,7 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={showFreightPayerColumn ? 8 : 7}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
@@ -506,6 +528,7 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                             ? parseFloat(receivable.remaining_payment) 
                             : receivable.remaining_payment || 0;
                           const { productRemainingAmount, freightAmount, freightPaidAmount, freightRemainingAmount } = getFreightMeta(receivable);
+                          const freightPayer = decodeFreightPayer(receivable);
                           
                           return (
                             <TableRow 
@@ -600,6 +623,30 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                                   </div>
                                 )}
                               </TableCell>
+                              {showFreightPayerColumn && (
+                                <TableCell className="whitespace-nowrap text-sm overflow-hidden text-ellipsis">
+                                  {freightPayer ? (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span className="font-medium">
+                                          {getSaleFreightPayerLabel(freightPayer)}
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        <p>{getSaleFreightPayerDescription(freightPayer)}</p>
+                                        {freightPayer === "company" &&
+                                          receivable.freight_source_account_name && (
+                                          <p className="text-muted-foreground mt-1">
+                                            Account: {receivable.freight_source_account_name}
+                                          </p>
+                                        )}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  ) : (
+                                    <span className="text-muted-foreground">—</span>
+                                  )}
+                                </TableCell>
+                              )}
                               <TableCell className="whitespace-nowrap text-sm">
                                 {formatDate(receivable.transaction?.date || receivable.created_at)}
                               </TableCell>
@@ -628,6 +675,7 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                     const isCopied = copiedInvoiceId === invoiceNumber;
                     
                     const { productRemainingAmount, freightAmount, freightPaidAmount, freightRemainingAmount } = getFreightMeta(receivable);
+                    const freightPayer = decodeFreightPayer(receivable);
                     return (
                       <Card 
                         key={receivable.id}
@@ -723,6 +771,14 @@ export function ReceivablesTable({ receivables, isLoading, onView, onEdit, onDel
                               <p className="text-muted-foreground">Transaction Date</p>
                               <p className="font-medium">{formatDate(receivable.transaction?.date || receivable.created_at)}</p>
                             </div>
+                            {showFreightPayerColumn && (
+                              <div>
+                                <p className="text-muted-foreground">Freight paid by</p>
+                                <p className="font-medium">
+                                  {getSaleFreightPayerLabel(freightPayer)}
+                                </p>
+                              </div>
+                            )}
                           </div>
                         </CardContent>
                       </Card>

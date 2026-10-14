@@ -149,9 +149,13 @@ export function getDispatchFreightSettlementArDebitCredit(tx: {
   if (!isDispatchFreightSettlementType(tx.type)) return null;
 
   if (isDispatchOutboundFreightSettlement(tx.type)) {
-    // Case 3 + company bank: cash already settles company slice of client refund;
-    // AR credit left is vendor share only (debit client, credit client+vendor).
-    if (isOutboundResidualOnlyNoClear(tx) && tx.freight_paid === true) {
+    // Case 3 + company bank/AP: company slice of client refund settled off AR
+    // (cash or vendor bill) — AR credit left is vendor share only.
+    if (
+      isOutboundResidualOnlyNoClear(tx) &&
+      (tx.freight_paid === true ||
+        /company on vendor bill/i.test(tx.description || ""))
+    ) {
       const shares = parseDispatchFreightSettlementShares(tx.description);
       const client = getSettlementClientShare(tx);
       const vendor = shares && shares.vendor > 0 ? shares.vendor : 0;

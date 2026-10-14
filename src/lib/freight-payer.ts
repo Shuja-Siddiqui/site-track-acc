@@ -43,6 +43,25 @@ export function getFreightPayerLabel(payer: FreightPayer | null): string {
   return "Client";
 }
 
+/** Sale invoices: transporter paid by company or client (unpaid = billed on AR). */
+export function getSaleFreightPayerLabel(payer: FreightPayer | null): string {
+  if (!payer) return "—";
+  if (payer === "company") return "Company";
+  if (payer === "client") return "Client";
+  return "Unpaid";
+}
+
+export function getSaleFreightPayerDescription(payer: FreightPayer | null): string {
+  if (!payer) return "";
+  if (payer === "company") {
+    return "Company paid freight from cash/bank";
+  }
+  if (payer === "client") {
+    return "Client paid the transporter directly — freight not on your books";
+  }
+  return "Freight billed to client (unpaid) — included in remaining AR";
+}
+
 /** Dispatch + sale: client reimburses freight when vendor or company paid it upfront. */
 export function shouldBillDispatchFreightToClient(payer: FreightPayer | null): boolean {
   return payer === "vendor" || payer === "company";

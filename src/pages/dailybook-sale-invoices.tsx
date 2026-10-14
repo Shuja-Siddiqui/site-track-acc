@@ -23,6 +23,8 @@ interface Receivable {
   remaining_payment: string | number;
   freight_amount?: string | number;
   freight_paid?: boolean;
+  freight_source_account_id?: string | null;
+  freight_source_account_name?: string | null;
   status: 'pending' | 'partial_pending' | 'paid';
   description?: string | null;
   due_date?: string | null;
@@ -60,10 +62,20 @@ interface ReceivableFilters {
   transaction_type?: string;
 }
 
-const TRANSACTION_REALTIME_KEYS = [["/api/transactions"], ["/api/transactions/stats"]] as const;
+const TRANSACTION_REALTIME_KEYS = [
+  ["/api/transactions"],
+  ["/api/transactions/stats"],
+  ["/api/accounts"],
+  ["/api/account-receivables"],
+  ["/api/batch-inventory"],
+] as const;
+
+const ACCOUNT_REALTIME_KEYS = [["/api/accounts"], ["/api/accounts/stats"]] as const;
 
 export default function DailyBookSaleInvoices() {
   useRealtimeInvalidation("transactions", TRANSACTION_REALTIME_KEYS);
+  // Company return-freight debit (incl. split share) updates accounts.balance
+  useRealtimeInvalidation("accounts", ACCOUNT_REALTIME_KEYS);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSaleReturnModalOpen, setIsSaleReturnModalOpen] = useState(false);
@@ -126,6 +138,8 @@ export default function DailyBookSaleInvoices() {
           remaining_payment: tx.remaining_payment || '0.00',
           freight_amount: tx.freight_amount || '0.00',
           freight_paid: tx.freight_paid === true,
+          freight_source_account_id: tx.freight_source_account_id ?? null,
+          freight_source_account_name: tx.freight_source_account_name ?? null,
           status: parseFloat(tx.remaining_payment || '0') === 0 ? 'paid' : 
                  (parseFloat(tx.paid_amount || '0') > 0 ? 'partial_pending' : 'pending'),
           description: tx.description,
@@ -357,6 +371,7 @@ export default function DailyBookSaleInvoices() {
         onEdit={handleEditReceivable}
         onDelete={handleDeleteReceivable}
         onFiltersChange={setFilters}
+        showFreightPayerColumn
       />
 
       {/* Pagination Controls */}

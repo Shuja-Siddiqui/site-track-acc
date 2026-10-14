@@ -354,8 +354,14 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
       // Cash/bank balances change on goods credit + company return freight debit
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/transactions/stats"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/accounts/stats"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["/api/accounts"],
+        refetchType: "all",
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["/api/accounts/stats"],
+        refetchType: "all",
+      });
       queryClient.invalidateQueries({ queryKey: ["/api/account-payables"] });
       queryClient.invalidateQueries({ queryKey: ["/api/products"] });
       queryClient.invalidateQueries({ queryKey: ["/api/batches"] });
