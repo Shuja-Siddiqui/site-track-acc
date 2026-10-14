@@ -41,11 +41,9 @@ export function useRealtimeInvalidation(
             console.debug(`[realtime] ${table} ${payload.eventType}`);
           }
           for (const prefix of queryKeyPrefixes) {
-            // Force network refetch (staleTime alone can leave cards looking frozen)
-            void queryClient.refetchQueries({
-              queryKey: [...prefix],
-              type: "active",
-            });
+            // Mark stale + refetch active. Inactive caches (e.g. dashboard Balance
+            // while on purchase invoices) must not stay fresh for staleTime.
+            void queryClient.invalidateQueries({ queryKey: [...prefix] });
           }
         },
       )

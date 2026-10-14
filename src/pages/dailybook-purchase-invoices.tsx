@@ -57,10 +57,18 @@ interface PayableFilters {
   transaction_type?: string;
 }
 
-const TRANSACTION_REALTIME_KEYS = [["/api/transactions"], ["/api/transactions/stats"]] as const;
+const TRANSACTION_REALTIME_KEYS = [
+  ["/api/transactions"],
+  ["/api/transactions/stats"],
+  ["/api/accounts"],
+  ["/api/account-payables"],
+  ["/api/batch-inventory"],
+] as const;
 
 export default function DailyBookPurchaseInvoices() {
   useRealtimeInvalidation("transactions", TRANSACTION_REALTIME_KEYS);
+  // Company return-freight debit updates accounts.balance — keep Balance card cache fresh
+  useRealtimeInvalidation("accounts", [["/api/accounts"]] as const);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isPurchaseReturnModalOpen, setIsPurchaseReturnModalOpen] = useState(false);
@@ -126,6 +134,8 @@ export default function DailyBookPurchaseInvoices() {
           remaining_payment: tx.remaining_payment || '0.00',
           freight_amount: tx.freight_amount || '0.00',
           freight_paid: tx.freight_paid === true,
+          freight_source_account_id: tx.freight_source_account_id ?? null,
+          freight_source_account_name: tx.freight_source_account_name ?? null,
           status: parseFloat(tx.remaining_payment || '0') === 0 ? 'paid' : 
                  (parseFloat(tx.paid_amount || '0') > 0 ? 'partial_pending' : 'pending'),
           description: tx.description,
@@ -398,6 +408,7 @@ export default function DailyBookPurchaseInvoices() {
         isLoading={payablesLoading}
         onView={handleViewPayable}
         onFiltersChange={setFilters}
+        showFreightPayerColumn
       />
 
       {/* Pagination Controls */}

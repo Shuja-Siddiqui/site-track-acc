@@ -522,6 +522,7 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
                 <th>Unit</th>
                 <th class="text-right">Quantity</th>
                 <th class="text-right">Unit Price</th>
+                <th class="text-right">Unit + Freight</th>
                 <th class="text-right">Discount/Unit</th>
                 <th class="text-right">Total</th>
                 <th class="text-right">Discount</th>
@@ -529,29 +530,35 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
               </tr>
             </thead>
             <tbody>
-              ${products.map(item => {
-                const quantity = parseFloat(item.quantity || '0');
+              ${(() => {
+                const totalQty = products.reduce((s, item) => s + Math.abs(parseFloat(item.quantity || '0') || 0), 0);
+                const freightPerUnit = freightAmount > 0 && totalQty > 0 ? freightAmount / totalQty : 0;
+                return products.map(item => {
+                const quantity = Math.abs(parseFloat(item.quantity || '0') || 0);
                 const discountedUnitPrice = parseFloat(item.per_unit_rate || '0');
                 const discountPerUnit = parseFloat(item.discount_per_unit || '0');
                 const actualUnitPrice = discountedUnitPrice + discountPerUnit;
+                const unitPlusFreight = discountedUnitPrice + freightPerUnit;
                 const actualTotal = quantity * actualUnitPrice;
                 const totalDiscount = parseFloat(item.discount || '0') || (quantity * discountPerUnit);
-                const subtotal = parseFloat(item.total_amount || '0');
+                const subtotal = Math.abs(parseFloat(item.total_amount || '0'));
                 
                 return `
                 <tr>
                   <td>${item.product.name}</td>
                   <td>${item.product.brand || '-'}</td>
                   <td>${item.product.unit || item.unit || '-'}</td>
-                  <td class="text-right">${item.quantity}</td>
+                  <td class="text-right">${quantity}</td>
                   <td class="text-right">${formatCurrency(actualUnitPrice)}</td>
+                  <td class="text-right">${formatCurrency(unitPlusFreight)}</td>
                   <td class="text-right">${discountPerUnit > 0 ? `<span style="color: red;">-${formatDiscount(discountPerUnit)}</span>` : '<span style="color: #999;">-</span>'}</td>
                   <td class="text-right">${formatCurrency(actualTotal)}</td>
                   <td class="text-right">${totalDiscount > 0 ? `<span style="color: red;">-${formatDiscount(totalDiscount)}</span>` : '<span style="color: #999;">-</span>'}</td>
                   <td class="text-right">${formatCurrency(subtotal)}</td>
                 </tr>
               `;
-              }).join('')}
+              }).join('');
+              })()}
             </tbody>
           </table>
           ` : ''}

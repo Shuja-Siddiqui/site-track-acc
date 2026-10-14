@@ -20,13 +20,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/auth-context";
-import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide-react";
+import { Loader2, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { z } from "zod";
 import {
   Command,
@@ -42,11 +41,42 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { Label } from "@/components/ui/label";
+
+/** Return freight: Company / Vendor / Split (company + vendor). */
+type ReturnFreightPayer = "company" | "vendor" | "split";
+
+function encodeReturnFreightPayer(
+  payer: ReturnFreightPayer,
+  sourceAccountId?: string | null,
+  companyShare?: number
+): { freight_paid: boolean; freight_source_account_id: string | null } {
+  if (payer === "company") {
+    return {
+      freight_paid: true,
+      freight_source_account_id: sourceAccountId || null,
+    };
+  }
+  if (payer === "split") {
+    // Company share paid from bank when share > 0; vendor share is audit-only
+    if ((companyShare || 0) > 0.005) {
+      return {
+        freight_paid: true,
+        freight_source_account_id: sourceAccountId || null,
+      };
+    }
+    return { freight_paid: true, freight_source_account_id: null };
+  }
+  // Vendor handles — audit only (no cash / AP freight movement)
+  return { freight_paid: true, freight_source_account_id: null };
+}
 
 interface BatchWithDetails {
   id: string;
   batch_number: string;
   available_quantity: string;
+  original_quantity?: string;
+  transaction_id?: string;
   purchase_price_per_unit: string;
   purchase_total_price: string;
   purchase_date: string;
@@ -54,6 +84,8 @@ interface BatchWithDetails {
   product_brand?: string;
   product_unit?: string;
   purchase_invoice_number?: string;
+  purchase_freight_amount?: string | number | null;
+  purchase_freight_paid?: boolean | null;
   vendor_id?: string;
   vendor_name?: string;
   vendor_number?: string;
@@ -82,6 +114,8 @@ const purchaseReturnSchema = z.object({
   paid_amount: z.string().regex(/^-?\d+(\.\d{1,2})?$/, "Invalid paid amount format").optional(), // Allow negative values for overpayments
   description: z.string().optional(),
   mode_of_payment: z.string().optional(),
+  freight_amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid freight amount").optional(),
+  freight_source_account_id: z.string().nullable().optional(),
 });
 
 interface PurchaseReturnModalProps {
@@ -118,6 +152,9 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
     address?: string;
   } | null>(null);
   const [pendingProductName, setPendingProductName] = useState<string>("");
+  const [returnFreightPayer, setReturnFreightPayer] = useState<ReturnFreightPayer>("company");
+  const [splitCompanyAmt, setSplitCompanyAmt] = useState("0.00");
+  const [splitVendorAmt, setSplitVendorAmt] = useState("0.00");
 
   const form = useForm({
     resolver: zodResolver(purchaseReturnSchema),
@@ -129,8 +166,13 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
       paid_amount: "0.00",
       description: "",
       mode_of_payment: "cash",
+      freight_amount: "0.00",
+      freight_source_account_id: null as string | null,
     },
   });
+
+  const watchedFreightAmount = form.watch("freight_amount");
+  const freightAmountNum = parseFloat(watchedFreightAmount || "0") || 0;
 
   // Fetch products
   const { data: productsResponse } = useQuery({
@@ -243,6 +285,44 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
     }, 0);
   }, [returnItems]);
 
+  /** Unpaid inbound vendor freight share for returned qty — company loss (AP stays). */
+  const calcInboundFreightLoss = (batch: BatchWithDetails | undefined, qty: number) => {
+    if (!batch || qty <= 0) return 0;
+    const freightAmt = parseFloat(String(batch.purchase_freight_amount ?? 0)) || 0;
+    if (!(freightAmt > 0 && batch.purchase_freight_paid !== true)) return 0;
+    const purchaseQty =
+      allBatches
+        .filter((b) => b.transaction_id && b.transaction_id === batch.transaction_id)
+        .reduce((s, b) => s + (parseFloat(String(b.original_quantity ?? 0)) || 0), 0) ||
+      parseFloat(String(batch.original_quantity ?? 0)) ||
+      0;
+    if (purchaseQty <= 0) return 0;
+    return freightAmt * (qty / purchaseQty);
+  };
+
+  const inboundFreightLossTotal = useMemo(() => {
+    return returnItems.reduce((sum, item) => {
+      const batch = batches.find((b) => b.id === item.batch_id);
+      const qty = parseFloat(item.quantity) || 0;
+      return sum + calcInboundFreightLoss(batch, qty);
+    }, 0);
+  }, [returnItems, batches, allBatches]);
+
+  const companyFreightSharePreview = useMemo(() => {
+    if (freightAmountNum <= 0) return 0;
+    if (returnFreightPayer === "company") return freightAmountNum;
+    if (returnFreightPayer === "split") return parseFloat(splitCompanyAmt) || 0;
+    return 0;
+  }, [returnFreightPayer, freightAmountNum, splitCompanyAmt]);
+
+  const returnFreightLossPreview = companyFreightSharePreview;
+
+  const splitMismatch = useMemo(() => {
+    if (returnFreightPayer !== "split" || freightAmountNum <= 0) return false;
+    const sum = (parseFloat(splitCompanyAmt) || 0) + (parseFloat(splitVendorAmt) || 0);
+    return Math.abs(sum - freightAmountNum) > 0.01;
+  }, [returnFreightPayer, freightAmountNum, splitCompanyAmt, splitVendorAmt]);
+
   // Update form total amount
   useEffect(() => {
     form.setValue('total_amount', totalAmount.toFixed(2));
@@ -264,46 +344,86 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
     mutationFn: async (data: any) => {
       return apiRequest('POST', '/api/transactions/purchase-return', data);
     },
-    onSuccess: () => {
+    onSuccess: (result: any) => {
       toast({
         title: "Success",
         description: "Purchase return created successfully",
       });
-      queryClient.invalidateQueries({ queryKey: ['/api/transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/products'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/account-payables'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/batches'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/transactions/batches/purchase-details'] });
-      
+      const txn = result?.data || result;
+
+      // Cash/bank balances change on goods credit + company return freight debit
+      queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/transactions/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/account-payables"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/batches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/batch-inventory"] });
+      queryClient.invalidateQueries({
+        queryKey: ["/api/transactions/batches/purchase-details"],
+      });
+
+      const destId =
+        txn?.destination_account_id || pendingPayload?.destination_account_id;
+      const freightSrcId =
+        txn?.freight_source_account_id ||
+        pendingPayload?.freight_source_account_id;
+      if (destId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/accounts/${destId}`] });
+        queryClient.invalidateQueries({
+          queryKey: [`/api/accounts/${destId}/transactions`],
+        });
+      }
+      if (freightSrcId) {
+        queryClient.invalidateQueries({
+          queryKey: [`/api/accounts/${freightSrcId}`],
+        });
+        queryClient.invalidateQueries({
+          queryKey: [`/api/accounts/${freightSrcId}/transactions`],
+        });
+      }
+
       // Reset all state after successful submission
       form.reset({
         product_id: "",
         destination_account_id: "",
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toISOString().split("T")[0],
         total_amount: "0.00",
         paid_amount: "0.00",
         description: "",
         mode_of_payment: "cash",
+        freight_amount: "0.00",
+        freight_source_account_id: null,
       });
       setSelectedProductId("");
       setSelectedBatchId("");
       setReturnItems([]);
       setVendorDetails(null);
-      
+      setReturnFreightPayer("company");
+      setSplitCompanyAmt("0.00");
+      setSplitVendorAmt("0.00");
+
       // Close confirmation modal and main modal
       setIsConfirmOpen(false);
       setPendingPayload(null);
       setPendingReturnItems([]);
       setPendingVendorDetails(null);
       setPendingProductName("");
-      
+
       onSuccess?.();
       handleClose();
     },
     onError: (error: any) => {
+      const detail =
+        error?.message ||
+        error?.response ||
+        "Failed to create purchase return";
       toast({
-        title: "Error",
-        description: error?.message || "Failed to create purchase return",
+        title: /insufficient balance/i.test(detail)
+          ? "Insufficient account balance"
+          : "Error",
+        description: detail,
         variant: "destructive",
       });
     },
@@ -316,8 +436,11 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
       destination_account_id: "",
       date: new Date().toISOString().split('T')[0],
       total_amount: "0.00",
+      paid_amount: "0.00",
       description: "",
       mode_of_payment: "cash",
+      freight_amount: "0.00",
+      freight_source_account_id: null,
     });
     
     // Reset all state
@@ -325,6 +448,9 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
     setSelectedBatchId("");
     setReturnItems([]);
     setVendorDetails(null);
+    setReturnFreightPayer("company");
+    setSplitCompanyAmt("0.00");
+    setSplitVendorAmt("0.00");
     
     // Reset confirmation modal state
     setIsConfirmOpen(false);
@@ -373,17 +499,71 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
       }
     }
 
+    const freightAmt = parseFloat(data.freight_amount || "0") || 0;
+    const companyShare =
+      returnFreightPayer === "company"
+        ? freightAmt
+        : returnFreightPayer === "split"
+          ? parseFloat(splitCompanyAmt) || 0
+          : 0;
+    const vendorShare =
+      returnFreightPayer === "vendor"
+        ? freightAmt
+        : returnFreightPayer === "split"
+          ? parseFloat(splitVendorAmt) || 0
+          : 0;
+
+    if (freightAmt > 0 && returnFreightPayer === "split") {
+      if (Math.abs(companyShare + vendorShare - freightAmt) > 0.01) {
+        toast({
+          title: "Error",
+          description: "Company + vendor freight shares must equal the freight amount",
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
+    if (freightAmt > 0 && companyShare > 0.005 && !data.freight_source_account_id) {
+      toast({
+        title: "Error",
+        description: "Select the cash/bank account used to pay the company freight share",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // Build notes: "Purchase return of product name | qt | price /unit | total price + \n notes if typed"
     const notesParts = returnItems.map(item => {
       return `Purchase return of ${item.product_name} | ${item.quantity} | ${item.price_per_unit}/unit | ${item.total_amount}`;
     });
     const baseNote = notesParts.join('\n');
-    const finalNote = data.description ? `${baseNote}\n${data.description}` : baseNote;
+    let finalNote = data.description ? `${baseNote}\n${data.description}` : baseNote;
+    if (freightAmt > 0 && returnFreightPayer === "split") {
+      finalNote += `\nReturn freight split — company: ${companyShare.toFixed(2)}, vendor: ${vendorShare.toFixed(2)}`;
+    }
+
+    const freightEncoded =
+      freightAmt > 0
+        ? encodeReturnFreightPayer(
+            returnFreightPayer,
+            data.freight_source_account_id,
+            companyShare
+          )
+        : { freight_paid: false as const, freight_source_account_id: null as string | null };
 
     const payload = {
       ...data,
       user_id: user?.id,
       description: finalNote,
+      freight_amount: freightAmt > 0 ? freightAmt.toFixed(2) : "0.00",
+      freight_paid: freightEncoded.freight_paid,
+      freight_source_account_id: freightEncoded.freight_source_account_id,
+      ...(freightAmt > 0 && returnFreightPayer === "split"
+        ? { freight_company_share: companyShare.toFixed(2) }
+        : freightAmt > 0 && returnFreightPayer === "company"
+          ? { freight_company_share: freightAmt.toFixed(2) }
+          : {}),
       returns: returnItems.map(item => ({
         batch_id: item.batch_id,
         quantity: item.quantity,
@@ -419,514 +599,557 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
     [accounts, pendingPayload?.destination_account_id],
   );
 
+  const selectedFreightAccount = useMemo(
+    () => accounts.find((acc: any) => acc.id === pendingPayload?.freight_source_account_id),
+    [accounts, pendingPayload?.freight_source_account_id],
+  );
+
   return (
     <>
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="w-[95vw] max-w-6xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle className="text-lg sm:text-xl">Purchase Return</DialogTitle>
+      <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-hidden p-0 flex flex-col gap-0">
+        <DialogHeader className="px-4 pt-4 pb-2 shrink-0">
+          <DialogTitle className="text-base sm:text-lg">Purchase Return</DialogTitle>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Product Selection */}
-            <FormField
-              control={form.control}
-              name="product_id"
-              render={({ field }) => {
-                const selectedProduct = products.find((p: any) => p.id === field.value);
-                return (
-                  <FormItem>
-                    <FormLabel>Product *</FormLabel>
-                    <Popover open={productComboboxOpen} onOpenChange={setProductComboboxOpen}>
-                      <FormControl>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            role="combobox"
-                            aria-expanded={productComboboxOpen}
-                            className="w-full justify-between"
-                          >
-                            <span className="truncate">
-                              {selectedProduct
-                                ? `${selectedProduct.name}${selectedProduct.brand ? ` - ${selectedProduct.brand}` : ''}`
-                                : "Select product to return..."}
-                            </span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                          </Button>
-                        </PopoverTrigger>
-                      </FormControl>
-                      <PopoverContent className="p-0" align="start">
-                        <Command>
-                          <CommandInput placeholder="Search products by name or brand..." />
-                          <CommandList>
-                            <CommandEmpty>No products found.</CommandEmpty>
-                            <CommandGroup>
-                              {products.map((product: any) => (
-                                <CommandItem
-                                  key={product.id}
-                                  value={`${product.name} ${product.brand || ''}`}
-                                  onSelect={() => {
-                                    field.onChange(product.id);
-                                    handleProductChange(product.id);
-                                    setProductComboboxOpen(false);
-                                  }}
-                                >
-                                  <Check
-                                    className={cn(
-                                      "mr-2 h-4 w-4",
-                                      field.value === product.id ? "opacity-100" : "opacity-0"
-                                    )}
-                                  />
-                                  <span>
-                                    {product.name} {product.brand ? `- ${product.brand}` : ''}
-                                  </span>
-                                </CommandItem>
-                              ))}
-                            </CommandGroup>
-                          </CommandList>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                );
-              }}
-            />
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            className="flex flex-col flex-1 min-h-0"
+          >
+            <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3">
+              {/* Product + Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start">
+                <FormField
+                  control={form.control}
+                  name="product_id"
+                  render={({ field }) => {
+                    const selectedProduct = products.find((p: any) => p.id === field.value);
+                    return (
+                      <FormItem className="space-y-1">
+                        <FormLabel className="text-xs">Product *</FormLabel>
+                        <Popover open={productComboboxOpen} onOpenChange={setProductComboboxOpen}>
+                          <FormControl>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="outline"
+                                role="combobox"
+                                aria-expanded={productComboboxOpen}
+                                className="w-full justify-between h-9"
+                              >
+                                <span className="truncate">
+                                  {selectedProduct
+                                    ? `${selectedProduct.name}${selectedProduct.brand ? ` - ${selectedProduct.brand}` : ""}`
+                                    : "Select product..."}
+                                </span>
+                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                              </Button>
+                            </PopoverTrigger>
+                          </FormControl>
+                          <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start">
+                            <Command>
+                              <CommandInput placeholder="Search name or brand..." />
+                              <CommandList>
+                                <CommandEmpty>No products found.</CommandEmpty>
+                                <CommandGroup>
+                                  {products.map((product: any) => (
+                                    <CommandItem
+                                      key={product.id}
+                                      value={`${product.name} ${product.brand || ""}`}
+                                      onSelect={() => {
+                                        field.onChange(product.id);
+                                        handleProductChange(product.id);
+                                        setProductComboboxOpen(false);
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          field.value === product.id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      <span>
+                                        {product.name}
+                                        {product.brand ? ` - ${product.brand}` : ""}
+                                      </span>
+                                    </CommandItem>
+                                  ))}
+                                </CommandGroup>
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
+                />
 
-            {/* Batch Selection Table */}
-            {selectedProductId && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Select Batches to Return</CardTitle>
-                </CardHeader>
-                <CardContent>
+                <FormField
+                  control={form.control}
+                  name="date"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1 sm:w-[160px]">
+                      <FormLabel className="text-xs">Date *</FormLabel>
+                      <FormControl>
+                        <Input type="date" max={today} className="h-9" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Batch picker — scrolls internally */}
+              {selectedProductId && (
+                <div className="rounded-md border">
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b bg-muted/40">
+                    <p className="text-xs font-medium">Select batch</p>
+                    {vendorDetails && (
+                      <p className="text-xs text-muted-foreground truncate">
+                        {vendorDetails.name}
+                        {vendorDetails.city && vendorDetails.city !== "-"
+                          ? ` · ${vendorDetails.city}`
+                          : ""}
+                        {vendorDetails.number && vendorDetails.number !== "-"
+                          ? ` · ${vendorDetails.number}`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
                   {batchesLoading ? (
-                    <div className="text-center py-4">Loading batches...</div>
+                    <div className="text-center py-3 text-sm text-muted-foreground">
+                      Loading batches...
+                    </div>
                   ) : batches.length === 0 ? (
-                    <div className="text-center py-4 text-muted-foreground">
-                      No available batches found for this product
+                    <div className="text-center py-3 text-sm text-muted-foreground">
+                      No available batches
                     </div>
                   ) : (
-                    <div className="overflow-x-auto -mx-4 sm:mx-0">
-                      <div className="min-w-full inline-block px-4 sm:px-0">
-                    <RadioGroup value={selectedBatchId} onValueChange={handleBatchSelect}>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="w-12"></TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Batch Number</TableHead>
-                            <TableHead>Product Name</TableHead>
-                            <TableHead>Price/Unit</TableHead>
-                            <TableHead>Available Qty</TableHead>
-                            <TableHead>Purchase Price</TableHead>
-                            <TableHead>Discount/Unit</TableHead>
-                            <TableHead>Discount</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {batches.map((batch) => (
-                            <TableRow 
-                              key={batch.id} 
-                              className="cursor-pointer hover:bg-muted/50"
-                              onClick={() => handleBatchSelect(batch.id)}
-                            >
-                              <TableCell onClick={(e) => e.stopPropagation()}>
-                                <RadioGroupItem value={batch.id} id={`batch-${batch.id}`} />
-                              </TableCell>
-                              <TableCell>
-                                {new Date(batch.purchase_date).toLocaleDateString()}
-                              </TableCell>
-                              <TableCell>
-                                {batch.batch_number}
-                              </TableCell>
-                              <TableCell>
-                                {batch.product_name}
-                              </TableCell>
-                              <TableCell>
-                                {parseFloat(batch.purchase_price_per_unit).toFixed(2)}
-                              </TableCell>
-                              <TableCell>
-                                {parseFloat(batch.available_quantity).toFixed(2)}
-                              </TableCell>
-                              <TableCell>
-                                {parseFloat(batch.purchase_total_price).toFixed(2)}
-                              </TableCell>
-                              <TableCell>
-                                {batch.discount_per_unit || '-'}
-                              </TableCell>
-                              <TableCell>
-                                {batch.discount || '-'}
-                              </TableCell>
+                    <div className="max-h-[168px] overflow-auto">
+                      <RadioGroup value={selectedBatchId} onValueChange={handleBatchSelect}>
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="w-8 h-8 px-2" />
+                              <TableHead className="h-8 px-2 text-xs">Date</TableHead>
+                              <TableHead className="h-8 px-2 text-xs">Batch</TableHead>
+                              <TableHead className="h-8 px-2 text-xs text-right">Price</TableHead>
+                              <TableHead className="h-8 px-2 text-xs text-right">Avail</TableHead>
+                              <TableHead className="h-8 px-2 text-xs text-right">Disc</TableHead>
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </RadioGroup>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Vendor Details - Only show when batch is selected */}
-            {selectedBatchId && vendorDetails && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Vendor Details (From Selected Batch)</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-muted-foreground">Name</p>
-                      <p className="font-medium">{vendorDetails.name || '-'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">Number</p>
-                      <p className="font-medium">{vendorDetails.number || '-'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">City</p>
-                      <p className="font-medium">{vendorDetails.city || '-'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">Address</p>
-                      <p className="font-medium">{vendorDetails.address || '-'}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Return Items */}
-            {returnItems.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Return Items</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {/* Desktop Table View */}
-                    <div className="hidden md:block overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Product Name</TableHead>
-                            <TableHead>Batch Number</TableHead>
-                            <TableHead>Quantity</TableHead>
-                            <TableHead>Price/Unit</TableHead>
-                            <TableHead>Total Amount</TableHead>
-                            <TableHead>Discount/Unit</TableHead>
-                            <TableHead>Discount</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {returnItems.map((item) => {
-                            const batch = batches.find(b => b.id === item.batch_id);
-                            const maxQty = batch ? parseFloat(batch.available_quantity) : 0;
-                            
-                            return (
-                              <TableRow key={item.batch_id}>
-                                <TableCell className="font-medium">{item.product_name}</TableCell>
-                                <TableCell>{item.batch_number}</TableCell>
-                                <TableCell>
-                                  <Input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={item.quantity}
-                                    onChange={(e) => {
-                                      const value = e.target.value;
-                                      // Allow numbers and decimal point
-                                      if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                                        handleReturnItemUpdate(item.batch_id, 'quantity', value);
-                                      }
-                                    }}
-                                    placeholder="0.00"
-                                    className="w-24"
-                                  />
-                                  <p className="text-xs text-muted-foreground mt-1">
-                                    Max: {maxQty.toFixed(2)}
-                                  </p>
-                                </TableCell>
-                                <TableCell>
-                                  <Input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={item.price_per_unit}
-                                    onChange={(e) => {
-                                      const value = e.target.value;
-                                      // Allow numbers and decimal point
-                                      if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                                        handleReturnItemUpdate(item.batch_id, 'price_per_unit', value);
-                                      }
-                                    }}
-                                    placeholder="0.00"
-                                    className="w-24"
+                          </TableHeader>
+                          <TableBody>
+                            {batches.map((batch) => (
+                              <TableRow
+                                key={batch.id}
+                                className={cn(
+                                  "cursor-pointer",
+                                  selectedBatchId === batch.id && "bg-muted/60"
+                                )}
+                                onClick={() => handleBatchSelect(batch.id)}
+                              >
+                                <TableCell
+                                  className="px-2 py-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <RadioGroupItem
+                                    value={batch.id}
+                                    id={`batch-${batch.id}`}
                                   />
                                 </TableCell>
-                                <TableCell>
-                                  <Input
-                                    value={item.total_amount}
-                                    readOnly
-                                    className="bg-muted w-24"
-                                  />
+                                <TableCell className="px-2 py-1.5 text-xs whitespace-nowrap">
+                                  {new Date(batch.purchase_date).toLocaleDateString()}
                                 </TableCell>
-                                <TableCell>
-                                  <span className="text-sm">
-                                    {item.discount_per_unit ? parseFloat(item.discount_per_unit).toFixed(2) : '-'}
-                                  </span>
+                                <TableCell className="px-2 py-1.5 text-xs font-medium">
+                                  {batch.batch_number}
                                 </TableCell>
-                                <TableCell>
-                                  <span className="text-sm">
-                                    {item.discount ? parseFloat(item.discount).toFixed(2) : '-'}
-                                  </span>
+                                <TableCell className="px-2 py-1.5 text-xs text-right tabular-nums">
+                                  {parseFloat(batch.purchase_price_per_unit).toFixed(2)}
                                 </TableCell>
-                                <TableCell className="text-right">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      setReturnItems([]);
-                                      setSelectedBatchId("");
-                                      setVendorDetails(null);
-                                    }}
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
+                                <TableCell className="px-2 py-1.5 text-xs text-right tabular-nums">
+                                  {parseFloat(batch.available_quantity).toFixed(2)}
+                                </TableCell>
+                                <TableCell className="px-2 py-1.5 text-xs text-right tabular-nums">
+                                  {batch.discount
+                                    ? parseFloat(String(batch.discount)).toFixed(2)
+                                    : "—"}
                                 </TableCell>
                               </TableRow>
-                            );
-                          })}
-                        </TableBody>
-                      </Table>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </RadioGroup>
                     </div>
+                  )}
+                </div>
+              )}
 
-                    {/* Mobile Card View */}
-                    <div className="md:hidden space-y-4">
-                      {returnItems.map((item) => {
-                        const batch = batches.find(b => b.id === item.batch_id);
-                        const maxQty = batch ? parseFloat(batch.available_quantity) : 0;
-                        
-                        return (
-                          <div key={item.batch_id} className="border rounded-lg p-4 space-y-3">
-                            <div className="font-medium">{item.product_name} - {item.batch_number}</div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              <div>
-                                <label className="text-sm text-muted-foreground">Quantity *</label>
-                                <Input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={item.quantity}
-                                  onChange={(e) => {
-                                    const value = e.target.value;
-                                    // Allow numbers and decimal point
-                                    if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                                      handleReturnItemUpdate(item.batch_id, 'quantity', value);
-                                    }
-                                  }}
-                                  placeholder="0.00"
-                                />
-                                <p className="text-xs text-muted-foreground mt-1">
-                                  Max: {maxQty.toFixed(2)}
-                                </p>
-                              </div>
-                              <div>
-                                <label className="text-sm text-muted-foreground">Price/Unit *</label>
-                                <Input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={item.price_per_unit}
-                                  onChange={(e) => {
-                                    const value = e.target.value;
-                                    // Allow numbers and decimal point
-                                    if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                                      handleReturnItemUpdate(item.batch_id, 'price_per_unit', value);
-                                    }
-                                  }}
-                                  placeholder="0.00"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-sm text-muted-foreground">Total Amount</label>
-                                <Input
-                                  value={item.total_amount}
-                                  readOnly
-                                  className="bg-muted"
-                                />
-                              </div>
-                              <div className="flex items-end">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setReturnItems([]);
-                                    setSelectedBatchId("");
-                                    setVendorDetails(null);
-                                  }}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </div>
-                            </div>
-                            {(item.discount_per_unit || item.discount) && (
-                              <div className="grid grid-cols-2 gap-4 pt-2 border-t">
-                                <div>
-                                  <label className="text-sm text-muted-foreground">Discount/Unit</label>
-                                  <p className="text-sm font-medium">
-                                    {item.discount_per_unit ? parseFloat(item.discount_per_unit).toFixed(2) : '-'}
-                                  </p>
-                                </div>
-                                <div>
-                                  <label className="text-sm text-muted-foreground">Discount</label>
-                                  <p className="text-sm font-medium">
-                                    {item.discount ? parseFloat(item.discount).toFixed(2) : '-'}
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+              {/* Qty / price — single compact row */}
+              {returnItems.map((item) => {
+                const batch = batches.find((b) => b.id === item.batch_id);
+                const maxQty = batch ? parseFloat(batch.available_quantity) : 0;
+                return (
+                  <div
+                    key={item.batch_id}
+                    className="rounded-md border px-3 py-2 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium truncate">
+                        Return · {item.batch_number}
+                        {(item.discount_per_unit || item.discount) && (
+                          <span className="ml-2 font-normal text-muted-foreground">
+                            Disc {item.discount_per_unit || "0"}/u
+                            {item.discount ? ` · ${parseFloat(item.discount).toFixed(2)}` : ""}
+                          </span>
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0 shrink-0"
+                        onClick={() => {
+                          setReturnItems([]);
+                          setSelectedBatchId("");
+                          setVendorDetails(null);
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">
+                          Qty *{" "}
+                          <span className="font-normal">(max {maxQty.toFixed(2)})</span>
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.quantity}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                              handleReturnItemUpdate(item.batch_id, "quantity", value);
+                            }
+                          }}
+                          placeholder="0.00"
+                          className="h-9"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Price/unit *</Label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.price_per_unit}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                              handleReturnItemUpdate(item.batch_id, "price_per_unit", value);
+                            }
+                          }}
+                          placeholder="0.00"
+                          className="h-9"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Total</Label>
+                        <Input
+                          value={item.total_amount}
+                          readOnly
+                          className="bg-muted h-9"
+                        />
+                      </div>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-            )}
+                );
+              })}
 
-            {/* Transaction Details */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="date"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Date *</FormLabel>
-                    <FormControl>
-                      <Input type="date" max={today} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {/* Payment + freight */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <FormField
+                  control={form.control}
+                  name="destination_account_id"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1 col-span-2 sm:col-span-2">
+                      <FormLabel className="text-xs">Credit to *</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger className="h-9">
+                            <SelectValue placeholder="Destination account" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {accounts.map((account: any) => (
+                            <SelectItem key={account.id} value={account.id}>
+                              {account.name} ({account.account_type})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-              <FormField
-                control={form.control}
-                name="destination_account_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Destination Account *</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
+                <FormField
+                  control={form.control}
+                  name="mode_of_payment"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-xs">Payment mode</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger className="h-9">
+                            <SelectValue placeholder="Mode" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash</SelectItem>
+                          <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
+                          <SelectItem value="cheque">Cheque</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="total_amount"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-xs">Goods total</FormLabel>
                       <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select account to receive amount" />
-                        </SelectTrigger>
+                        <Input {...field} readOnly className="bg-muted h-9" />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="paid_amount"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-xs">Pay amount</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          className="h-9"
+                          {...field}
+                          placeholder="0.00"
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "" || /^-?\d*\.?\d*$/.test(value)) {
+                              field.onChange(value);
+                            }
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="freight_amount"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-xs">Return freight</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          className="h-9"
+                          {...field}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                              field.onChange(value);
+                            }
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {freightAmountNum > 0 && (
+                  <div className="space-y-1">
+                    <Label className="text-xs">Freight paid by</Label>
+                    <Select
+                      value={returnFreightPayer}
+                      onValueChange={(v) => {
+                        const payer = v as ReturnFreightPayer;
+                        setReturnFreightPayer(payer);
+                        if (payer === "vendor") {
+                          form.setValue("freight_source_account_id", null);
+                        }
+                        if (payer === "split") {
+                          const half = (freightAmountNum / 2).toFixed(2);
+                          const other = (freightAmountNum - parseFloat(half)).toFixed(2);
+                          setSplitCompanyAmt(half);
+                          setSplitVendorAmt(other);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-9">
+                        <SelectValue placeholder="Who pays" />
+                      </SelectTrigger>
                       <SelectContent>
-                        {accounts.map((account: any) => (
-                          <SelectItem key={account.id} value={account.id}>
-                            {account.name} ({account.account_type})
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="company">Company</SelectItem>
+                        <SelectItem value="vendor">Vendor</SelectItem>
+                        <SelectItem value="split">Split</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
+                  </div>
                 )}
-              />
+
+                {freightAmountNum > 0 && companyFreightSharePreview > 0.005 && (
+                  <FormField
+                    control={form.control}
+                    name="freight_source_account_id"
+                    render={({ field }) => (
+                      <FormItem className="space-y-1 col-span-2">
+                        <FormLabel className="text-xs">
+                          {returnFreightPayer === "split"
+                            ? "Pay company share from *"
+                            : "Pay freight from *"}
+                        </FormLabel>
+                        <Select
+                          value={field.value || undefined}
+                          onValueChange={field.onChange}
+                        >
+                          <FormControl>
+                            <SelectTrigger className="h-9">
+                              <SelectValue placeholder="Cash/bank account" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {accounts.map((account: any) => (
+                              <SelectItem key={account.id} value={account.id}>
+                                {account.name} ({account.account_type})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+
+              {returnFreightPayer === "split" && freightAmountNum > 0 && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Company share</Label>
+                    <Input
+                      inputMode="decimal"
+                      className="h-9"
+                      value={splitCompanyAmt}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                          setSplitCompanyAmt(value);
+                          const co = parseFloat(value) || 0;
+                          setSplitVendorAmt(
+                            Math.max(0, freightAmountNum - co).toFixed(2)
+                          );
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Vendor share</Label>
+                    <Input
+                      inputMode="decimal"
+                      className="h-9"
+                      value={splitVendorAmt}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value === "" || /^\d*\.?\d*$/.test(value)) {
+                          setSplitVendorAmt(value);
+                          const ve = parseFloat(value) || 0;
+                          setSplitCompanyAmt(
+                            Math.max(0, freightAmountNum - ve).toFixed(2)
+                          );
+                        }
+                      }}
+                    />
+                  </div>
+                  {splitMismatch && (
+                    <p className="col-span-2 text-xs text-destructive">
+                      Shares must equal freight ({freightAmountNum.toFixed(2)})
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {(inboundFreightLossTotal > 0 || returnFreightLossPreview > 0) && (
+                <div className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-900 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span className="font-medium">Company loss:</span>
+                  {inboundFreightLossTotal > 0 && (
+                    <span>
+                      Inbound freight{" "}
+                      <span className="font-semibold tabular-nums">
+                        {inboundFreightLossTotal.toFixed(2)}
+                      </span>
+                    </span>
+                  )}
+                  {returnFreightLossPreview > 0 && (
+                    <span>
+                      Return freight{" "}
+                      <span className="font-semibold tabular-nums">
+                        {returnFreightLossPreview.toFixed(2)}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
 
               <FormField
                 control={form.control}
-                name="total_amount"
+                name="description"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Total Amount</FormLabel>
+                  <FormItem className="space-y-1">
+                    <FormLabel className="text-xs">Notes</FormLabel>
                     <FormControl>
-                      <Input {...field} readOnly className="bg-muted" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="paid_amount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Pay Amount</FormLabel>
-                    <FormControl>
-                      <Input 
-                        type="text"
-                        inputMode="decimal"
-                        {...field} 
-                        placeholder="0.00"
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          // Allow negative sign, numbers and decimal point
-                          if (value === '' || /^-?\d*\.?\d*$/.test(value)) {
-                            field.onChange(value);
-                          }
-                        }}
+                      <Textarea
+                        {...field}
+                        rows={2}
+                        className="min-h-[56px] resize-none"
+                        placeholder="Optional"
                       />
                     </FormControl>
-                    <FormMessage />
-                    <p className="text-xs text-muted-foreground">
-                      Negative values indicate overpayment (credit)
-                    </p>
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="mode_of_payment"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mode of Payment</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select mode of payment" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="cash">Cash</SelectItem>
-                        <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-                        <SelectItem value="cheque">Cheque</SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
 
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Notes</FormLabel>
-                  <FormControl>
-                    <Textarea {...field} placeholder="Additional notes (optional)" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={handleClose}>
+            <div className="shrink-0 flex justify-end gap-2 border-t px-4 py-3 bg-background">
+              <Button type="button" variant="outline" size="sm" onClick={handleClose}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Button
+                type="submit"
+                size="sm"
+                disabled={createMutation.isPending || (freightAmountNum > 0 && splitMismatch)}
+              >
+                {createMutation.isPending && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
                 Create Purchase Return
               </Button>
             </div>
@@ -945,43 +1168,40 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
         setPendingProductName("");
       }
     }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Confirm Purchase Return</DialogTitle>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-4 gap-3">
+        <DialogHeader className="pb-0">
+          <DialogTitle className="text-base">Confirm Purchase Return</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Are you sure you want to create this purchase return?
-          </p>
-
-          <div className="space-y-2 text-sm">
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             <p>
-              <span className="font-medium">Product:</span>{' '}
-              {pendingProductName || '-'}
+              <span className="text-muted-foreground">Product:</span>{" "}
+              <span className="font-medium">{pendingProductName || "—"}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Date:</span>{" "}
+              <span className="font-medium">
+                {pendingPayload?.date
+                  ? new Date(pendingPayload.date).toLocaleDateString("en-PK")
+                  : "—"}
+              </span>
             </p>
             {pendingVendorDetails && (
-              <>
-                <p>
-                  <span className="font-medium">Vendor:</span>{' '}
-                  {pendingVendorDetails.name || '-'}
-                </p>
-                {pendingVendorDetails.city && (
-                  <p>
-                    <span className="font-medium">Vendor City:</span>{' '}
-                    {pendingVendorDetails.city}
-                  </p>
-                )}
-              </>
+              <p className="col-span-2">
+                <span className="text-muted-foreground">Vendor:</span>{" "}
+                <span className="font-medium">
+                  {pendingVendorDetails.name || "—"}
+                  {pendingVendorDetails.city ? ` · ${pendingVendorDetails.city}` : ""}
+                </span>
+              </p>
             )}
-            <p>
-              <span className="font-medium">Date:</span>{' '}
-              {pendingPayload?.date
-                ? new Date(pendingPayload.date).toLocaleDateString('en-PK')
-                : '-'}
-            </p>
-            <p>
-              <span className="font-medium">Destination Account:</span>{' '}
-              {selectedAccount ? `${selectedAccount.name} (${selectedAccount.account_type})` : '-'}
+            <p className="col-span-2">
+              <span className="text-muted-foreground">Credit to:</span>{" "}
+              <span className="font-medium">
+                {selectedAccount
+                  ? `${selectedAccount.name} (${selectedAccount.account_type})`
+                  : "—"}
+              </span>
             </p>
           </div>
 
@@ -1017,41 +1237,109 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
             </div>
           )}
 
-          {/* Totals */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 text-sm">
             <div>
-              <p className="text-muted-foreground">Total</p>
-              <p className="font-semibold">
-                {pendingPayload?.total_amount || '0.00'}
+              <p className="text-xs text-muted-foreground">Goods total</p>
+              <p className="font-semibold tabular-nums">
+                {pendingPayload?.total_amount || "0.00"}
               </p>
             </div>
             <div>
-              <p className="text-muted-foreground">Pay Amount</p>
-              <p className="font-semibold">
-                {pendingPayload?.paid_amount || '0.00'}
+              <p className="text-xs text-muted-foreground">Pay amount</p>
+              <p className="font-semibold tabular-nums">
+                {pendingPayload?.paid_amount || "0.00"}
               </p>
             </div>
             <div>
-              <p className="text-muted-foreground">Payment Mode</p>
-              <p className="font-semibold">
-                {pendingPayload?.mode_of_payment || '-'}
-              </p>
+              <p className="text-xs text-muted-foreground">Mode</p>
+              <p className="font-semibold">{pendingPayload?.mode_of_payment || "—"}</p>
             </div>
+            {(parseFloat(pendingPayload?.freight_amount || "0") || 0) > 0 && (
+              <div>
+                <p className="text-xs text-muted-foreground">Freight</p>
+                <p className="font-semibold tabular-nums">
+                  {pendingPayload?.freight_amount}
+                  <span className="ml-1 font-normal text-muted-foreground">
+                    (
+                    {pendingPayload?.freight_company_share != null &&
+                    parseFloat(String(pendingPayload.freight_company_share)) > 0 &&
+                    parseFloat(String(pendingPayload.freight_company_share)) <
+                      parseFloat(String(pendingPayload.freight_amount)) - 0.005
+                      ? "Split"
+                      : pendingPayload?.freight_source_account_id
+                        ? "Company"
+                        : "Vendor"}
+                    )
+                  </span>
+                </p>
+                {pendingPayload?.freight_company_share != null && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    Co{" "}
+                    {parseFloat(String(pendingPayload.freight_company_share)).toFixed(2)}
+                    {" / Ven "}
+                    {(
+                      parseFloat(String(pendingPayload.freight_amount)) -
+                      parseFloat(String(pendingPayload.freight_company_share))
+                    ).toFixed(2)}
+                  </p>
+                )}
+                {pendingPayload?.freight_source_account_id && (
+                  <p className="text-xs text-muted-foreground truncate">
+                    from{" "}
+                    {selectedFreightAccount
+                      ? selectedFreightAccount.name
+                      : pendingPayload.freight_source_account_id}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
+          {(() => {
+            const inboundLoss = pendingReturnItems.reduce((sum, item) => {
+              const batch = batches.find((b) => b.id === item.batch_id);
+              return sum + calcInboundFreightLoss(batch, parseFloat(item.quantity) || 0);
+            }, 0);
+            const returnLoss = pendingPayload?.freight_source_account_id
+              ? parseFloat(
+                  String(
+                    pendingPayload?.freight_company_share ??
+                      pendingPayload?.freight_amount ??
+                      0
+                  )
+                ) || 0
+              : 0;
+            if (inboundLoss <= 0 && returnLoss <= 0) return null;
+            return (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 space-y-1">
+                <p className="font-medium">Company loss</p>
+                {inboundLoss > 0 && (
+                  <p>
+                    Inbound freight (AP still due):{" "}
+                    <span className="font-semibold tabular-nums">{inboundLoss.toFixed(2)}</span>
+                  </p>
+                )}
+                {returnLoss > 0 && (
+                  <p>
+                    Return freight paid:{" "}
+                    <span className="font-semibold tabular-nums">{returnLoss.toFixed(2)}</span>
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           {pendingPayload?.description && (
-            <div className="text-sm">
-              <p className="text-muted-foreground mb-1">Notes:</p>
-              <p className="whitespace-pre-wrap bg-muted p-2 rounded-md">
-                {pendingPayload.description}
-              </p>
-            </div>
+            <p className="text-xs text-muted-foreground whitespace-pre-wrap line-clamp-3 bg-muted/60 px-2 py-1.5 rounded">
+              {pendingPayload.description}
+            </p>
           )}
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => {
                 setIsConfirmOpen(false);
                 setPendingPayload(null);
@@ -1065,12 +1353,13 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
             </Button>
             <Button
               type="button"
+              size="sm"
               onClick={handleConfirmPurchaseReturn}
               disabled={createMutation.isPending}
               className="flex items-center gap-2"
             >
               {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Confirm Purchase Return</span>
+              Confirm
             </Button>
           </div>
         </div>

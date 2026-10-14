@@ -21,7 +21,15 @@ async function throwIfResNotOk(res: Response) {
       if (text) {
         try {
           const json = JSON.parse(text);
-          errorMessage = json.message || json.error || text;
+          // Prefer specific business error over generic wrapper messages
+          const msg = typeof json.message === "string" ? json.message : "";
+          const err = typeof json.error === "string" ? json.error : "";
+          const generic =
+            /^failed to /i.test(msg) ||
+            msg === "Internal Server Error" ||
+            msg === "Bad Request";
+          errorMessage =
+            (generic && err ? err : msg) || err || text;
         } catch {
           errorMessage = text;
         }

@@ -328,14 +328,21 @@ export function PayableInvoiceViewModal({
 
   const lineRows = useMemo(() => {
     if (!payable?.products?.length) return [];
+    const freightAmount = Number(payable.freight_amount ?? 0) || 0;
+    const totalQty = payable.products.reduce(
+      (sum, item) => sum + Math.abs(parseFloat(item.quantity || "0") || 0),
+      0
+    );
+    const freightPerUnit = freightAmount > 0 && totalQty > 0 ? freightAmount / totalQty : 0;
     return payable.products.map((item, index) => {
-      const quantity = parseFloat(item.quantity || "0") || 0;
+      const quantity = Math.abs(parseFloat(item.quantity || "0") || 0);
       const discountedUnitPrice = parseFloat(item.per_unit_rate || "0") || 0;
       const discountPerUnit = parseFloat(item.discount_per_unit || "0") || 0;
       const rate = discountedUnitPrice + discountPerUnit;
       const lineDiscount =
         parseFloat(item.discount || "0") || quantity * discountPerUnit;
       const netAmount = parseFloat(item.total_amount || "0") || quantity * discountedUnitPrice;
+      const unitPlusFreight = discountedUnitPrice + freightPerUnit;
       return {
         key: item.id || String(index),
         sn: index + 1,
@@ -344,6 +351,8 @@ export function PayableInvoiceViewModal({
         quantity,
         unit: item.product?.unit || item.unit || "—",
         rate,
+        unitPlusFreight,
+        hasFreight: freightPerUnit > 0,
         lineDiscount,
         netAmount,
       };
@@ -587,6 +596,9 @@ export function PayableInvoiceViewModal({
                           Rate
                         </TableHead>
                         <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
+                          Unit + Freight
+                        </TableHead>
+                        <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
                           Disc
                         </TableHead>
                         <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
@@ -612,6 +624,13 @@ export function PayableInvoiceViewModal({
                           <TableCell className="px-2 py-2 text-xs text-stone-600">{row.unit}</TableCell>
                           <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
                             {formatCurrency(row.rate)}
+                          </TableCell>
+                          <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
+                            {row.hasFreight ? (
+                              <span className="font-medium">{formatCurrency(row.unitPlusFreight)}</span>
+                            ) : (
+                              <span className="text-stone-500">{formatCurrency(row.unitPlusFreight)}</span>
+                            )}
                           </TableCell>
                           <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
                             {row.lineDiscount > 0 ? (
