@@ -1703,85 +1703,10 @@ export function PurchaseModal({
           </div>
 
           {isClientDispatch ? (
-            <>
-              <SearchableAccountReceivableSelect
-                form={form}
-                accountReceivables={accountReceivables}
-              />
-              {/* Sale is always recorded on client dispatch (option removed). */}
-              {recordSaleNow && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20">
-                  <div className="flex flex-col gap-1.5">
-                    <div className="h-5 flex items-center">
-                      <label className="text-sm font-medium leading-none text-muted-foreground">
-                        Sale total (from rates)
-                      </label>
-                    </div>
-                    <div className="h-9 flex items-center px-3 rounded-md border bg-background text-sm font-medium tabular-nums">
-                      {computedSaleTotal.toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <div className="h-5 flex items-center gap-1.5 min-w-0">
-                      <label
-                        className={cn(
-                          "text-sm font-medium leading-none shrink-0",
-                          parseFloat(salePaidAmount || "0") > 0
-                            ? "text-amber-950 font-semibold"
-                            : "text-foreground"
-                        )}
-                      >
-                        Sale paid amount
-                      </label>
-                      {parseFloat(salePaidAmount || "0") > 0 && (
-                        <span className="text-[10px] font-medium uppercase tracking-wide text-amber-700 truncate">
-                          Check
-                        </span>
-                      )}
-                    </div>
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={salePaidAmount}
-                      onChange={(e) => {
-                        let value = e.target.value;
-                        value = value.replace(/[^0-9.]/g, "");
-                        setSalePaidAmount(value);
-                      }}
-                      className={cn(
-                        "h-9 tabular-nums",
-                        parseFloat(salePaidAmount || "0") > 0 &&
-                          "border-amber-400 bg-amber-50 font-semibold focus-visible:ring-amber-400"
-                      )}
-                    />
-                    {parseFloat(salePaidAmount || "0") > 0 && (
-                      <p className="text-[11px] leading-snug text-amber-800">
-                        Confirm client paid — set 0 if unpaid.
-                      </p>
-                    )}
-                  </div>
-                  {parseFloat(salePaidAmount || "0") > 0 ? (
-                    <SearchableReceivingAccountSelect
-                      accounts={accounts}
-                      value={saleReceivingAccountId}
-                      onChange={setSaleReceivingAccountId}
-                    />
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      <div className="h-5 flex items-center">
-                        <label className="text-sm font-medium leading-none text-muted-foreground">
-                          Receiving Account
-                        </label>
-                      </div>
-                      <div className="h-9 flex items-center px-3 rounded-md border border-dashed text-sm text-muted-foreground">
-                        Not needed when paid is 0
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
+            <SearchableAccountReceivableSelect
+              form={form}
+              accountReceivables={accountReceivables}
+            />
           ) : null}
 
           {/* Purchase Section - only when Account Payable is selected */}
@@ -1854,14 +1779,16 @@ export function PurchaseModal({
             </Card>
           )}
 
-            {/* Total Amount & Remaining Payment */}
+            {/* Total Amount & Remaining Payment (purchase / vendor side) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
                 name="total_amount"
                 render={({ field }) => (
                   <FormItem className="space-y-1">
-                    <FormLabel>Total Amount</FormLabel>
+                    <FormLabel>
+                      {isClientDispatch ? "Purchase total (vendor)" : "Total Amount"}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         placeholder="0.00"
@@ -1881,7 +1808,11 @@ export function PurchaseModal({
                 name="remaining_payment"
                 render={({ field }) => (
                   <FormItem className="space-y-1">
-                    <FormLabel>Remaining Payment</FormLabel>
+                    <FormLabel>
+                      {isClientDispatch
+                        ? "Remaining to vendor (AP)"
+                        : "Remaining Payment"}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="text"
@@ -1906,6 +1837,80 @@ export function PurchaseModal({
                 )}
               />
             </div>
+
+          {/* Client dispatch: sale payment after purchase lines (sale rates are on the grid above). */}
+          {isClientDispatch && recordSaleNow && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20">
+              <div className="flex flex-col gap-1.5">
+                <div className="h-5 flex items-center">
+                  <label className="text-sm font-medium leading-none text-muted-foreground">
+                    Sale total (from rates)
+                  </label>
+                </div>
+                <div className="h-9 flex items-center px-3 rounded-md border bg-background text-sm font-medium tabular-nums">
+                  {computedSaleTotal.toFixed(2)}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="h-5 flex items-center gap-1.5 min-w-0">
+                  <label
+                    className={cn(
+                      "text-sm font-medium leading-none shrink-0",
+                      parseFloat(salePaidAmount || "0") > 0
+                        ? "text-amber-950 font-semibold"
+                        : "text-foreground"
+                    )}
+                  >
+                    Sale paid amount
+                  </label>
+                  {parseFloat(salePaidAmount || "0") > 0 && (
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-amber-700 truncate">
+                      Check
+                    </span>
+                  )}
+                </div>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={salePaidAmount}
+                  onChange={(e) => {
+                    let value = e.target.value;
+                    value = value.replace(/[^0-9.]/g, "");
+                    setSalePaidAmount(value);
+                  }}
+                  className={cn(
+                    "h-9 tabular-nums",
+                    parseFloat(salePaidAmount || "0") > 0 &&
+                      "border-amber-400 bg-amber-50 font-semibold focus-visible:ring-amber-400"
+                  )}
+                />
+                {parseFloat(salePaidAmount || "0") > 0 && (
+                  <p className="text-[11px] leading-snug text-amber-800">
+                    Confirm client paid — set 0 if unpaid.
+                  </p>
+                )}
+              </div>
+              {parseFloat(salePaidAmount || "0") > 0 ? (
+                <SearchableReceivingAccountSelect
+                  accounts={accounts}
+                  value={saleReceivingAccountId}
+                  onChange={setSaleReceivingAccountId}
+                />
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <div className="h-5 flex items-center">
+                    <label className="text-sm font-medium leading-none text-muted-foreground">
+                      Receiving Account
+                    </label>
+                  </div>
+                  <div className="h-9 flex items-center px-3 rounded-md border border-dashed text-sm text-muted-foreground">
+                    Not needed when paid is 0
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
             {/* Freight section — paid by vendor / company / client */}
             <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -2010,7 +2015,11 @@ export function PurchaseModal({
                 name="paid_amount"
                 render={({ field }) => (
                   <FormItem className="space-y-1">
-                    <FormLabel>Paid Amount (Advance Payment)</FormLabel>
+                    <FormLabel>
+                      {isClientDispatch
+                        ? "Paid to vendor (advance)"
+                        : "Paid Amount (Advance Payment)"}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="text"
