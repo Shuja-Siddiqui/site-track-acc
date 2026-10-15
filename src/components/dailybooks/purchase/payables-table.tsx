@@ -548,23 +548,27 @@ export function PayablesTable({
                               <TableCell className="whitespace-nowrap">
                                 <Badge 
                                   variant={
-                                    payable.type === 'purchase' ? 'default' :
-                                    payable.type === 'purchase_return' ? 'destructive' :
-                                    payable.type === 'sale_return' ? 'destructive' :
+                                    payable.type === 'purchase' || payable.type === 'dispatch_purchase' ? 'default' :
+                                    payable.type === 'purchase_return' || payable.type === 'dispatch_purchase_return' ? 'destructive' :
+                                    payable.type === 'sale_return' || payable.type === 'dispatch_sale_return' ? 'destructive' :
                                     payable.type === 'advance_purchase_payment' ? 'secondary' :
                                     payable.type === 'advance_purchase_inventory' ? 'outline' :
-                                    payable.type === 'sale' ? 'default' :
+                                    payable.type === 'sale' || payable.type === 'dispatch_sale' ? 'default' :
                                     payable.type === 'advance_sale_inventory' ? 'outline' :
                                     'default'
                                   }
                                   className="text-[10px] px-1.5 py-0.5"
                                 >
                                   {payable.type === 'purchase' ? 'Purchase' :
+                                   payable.type === 'dispatch_purchase' ? 'Dispatch Purchase' :
                                    payable.type === 'purchase_return' ? 'Vendor Return' :
+                                   payable.type === 'dispatch_purchase_return' ? 'Dispatch Vendor Return' :
                                    payable.type === 'sale_return' ? 'Dispatch Return' :
+                                   payable.type === 'dispatch_sale_return' ? 'Dispatch Return' :
                                    payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                    payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
                                    payable.type === 'sale' ? 'Sale' :
+                                   payable.type === 'dispatch_sale' ? 'Dispatch Sale' :
                                    payable.type === 'advance_sale_inventory' ? 'Advance Sale' :
                                    payable.type || 'N/A'}
                                 </Badge>
@@ -680,23 +684,27 @@ export function PayablesTable({
                             <div className="flex items-center justify-between gap-2">
                               <Badge 
                                 variant={
-                                  payable.type === 'purchase' ? 'default' :
-                                  payable.type === 'purchase_return' ? 'destructive' :
-                                  payable.type === 'sale_return' ? 'destructive' :
+                                  payable.type === 'purchase' || payable.type === 'dispatch_purchase' ? 'default' :
+                                  payable.type === 'purchase_return' || payable.type === 'dispatch_purchase_return' ? 'destructive' :
+                                  payable.type === 'sale_return' || payable.type === 'dispatch_sale_return' ? 'destructive' :
                                   payable.type === 'advance_purchase_payment' ? 'secondary' :
                                   payable.type === 'advance_purchase_inventory' ? 'outline' :
-                                  payable.type === 'sale' ? 'default' :
+                                  payable.type === 'sale' || payable.type === 'dispatch_sale' ? 'default' :
                                   payable.type === 'advance_sale_inventory' ? 'outline' :
                                   'default'
                                 }
                                 className="text-[10px] px-1.5 py-0.5"
                               >
                                 {payable.type === 'purchase' ? 'Purchase' :
+                                 payable.type === 'dispatch_purchase' ? 'Dispatch Purchase' :
                                  payable.type === 'purchase_return' ? 'Vendor Return' :
+                                 payable.type === 'dispatch_purchase_return' ? 'Dispatch Vendor Return' :
                                  payable.type === 'sale_return' ? 'Dispatch Return' :
+                                 payable.type === 'dispatch_sale_return' ? 'Dispatch Return' :
                                  payable.type === 'advance_purchase_payment' ? 'Advance Payment' :
                                  payable.type === 'advance_purchase_inventory' ? 'Advance Inventory' :
                                  payable.type === 'sale' ? 'Sale' :
+                                 payable.type === 'dispatch_sale' ? 'Dispatch Sale' :
                                  payable.type === 'advance_sale_inventory' ? 'Advance Sale' :
                                  payable.type || 'N/A'}
                               </Badge>

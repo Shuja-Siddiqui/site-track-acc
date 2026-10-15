@@ -97,7 +97,7 @@ export default function DailyBookClientDispatch() {
       const params = new URLSearchParams();
       params.append(
         "type",
-        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
+        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_purchase,dispatch_sale,dispatch_purchase_return,dispatch_sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
       );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
@@ -167,7 +167,7 @@ export default function DailyBookClientDispatch() {
       const params = new URLSearchParams();
       params.append(
         "type",
-        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
+        "purchase,advance_purchase_inventory,purchase_return,sale_return,dispatch_purchase,dispatch_sale,dispatch_purchase_return,dispatch_sale_return,dispatch_freight_settlement,dispatch_outbound_freight_settlement,dispatch_return_freight_settlement,advance_sale_inventory,sale"
       );
       params.append("stock_destination", "client");
       if (filters.account_payable_id) params.append("account_payable_id", filters.account_payable_id);
@@ -225,7 +225,9 @@ export default function DailyBookClientDispatch() {
     if (
       payable.type === "sale" ||
       payable.type === "advance_sale_inventory" ||
+      payable.type === "dispatch_sale" ||
       payable.type === "sale_return" ||
+      payable.type === "dispatch_sale_return" ||
       payable.type === "dispatch_freight_settlement" ||
       payable.type === "dispatch_outbound_freight_settlement" ||
       payable.type === "dispatch_return_freight_settlement"
@@ -242,7 +244,7 @@ export default function DailyBookClientDispatch() {
     try {
       const response = await apiRequest("GET", `/api/transactions/${payable.transaction_id}/relations`);
       const tx = response.data;
-      if (payable.type === "sale_return") {
+      if (payable.type === "sale_return" || payable.type === "dispatch_sale_return") {
         setSelectedReceivable({
           ...payable,
           amount: payable.total_amount,

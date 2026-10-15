@@ -206,9 +206,11 @@ export function ReceivablesTable({
     if (!type) return 'Receipt';
     const typeMap: Record<string, string> = {
       'sale': 'Sale',
+      'dispatch_sale': 'Dispatch Sale',
       'advance_sale_inventory': 'Advance Sale',
       'advance_sale_payment': 'Advance Payment',
       'sale_return': 'Sale Return',
+      'dispatch_sale_return': 'Dispatch Return',
       'receive_able': 'AR Receipt',
       'receive_able_vendor': 'Vendor Receipt',
     };
@@ -539,8 +541,8 @@ export function ReceivablesTable({
                               <TableCell className="whitespace-nowrap">
                                 <Badge 
                                   variant={
-                                    receivable.transaction?.type === 'sale' ? 'default' :
-                                    receivable.transaction?.type === 'sale_return' ? 'destructive' :
+                                    receivable.transaction?.type === 'sale' || receivable.transaction?.type === 'dispatch_sale' ? 'default' :
+                                    receivable.transaction?.type === 'sale_return' || receivable.transaction?.type === 'dispatch_sale_return' ? 'destructive' :
                                     receivable.transaction?.type === 'advance_sale_inventory' ? 'outline' :
                                     receivable.transaction?.type === 'advance_sale_payment' ? 'secondary' :
                                     receivable.transaction?.type === 'receive_able' ? 'default' :
@@ -687,8 +689,8 @@ export function ReceivablesTable({
                             <div className="space-y-1 flex-1">
                               <Badge 
                                 variant={
-                                  receivable.transaction?.type === 'sale' ? 'default' :
-                                  receivable.transaction?.type === 'sale_return' ? 'destructive' :
+                                  receivable.transaction?.type === 'sale' || receivable.transaction?.type === 'dispatch_sale' ? 'default' :
+                                  receivable.transaction?.type === 'sale_return' || receivable.transaction?.type === 'dispatch_sale_return' ? 'destructive' :
                                   receivable.transaction?.type === 'advance_sale_inventory' ? 'outline' :
                                   receivable.transaction?.type === 'advance_sale_payment' ? 'secondary' :
                                   receivable.transaction?.type === 'receive_able' ? 'default' :

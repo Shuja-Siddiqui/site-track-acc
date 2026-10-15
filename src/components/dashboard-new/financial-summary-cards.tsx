@@ -47,12 +47,14 @@ interface Transaction {
 const AP_FREIGHT_TYPES = new Set([
   "purchase",
   "advance_purchase_inventory",
+  "dispatch_purchase",
   "payable_advance",
 ]);
 const AP_PAYMENT_TYPES = new Set(["pay_able"]);
 const AR_FREIGHT_TYPES = new Set([
   "sale",
   "advance_sale_inventory",
+  "dispatch_sale",
   "receivable_advance",
 ]);
 const AR_RECEIPT_TYPES = new Set(["receive_able"]);

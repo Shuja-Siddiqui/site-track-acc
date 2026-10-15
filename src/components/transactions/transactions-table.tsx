@@ -166,6 +166,13 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       'lost_and_damage': 'Lost and Damage',
       'pay_able': 'Payable',
       'receive_able': 'Receivable',
+      'dispatch_purchase': 'Dispatch Purchase',
+      'dispatch_sale': 'Dispatch Sale',
+      'dispatch_purchase_return': 'Dispatch Purchase Return',
+      'dispatch_sale_return': 'Dispatch Sale Return',
+      'dispatch_freight_settlement': 'Dispatch Freight Settlement',
+      'dispatch_outbound_freight_settlement': 'Dispatch Outbound Freight',
+      'dispatch_return_freight_settlement': 'Dispatch Return Freight',
     };
     return typeMap[type] || type;
   };
@@ -202,6 +209,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       'lost_and_damage': 'bg-red-50 border-red-200 text-red-800 hover:bg-red-100',
       'pay_able': 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100',
       'receive_able': 'bg-pink-50 border-pink-200 text-pink-800 hover:bg-pink-100',
+      'dispatch_purchase': 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100',
+      'dispatch_sale': 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100',
+      'dispatch_purchase_return': 'bg-violet-50 border-violet-200 text-violet-800 hover:bg-violet-100',
+      'dispatch_sale_return': 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100',
     };
     return colorMap[type] || 'bg-gray-50 border-gray-200 text-gray-800 hover:bg-gray-100';
   };
@@ -227,6 +238,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       'lost_and_damage': 'bg-red-600 text-white border-red-600 hover:bg-red-700',
       'pay_able': 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700',
       'receive_able': 'bg-pink-600 text-white border-pink-600 hover:bg-pink-700',
+      'dispatch_purchase': 'bg-violet-600 text-white border-violet-600 hover:bg-violet-700',
+      'dispatch_sale': 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700',
+      'dispatch_purchase_return': 'bg-violet-600 text-white border-violet-600 hover:bg-violet-700',
+      'dispatch_sale_return': 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700',
     };
     return colorMap[type] || 'bg-gray-600 text-white border-gray-600 hover:bg-gray-700';
   };
@@ -252,6 +267,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       'lost_and_damage': '❌',
       'pay_able': '📤',
       'receive_able': '📥',
+      'dispatch_purchase': '🚚',
+      'dispatch_sale': '🚚',
+      'dispatch_purchase_return': '↩️',
+      'dispatch_sale_return': '↩️',
     };
     return iconMap[type] || '📄';
   };
@@ -474,10 +493,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                           <CopyableId id={transaction.id} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                          {(transaction.type === 'sale' || transaction.type === 'advance_sale_inventory' || transaction.type === 'advance_sale_payment') && (
+                          {(transaction.type === 'sale' || transaction.type === 'advance_sale_inventory' || transaction.type === 'dispatch_sale' || transaction.type === 'advance_sale_payment') && (
                             transaction.sale_invoice_number || transaction.receipt_invoice_number || '-'
                           )}
-                          {!(transaction.type === 'sale' || transaction.type === 'advance_sale_inventory' || transaction.type === 'advance_sale_payment') && '-'}
+                          {!(transaction.type === 'sale' || transaction.type === 'advance_sale_inventory' || transaction.type === 'dispatch_sale' || transaction.type === 'advance_sale_payment') && '-'}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm">
                           <div className="flex items-center space-x-2">
