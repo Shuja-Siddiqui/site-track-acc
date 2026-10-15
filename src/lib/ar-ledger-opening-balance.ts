@@ -13,6 +13,8 @@ const AP_SIDE_TYPES = new Set([
   "PURCHASE",
   "advance_purchase_inventory",
   "purchase_return",
+  "dispatch_purchase",
+  "dispatch_purchase_return",
   "payable_advance",
   "advance_purchase_payment",
   "pay_able",
@@ -37,7 +39,8 @@ export function getArLedgerDebitCredit(tx: any): { debit: number; credit: number
     tx.type === "SALE" ||
     tx.type === "receivable_advance" ||
     tx.type === "advance_sale_inventory" ||
-    tx.type === "advance_sale_payment"
+    tx.type === "advance_sale_payment" ||
+    tx.type === "dispatch_sale"
   ) {
     const invoiceTotal = Number(tx.total_amount ?? 0) || 0;
     const paid = Number(tx.paid_amount ?? 0) || 0;
@@ -57,7 +60,7 @@ export function getArLedgerDebitCredit(tx: any): { debit: number; credit: number
   } else if (tx.type === "pay_able_client") {
     debit = Number(tx.paid_amount ?? 0) || 0;
     credit = 0;
-  } else if (tx.type === "sale_return") {
+  } else if (tx.type === "sale_return" || tx.type === "dispatch_sale_return") {
     const returnAmount = Number(tx.total_amount ?? 0) || 0;
     const paidAmount = Number(tx.paid_amount ?? 0) || 0;
     debit = -returnAmount;
@@ -146,7 +149,13 @@ export function attachDispatchPurchaseFreightToSales<T extends Record<string, an
 ): T[] {
   // Vendor- or company-paid dispatch freight is billed back to the client (not client-paid).
   const purchases = transactions.filter((t) => {
-    if (t.type !== "advance_purchase_inventory" && t.type !== "purchase") return false;
+    if (
+      t.type !== "advance_purchase_inventory" &&
+      t.type !== "purchase" &&
+      t.type !== "dispatch_purchase"
+    ) {
+      return false;
+    }
     if (t.stock_destination !== "client") return false;
     const freightAmount = Number(t.freight_amount ?? 0) || 0;
     if (freightAmount <= 0) return false;
@@ -157,7 +166,13 @@ export function attachDispatchPurchaseFreightToSales<T extends Record<string, an
 
   return transactions.map((tx) => {
     if (!isArLedgerTransaction(tx)) return tx;
-    if (tx.type !== "sale" && tx.type !== "advance_sale_inventory") return tx;
+    if (
+      tx.type !== "sale" &&
+      tx.type !== "advance_sale_inventory" &&
+      tx.type !== "dispatch_sale"
+    ) {
+      return tx;
+    }
     if ((Number(tx.freight_amount ?? 0) || 0) > 0) return tx;
 
     const saleTime = new Date(tx.created_at || tx.date || 0).getTime();

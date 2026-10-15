@@ -89,6 +89,7 @@ export function AccountPayableLedgerTable({
         tx.type === "Purchase" ||
         tx.type === "PURCHASE" ||
         tx.type === "advance_purchase_inventory" ||
+        tx.type === "dispatch_purchase" ||
         tx.type === "payable_advance" ||
         tx.type === "advance_purchase_payment" // Advance payment to vendor
       ) {
@@ -121,7 +122,7 @@ export function AccountPayableLedgerTable({
         const receiptAmount = Number(tx.paid_amount ?? 0) || 0;
         debit = -(receiptAmount); // Negative of paid_amount
         credit = 0;
-      } else if (tx.type === "purchase_return") {
+      } else if (tx.type === "purchase_return" || tx.type === "dispatch_purchase_return") {
         // Purchase return transaction:
         // NEW RULES: Debit = -(paid_amount), Credit = -(total_amount)
         // This shows reversal of the original purchase transaction
@@ -227,7 +228,8 @@ export function AccountPayableLedgerTable({
       tx.type === 'Purchase' || 
       tx.type === 'PURCHASE' ||
       tx.type === 'payable_advance' ||
-      tx.type === 'advance_purchase_inventory'
+      tx.type === 'advance_purchase_inventory' ||
+      tx.type === 'dispatch_purchase'
     ) {
       return `P# ${tx.id.substring(0, 6).toUpperCase()}`;
     } else if (
@@ -238,7 +240,7 @@ export function AccountPayableLedgerTable({
       return `B#${tx.id.substring(0, 5).toUpperCase()}`;
     } else if (tx.type === 'receive_able_vendor') {
       return `RC${tx.id.substring(0, 5).toUpperCase()}`;
-    } else if (tx.type === 'purchase_return') {
+    } else if (tx.type === 'purchase_return' || tx.type === 'dispatch_purchase_return') {
       return `PR${tx.id.substring(0, 4).toUpperCase()}`;
     }
     return tx.id.substring(0, 8).toUpperCase();
@@ -255,6 +257,8 @@ export function AccountPayableLedgerTable({
       return 'Advance Payable';
     } else if (tx.type === 'advance_purchase_inventory') {
       return 'Advance Purchase';
+    } else if (tx.type === 'dispatch_purchase') {
+      return 'Dispatch Purchase';
     } else if (tx.type === 'advance_purchase_payment') {
       return 'Advance Payment to Vendor';
     } else if (tx.type === 'pay_able' || tx.type === 'advance_account_payable_payment') {
@@ -263,6 +267,8 @@ export function AccountPayableLedgerTable({
       return 'Received from vendor';
     } else if (tx.type === 'purchase_return') {
       return 'Purchase Return';
+    } else if (tx.type === 'dispatch_purchase_return') {
+      return 'Dispatch Purchase Return';
     }
     return '-';
   };
@@ -380,7 +386,7 @@ export function AccountPayableLedgerTable({
                             if (row.rowKind === "freight") {
                               return row.debit > 0 ? formatCurrency(row.debit) : "-";
                             }
-                            if (row.type === "purchase_return") {
+                            if (row.type === "purchase_return" || row.type === "dispatch_purchase_return") {
                               const paidAmount = Number(row.paid_amount ?? 0) || 0;
                               if (paidAmount === 0) return "-";
                               return formatCurrencyWithSign(Math.abs(row.debit), true);
@@ -398,7 +404,7 @@ export function AccountPayableLedgerTable({
                             if (row.rowKind === "freight") {
                               return row.credit > 0 ? formatCurrency(row.credit) : "-";
                             }
-                            if (row.type === "purchase_return") {
+                            if (row.type === "purchase_return" || row.type === "dispatch_purchase_return") {
                               const totalAmount = Number(row.total_amount ?? 0) || 0;
                               if (totalAmount === 0) return "-";
                               return formatCurrencyWithSign(Math.abs(row.credit), true);
@@ -486,7 +492,7 @@ export function AccountPayableLedgerTable({
                             if (row.rowKind === "freight") {
                               return row.debit > 0 ? formatCurrency(row.debit) : "-";
                             }
-                            if (row.type === "purchase_return") {
+                            if (row.type === "purchase_return" || row.type === "dispatch_purchase_return") {
                               const paidAmount = Number(row.paid_amount ?? 0) || 0;
                               if (paidAmount === 0) return "-";
                               return formatCurrencyWithSign(Math.abs(row.debit), true);
@@ -507,7 +513,7 @@ export function AccountPayableLedgerTable({
                             if (row.rowKind === "freight") {
                               return row.credit > 0 ? formatCurrency(row.credit) : "-";
                             }
-                            if (row.type === "purchase_return") {
+                            if (row.type === "purchase_return" || row.type === "dispatch_purchase_return") {
                               const totalAmount = Number(row.total_amount ?? 0) || 0;
                               if (totalAmount === 0) return "-";
                               return formatCurrencyWithSign(Math.abs(row.credit), true);

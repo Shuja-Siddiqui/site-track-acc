@@ -210,7 +210,8 @@ export default function AccountReceivableLedger() {
       if (
         tx.type === 'sale' ||
         tx.type === 'receivable_advance' ||
-        tx.type === 'advance_sale_inventory'
+        tx.type === 'advance_sale_inventory' ||
+        tx.type === 'dispatch_sale'
       ) {
         return `S# ${tx.id.substring(0, 6).toUpperCase()}`;
       } else if (
@@ -220,7 +221,10 @@ export default function AccountReceivableLedger() {
         return `RV${tx.id.substring(0, 5).toUpperCase()}`;
       } else if (tx.type === 'pay_able_client') {
         return `PY${tx.id.substring(0, 5).toUpperCase()}`;
-      } else if (tx.type === 'sale_return') {
+      } else if (
+        tx.type === 'sale_return' ||
+        tx.type === 'dispatch_sale_return'
+      ) {
         return `CN${tx.id.substring(0, 4).toUpperCase()}`;
       }
       return tx.id.substring(0, 8).toUpperCase();
@@ -230,8 +234,12 @@ export default function AccountReceivableLedger() {
       if (tx.description) {
         return tx.description;
       }
-      if (tx.type === 'sale' || tx.type === 'advance_sale_inventory') {
-        return 'Sold goods';
+      if (
+        tx.type === 'sale' ||
+        tx.type === 'advance_sale_inventory' ||
+        tx.type === 'dispatch_sale'
+      ) {
+        return tx.type === 'dispatch_sale' ? 'Dispatch Sale' : 'Sold goods';
       } else if (tx.type === 'receivable_advance') {
         return 'Advance Receivable';
       } else if (tx.type === 'advance_sale_payment') {
@@ -240,7 +248,10 @@ export default function AccountReceivableLedger() {
         return 'Client paid';
       } else if (tx.type === 'pay_able_client') {
         return 'Paid client';
-      } else if (tx.type === 'sale_return') {
+      } else if (
+        tx.type === 'sale_return' ||
+        tx.type === 'dispatch_sale_return'
+      ) {
         return 'Client returned goods';
       }
       return '-';
@@ -432,7 +443,8 @@ export default function AccountReceivableLedger() {
                   row.rowKind === 'freight'
                     ? (row.debit > 0 ? formatCurrency(row.debit) : "-")
                     :
-                  row.type === "sale_return" 
+                  row.type === "sale_return" ||
+                  row.type === "dispatch_sale_return" 
                     ? (() => {
                         const totalAmount = Number((row as any).total_amount ?? 0);
                         if (!totalAmount || totalAmount === 0) return "-";
@@ -444,7 +456,8 @@ export default function AccountReceivableLedger() {
                   row.rowKind === 'freight'
                     ? (row.credit > 0 ? formatCurrency(row.credit) : "-")
                     :
-                  row.type === "sale_return" 
+                  row.type === "sale_return" ||
+                  row.type === "dispatch_sale_return" 
                     ? (() => {
                         const paidAmount = Number((row as any).paid_amount ?? 0);
                         if (!paidAmount || paidAmount === 0) return "-";
