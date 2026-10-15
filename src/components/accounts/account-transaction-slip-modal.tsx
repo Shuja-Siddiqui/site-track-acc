@@ -58,6 +58,7 @@ const TYPE_LABELS: Record<string, string> = {
   pay_able: "Payment",
   receive_able: "Receipt",
   freight_paid: "Freight Paid",
+  freight_recovered: "Freight Recovered",
   payroll: "Payroll",
   fixed_utility: "Utility",
   fixed_expense: "Fixed Expense",
@@ -118,6 +119,7 @@ function moneyDirection(
   if (tx.type === "receive_able" && isDest) return "in";
   if (tx.type === "pay_able" && isSource) return "out";
   if (tx.type === "freight_paid" && isSource) return "out";
+  if (tx.type === "freight_recovered" && isDest) return "in";
 
   if (isDest && !isSource) return "in";
   if (isSource && !isDest) return "out";

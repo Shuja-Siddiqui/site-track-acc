@@ -53,6 +53,7 @@ import { cn, scrollFormToTop } from "@/lib/utils";
 import {
   encodeFreightPayer,
   getFreightPayerLabel,
+  shouldBillDispatchFreightToClient,
   type FreightPayer,
 } from "@/lib/freight-payer";
 
@@ -856,13 +857,16 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   const [pendingProductsPayload, setPendingProductsPayload] = useState<any[]>([]);
   const [pendingDisplayItems, setPendingDisplayItems] = useState<SaleItem[]>([]);
 
+  /** Remaining = goods − paid + freight when client owes it (company / unpaid). Client-paid freight stays off remaining. */
   const calculateRemainingWithFreight = (
     baseTotal: number,
     paidAmount: number,
     freightAmount: number,
-    freightPaid: boolean
+    payer: FreightPayer | SaleFreightPayer | null
   ) => {
-    return (baseTotal - paidAmount) + (freightPaid ? 0 : freightAmount);
+    const billFreight =
+      freightAmount > 0 && shouldBillDispatchFreightToClient(payer);
+    return baseTotal - paidAmount + (billFreight ? freightAmount : 0);
   };
 
   const { data: productsResponse } = useQuery({
@@ -1185,7 +1189,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       calculatedTotal,
       advancePayment,
       freightAmount,
-      freightPaid
+      hideSaleFreightBox ? null : freightPayer
     );
     processedData.remaining_payment = calculatedRemaining.toFixed(2);
     
@@ -1615,12 +1619,11 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     const freightAmount = hideSaleFreightBox
       ? 0
       : parseFloat(form.getValues('freight_amount') || '0');
-    const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
     const remaining = calculateRemainingWithFreight(
       total,
       enteredAmount,
       freightAmount,
-      freightPaid
+      hideSaleFreightBox ? null : freightPayer
     );
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
@@ -1633,12 +1636,11 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     const freightAmount = hideSaleFreightBox
       ? 0
       : parseFloat(form.getValues('freight_amount') || '0');
-    const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
     const remaining = calculateRemainingWithFreight(
       calculatedTotal,
       enteredAmount,
       freightAmount,
-      freightPaid
+      hideSaleFreightBox ? null : freightPayer
     );
     setRemainingPayment(remaining);
     form.setValue('remaining_payment', remaining.toFixed(2));
@@ -1921,7 +1923,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                       calculatedTotal,
                       enteredAmount,
                       freightAmount,
-                      encoded.freight_paid
+                      payer
                     );
                     setRemainingPayment(remaining);
                     form.setValue("remaining_payment", remaining.toFixed(2));
@@ -1967,7 +1969,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                             calculatedTotal,
                             enteredAmount,
                             freightAmount,
-                            freightPaid
+                            freightPayer
                           );
                           setRemainingPayment(remaining);
                           form.setValue('remaining_payment', remaining.toFixed(2));
@@ -2013,12 +2015,11 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
                             field.onChange(value);
                             const enteredAmount = parseFloat(value) || 0;
                             const freightAmount = parseFloat(form.getValues("freight_amount") || "0");
-                            const freightPaid = encodeFreightPayer(freightPayer).freight_paid;
                             const remaining = calculateRemainingWithFreight(
                               calculatedTotal,
                               enteredAmount,
                               hideSaleFreightBox ? 0 : freightAmount,
-                              freightPaid
+                              hideSaleFreightBox ? null : freightPayer
                             );
                             setRemainingPayment(remaining);
                             form.setValue("remaining_payment", remaining.toFixed(2));

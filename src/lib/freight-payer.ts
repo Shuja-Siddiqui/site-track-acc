@@ -54,7 +54,7 @@ export function getSaleFreightPayerLabel(payer: FreightPayer | null): string {
 export function getSaleFreightPayerDescription(payer: FreightPayer | null): string {
   if (!payer) return "";
   if (payer === "company") {
-    return "Company paid freight from cash/bank";
+    return "Company paid freight from cash/bank — client owes reimbursement (in remaining)";
   }
   if (payer === "client") {
     return "Client paid the transporter directly — freight not on your books";

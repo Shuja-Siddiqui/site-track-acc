@@ -4,6 +4,7 @@ import {
   getDispatchFreightSettlementArDebitCredit,
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 /** Purchase / AP-side types that may be tagged to an AR site for filters only. */
 const AP_SIDE_TYPES = new Set([
@@ -71,24 +72,67 @@ export function getArLedgerDebitCredit(tx: any): { debit: number; credit: number
   return { debit, credit };
 }
 
-/** Freight on sales only — purchase freight belongs on AP ledger. */
+/**
+ * Freight on sales only — purchase freight belongs on AP ledger.
+ *
+ * Payer rules (same as freight-payer.ts):
+ * - unpaid / vendor: client owes freight → debit only ("Freight Remaining")
+ * - company (paid + source): company paid carrier; client still reimburses → debit only
+ *   (reimbursement lands as credit via sale paid_amount / receipts — do NOT net-zero here)
+ * - client (paid, no source): client paid transporter → debit+credit net zero (not on AR)
+ */
 export function getArFreightDebitCredit(tx: any): {
   freightDebit: number;
   freightCredit: number;
   freightAmount: number;
   freightPaid: boolean;
+  /** Short label for the freight sub-row */
+  freightLabel: string;
 } | null {
   if (!isArLedgerTransaction(tx)) return null;
   // Settlements never expand freight_amount as a Freight Remaining sub-row.
   if (isDispatchFreightSettlementType(tx.type)) return null;
   const freightAmount = Number(tx.freight_amount ?? 0) || 0;
   if (freightAmount <= 0) return null;
-  const freightPaid = tx.freight_paid === true;
+
+  const payer = decodeFreightPayer(tx);
+
+  // Client paid transporter directly — net zero on AR (not billed).
+  if (payer === "client") {
+    return {
+      freightAmount,
+      freightPaid: true,
+      freightDebit: freightAmount,
+      freightCredit: freightAmount,
+      freightLabel: `Freight Paid by client (${freightAmount.toFixed(2)})`,
+    };
+  }
+
+  // Company paid carrier: still bill client for reimbursement (debit only).
+  // Reimbursement credits come from sale paid_amount / receipts — do not net-zero here.
+  if (payer === "company") {
+    const goods = Number(tx.total_amount ?? 0) || 0;
+    const paid = Number(tx.paid_amount ?? 0) || 0;
+    // Same-moment recovery: paid covered goods + freight on this invoice
+    const recoveredWithSale = paid >= goods + freightAmount - 0.02;
+    return {
+      freightAmount,
+      freightPaid: true,
+      freightDebit: freightAmount,
+      freightCredit: 0,
+      freightLabel: recoveredWithSale
+        ? `Freight (company paid — recovered with sale) (${freightAmount.toFixed(2)})`
+        : `Freight (company paid — due from client) (${freightAmount.toFixed(2)})`,
+    };
+  }
+
+  // Unpaid / vendor-billed on sale → Freight Remaining
   return {
     freightAmount,
-    freightPaid,
+    freightPaid: false,
     freightDebit: freightAmount,
-    freightCredit: freightPaid ? freightAmount : 0,
+    freightCredit: 0,
+    freightLabel: `Freight Remaining (${freightAmount.toFixed(2)})`,
   };
 }
 
@@ -164,8 +208,10 @@ export function computeArOpeningBalanceFromTransactions(
     openingBalance += debit - credit;
 
     const freight = getArFreightDebitCredit(tx);
-    if (freight && !freight.freightPaid) {
-      openingBalance += freight.freightAmount;
+    if (freight) {
+      // Same rule as on-screen rows: balance += debit - credit
+      // (company-paid freight is debit-only so reimbursement in paid_amount nets correctly)
+      openingBalance += freight.freightDebit - freight.freightCredit;
     }
   });
 

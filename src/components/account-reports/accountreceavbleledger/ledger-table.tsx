@@ -104,9 +104,11 @@ export function AccountReceivableLedgerTable({
                     rowKind: "freight",
                     parentId: tx.id,
                     date: tx.date,
-                    description: freight.freightPaid
-                        ? `Freight Paid (${freight.freightAmount.toFixed(2)})`
-                        : `Freight Remaining (${freight.freightAmount.toFixed(2)})`,
+                    description:
+                        freight.freightLabel ||
+                        (freight.freightPaid
+                            ? `Freight Paid (${freight.freightAmount.toFixed(2)})`
+                            : `Freight Remaining (${freight.freightAmount.toFixed(2)})`),
                     debit: freight.freightDebit,
                     credit: freight.freightCredit,
                     balance: running,

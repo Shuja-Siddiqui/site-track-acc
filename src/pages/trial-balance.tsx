@@ -28,6 +28,8 @@ interface TrialBalanceData {
     accountReceivablesNegative: Array<{ id: string; name: string; balance: number }>;
     capital: number;
     salesRevenue: number;
+    /** Unpaid sale freight billed to client with no matching freight expense */
+    freightBilledIncome?: number;
     total: number;
   };
   difference: number;
@@ -372,6 +374,22 @@ export default function TrialBalance() {
                       <td className="p-2 pl-6">Sales Revenue</td>
                       <td className="text-right p-2">-</td>
                       <td className="text-right p-2">{formatCurrency(trialBalance.credit.salesRevenue)}</td>
+                    </tr>
+                  )}
+
+                  {/* Freight billed to client (unpaid on sale, no company/vendor expense to recover) */}
+                  {trialBalance && Number(trialBalance.credit.freightBilledIncome || 0) > 0 && (
+                    <tr className="border-b">
+                      <td className="p-2 pl-6">
+                        Freight Billed Income
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          Unpaid sale freight on AR (no matching freight expense)
+                        </span>
+                      </td>
+                      <td className="text-right p-2">-</td>
+                      <td className="text-right p-2">
+                        {formatCurrency(Number(trialBalance.credit.freightBilledIncome || 0))}
+                      </td>
                     </tr>
                   )}
 

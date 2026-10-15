@@ -47,8 +47,8 @@ interface Transaction {
   payment_invoice_number?: string | null;
   receipt_invoice_number?: string | null;
   sale_invoice_number?: string | null;
-  /** Synthetic freight cash-out row from purchase/sale */
-  row_kind?: "primary" | "freight";
+  /** Synthetic freight cash rows from purchase/sale */
+  row_kind?: "primary" | "freight" | "freight_recovered";
   row_key?: string;
   parent_transaction_id?: string;
   freight_amount?: string | number | null;
@@ -66,6 +66,8 @@ export default function AccountDetail() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
+  /** API returns oldest→newest; newest flips the list for table view */
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
@@ -90,9 +92,9 @@ export default function AccountDetail() {
   const account = accountResponse?.data;
   const transactions = transactionsResponse?.data || [];
 
-  // Filter transactions based on search term and type
+  // Filter + sort for table view (balances on each row stay correct either way)
   const filteredTransactions = useMemo(() => {
-    return transactions.filter((transaction) => {
+    const filtered = transactions.filter((transaction) => {
       const matchesSearch = searchTerm === "" || 
         transaction.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (transaction.description && transaction.description.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -104,7 +106,9 @@ export default function AccountDetail() {
       
       return matchesSearch && matchesType;
     });
-  }, [transactions, searchTerm, typeFilter]);
+    // API is oldest→newest; reverse for newest-first table view
+    return sortOrder === "newest" ? [...filtered].reverse() : filtered;
+  }, [transactions, searchTerm, typeFilter, sortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -169,6 +173,7 @@ export default function AccountDetail() {
       'pay_able': 'bg-orange-50 border-orange-200 text-orange-900',
       'receive_able': 'bg-teal-50 border-teal-200 text-teal-900',
       'freight_paid': 'bg-sky-50 border-sky-200 text-sky-800',
+      'freight_recovered': 'bg-emerald-50 border-emerald-200 text-emerald-800',
       'payroll': 'bg-slate-50 border-slate-200 text-slate-800',
       'fixed_expense': 'bg-stone-50 border-stone-200 text-stone-800',
       'fixed_utility': 'bg-zinc-50 border-zinc-200 text-zinc-800',
@@ -199,6 +204,7 @@ export default function AccountDetail() {
       'pay_able': 'bg-rose-100 text-rose-800 border-rose-200',
       'receive_able': 'bg-pink-100 text-pink-800 border-pink-200',
       'freight_paid': 'bg-sky-100 text-sky-800 border-sky-200',
+      'freight_recovered': 'bg-emerald-100 text-emerald-800 border-emerald-200',
       'payroll': 'bg-slate-100 text-slate-800 border-slate-200',
       'fixed_expense': 'bg-stone-100 text-stone-800 border-stone-200',
       'fixed_utility': 'bg-zinc-100 text-zinc-800 border-zinc-200',
@@ -229,6 +235,7 @@ export default function AccountDetail() {
       pay_able: "📤",
       receive_able: "📥",
       freight_paid: "🚚",
+      freight_recovered: "↩️",
       payroll: "👤",
       fixed_expense: "🏢",
       fixed_utility: "⚡",
@@ -259,6 +266,7 @@ export default function AccountDetail() {
       pay_able: "Payable",
       receive_able: "Receivable",
       freight_paid: "Freight Paid",
+      freight_recovered: "Freight Recovered",
       payroll: "Payroll",
       fixed_expense: "Fixed Expense",
       fixed_utility: "Fixed Utility",
@@ -275,7 +283,12 @@ export default function AccountDetail() {
     const raw = (transaction.description || "").trim();
     if (!raw) return "—";
 
-    if (transaction.type === "freight_paid" || transaction.row_kind === "freight") {
+    if (
+      transaction.type === "freight_paid" ||
+      transaction.type === "freight_recovered" ||
+      transaction.row_kind === "freight" ||
+      transaction.row_kind === "freight_recovered"
+    ) {
       const oneLine = raw.replace(/\s+/g, " ");
       return oneLine.length > 72 ? `${oneLine.slice(0, 72).trimEnd()}…` : oneLine;
     }
@@ -719,12 +732,31 @@ export default function AccountDetail() {
                     <SelectItem value="transfer_out">Transfer Out</SelectItem>
                     <SelectItem value="transfer">Transfer</SelectItem>
                     <SelectItem value="freight_paid">Freight Paid</SelectItem>
+                    <SelectItem value="freight_recovered">Freight Recovered</SelectItem>
+                    <SelectItem value="sale">Sale</SelectItem>
                     <SelectItem value="payroll">Payroll</SelectItem>
                     <SelectItem value="fixed_expense">Fixed Expense</SelectItem>
                     <SelectItem value="fixed_utility">Fixed Utility</SelectItem>
                     <SelectItem value="miscellaneous">Miscellaneous</SelectItem>
                     <SelectItem value="pay_able">Payable</SelectItem>
                     <SelectItem value="receive_able">Receivable</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Select
+                  value={sortOrder}
+                  onValueChange={(value: "newest" | "oldest") => {
+                    setSortOrder(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger data-testid="select-txn-sort-order">
+                    <SelectValue placeholder="Sort order" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="newest">Newest first</SelectItem>
+                    <SelectItem value="oldest">Oldest first</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
