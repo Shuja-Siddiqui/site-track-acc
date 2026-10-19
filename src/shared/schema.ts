@@ -413,6 +413,12 @@ export const batchInventory = pgTable("batch_inventory", {
   available_quantity: decimal("available_quantity", { precision: 15, scale: 2 }).notNull().default("0.00"),
   purchase_price_per_unit: decimal("purchase_price_per_unit", { precision: 15, scale: 2 }).notNull(),
   purchase_total_price: decimal("purchase_total_price", { precision: 15, scale: 2 }).notNull(),
+  /** Line discount per unit (original = purchase_price_per_unit + discount_per_unit). */
+  discount_per_unit: decimal("discount_per_unit", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  /** Purchase freight allocated to this batch, per unit. */
+  freight_per_unit: decimal("freight_per_unit", { precision: 15, scale: 4 }).default("0.00").notNull(),
+  /** Purchase freight allocated to this batch (total). */
+  freight_amount: decimal("freight_amount", { precision: 15, scale: 2 }).default("0.00").notNull(),
   transaction_id: varchar("transaction_id").notNull().references(() => transactions.id),
   purchaser_id: varchar("purchaser_id").references(() => purchasers.id),
   purchase_date: timestamp("purchase_date").notNull(),
@@ -654,6 +660,9 @@ export const insertBatchInventorySchema = createInsertSchema(batchInventory).omi
   available_quantity: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid available quantity format").optional(),
   purchase_price_per_unit: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid purchase price format"),
   purchase_total_price: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid total price format"),
+  discount_per_unit: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid discount per unit format").optional(),
+  freight_per_unit: z.string().regex(/^\d+(\.\d{1,4})?$/, "Invalid freight per unit format").optional(),
+  freight_amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid freight amount format").optional(),
   transaction_id: z.string().min(1, "Transaction ID is required"),
   purchaser_id: z.string().optional().nullable(),
   status: z.enum(["active", "exhausted", "expired"]).optional(),
