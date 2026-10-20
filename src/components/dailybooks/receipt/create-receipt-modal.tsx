@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -56,6 +57,8 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const [selectionType, setSelectionType] = useState<SelectionType>(null);
   const [comboboxOpen, setComboboxOpen] = useState(false);
   const [clientAgencyFilter, setClientAgencyFilter] = useState<string>("");
+  /** When true, client receipt clears unpaid freight on invoices before goods. */
+  const [clearFreightFirst, setClearFreightFirst] = useState(false);
 
   // Tear down nested portals before Dialog unmounts — avoids Radix removeChild / focus crashes.
   useEffect(() => {
@@ -65,6 +68,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       setPendingReceiptData(null);
       setPendingEntity(null);
       setPendingDestinationAccount(null);
+      setClearFreightFirst(false);
     }
   }, [isOpen]);
 
@@ -172,10 +176,14 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const selectedEntity = allOptions.find(opt => opt.id === selectedEntityId);
 
   const createReceiptMutation = useMutation({
-    mutationFn: async (data: InsertTransaction) => {
+    mutationFn: async (payload: {
+      data: InsertTransaction;
+      clearFreightFirst: boolean;
+    }) => {
       const processedData = {
-        ...data,
-        date: data.date ? new Date(data.date).toISOString() : undefined,
+        ...payload.data,
+        date: payload.data.date ? new Date(payload.data.date).toISOString() : undefined,
+        clear_freight_first: payload.clearFreightFirst,
       };
       
       const foreignKeyFields = [
@@ -212,6 +220,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
         account_payable_id: "",
         destination_account_id: "",
       });
+      setClearFreightFirst(false);
       setIsConfirmOpen(false);
       setPendingReceiptData(null);
       setPendingEntity(null);
@@ -235,7 +244,13 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
 
   const handleConfirmReceipt = () => {
     if (pendingReceiptData) {
-      createReceiptMutation.mutate(pendingReceiptData);
+      createReceiptMutation.mutate({
+        data: pendingReceiptData,
+        clearFreightFirst:
+          selectionType === "client" && unpaidFreightFromSales > 0
+            ? clearFreightFirst
+            : false,
+      });
     }
   };
 
@@ -345,7 +360,8 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   const handleEntitySelect = (entity: ClientOrVendor) => {
     setSelectionType(entity.type);
     setComboboxOpen(false);
-    
+    setClearFreightFirst(false);
+
     if (entity.type === 'client') {
       form.setValue('account_receivable_id', entity.id);
       form.setValue('account_payable_id', '');
@@ -370,7 +386,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
     queryFn: () =>
       apiRequest(
         "GET",
-        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory,dispatch_return_freight_settlement,dispatch_outbound_freight_settlement`
+        `/api/transactions?account_receivable_id=${selectedClientId}&type=sale,advance_sale_inventory,dispatch_sale,dispatch_return_freight_settlement,dispatch_outbound_freight_settlement`
       ),
     enabled: !!selectedClientId && isOpen,
   });
@@ -676,16 +692,27 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
             </div>
 
             {selectionType === "client" && selectedClientId && unpaidFreightFromSales > 0 && (
-              <div className="rounded-md border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-900 px-3 py-2 text-sm space-y-1">
-                <div className="flex justify-between gap-2 text-amber-900 dark:text-amber-100">
+              <div className="rounded-md border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-900 px-3 py-2 space-y-2">
+                <div className="flex justify-between gap-2 text-sm text-amber-900 dark:text-amber-100">
                   <span className="font-medium">Freight client owes you</span>
                   <span className="font-semibold tabular-nums">
                     {formatCurrency(unpaidFreightFromSales)}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Remaining freight after prior receipts (collected freight is subtracted). Included in AR balance above.
-                </p>
+                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={clearFreightFirst}
+                    onCheckedChange={(v) => setClearFreightFirst(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="font-medium">Clear unpaid freight first</span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      On: receipt settles freight on oldest invoices, then goods.
+                      Off: receipt goes to goods first (leave freight unpaid).
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
 
@@ -779,6 +806,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
         setPendingEntity(null);
         setPendingDestinationAccount(null);
         setSelectionType(null);
+        setClearFreightFirst(false);
         form.reset({
           type: "receive_able",
           total_amount: "",
@@ -860,6 +888,14 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                     </span>
                   </div>
                 )}
+                {selectionType === "client" && unpaidFreightFromSales > 0 && (
+                  <div className="flex justify-between">
+                    <span className="font-medium text-muted-foreground">Freight first:</span>
+                    <span className="font-semibold">
+                      {clearFreightFirst ? "Yes — freight then goods" : "No — goods first"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {pendingReceiptData.description && (
@@ -881,6 +917,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                 setPendingEntity(null);
                 setPendingDestinationAccount(null);
                 setSelectionType(null);
+                setClearFreightFirst(false);
                 form.reset({
                   type: "receive_able",
                   total_amount: "",

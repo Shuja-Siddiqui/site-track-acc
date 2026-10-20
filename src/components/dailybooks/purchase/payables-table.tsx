@@ -486,7 +486,7 @@ export function PayablesTable({
                   <Table className="table-fixed w-full">
                     <TableHeader>
                       <TableRow className="bg-muted/50">
-                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[100px] min-w-[100px]">
+                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[220px] min-w-[220px]">
                           Type
                         </TableHead>
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[150px] min-w-[150px]">
@@ -557,7 +557,7 @@ export function PayablesTable({
                                     payable.type === 'advance_sale_inventory' ? 'outline' :
                                     'default'
                                   }
-                                  className="text-[10px] px-1.5 py-0.5"
+                                  className="text-[10px] px-1.5 py-0.5 max-w-full"
                                 >
                                   {payable.type === 'purchase' ? 'Purchase' :
                                    payable.type === 'dispatch_purchase' ? 'Dispatch Purchase' :
