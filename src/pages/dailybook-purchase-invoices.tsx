@@ -106,10 +106,8 @@ export default function DailyBookPurchaseInvoices() {
     queryKey: ['/api/transactions', 'purchase', filters, page, pageSize],
     queryFn: async () => {
       const params = new URLSearchParams();
-      // Include purchase-related transaction types (excluding advance_purchase_payment which is now on payments page)
-      params.append('type', 'purchase,purchase_return,advance_purchase_inventory');
-      // Warehouse stock only — client dispatch has its own dailybook tab
-      params.append('stock_destination', 'warehouse');
+      // Purchase + client-dispatch purchase/return (advance_purchase_payment is on payments page)
+      params.append('type', 'purchase,purchase_return,advance_purchase_inventory,dispatch_purchase,dispatch_purchase_return');
       if (filters.account_payable_id) params.append('account_payable_id', filters.account_payable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);
@@ -167,9 +165,8 @@ export default function DailyBookPurchaseInvoices() {
     queryKey: ['/api/transactions/stats', 'purchase', filters],
     queryFn: async () => {
       const params = new URLSearchParams();
-      // Include purchase-related transaction types (excluding advance_purchase_payment which is now on payments page)
-      params.append('type', 'purchase,purchase_return,advance_purchase_inventory');
-      params.append('stock_destination', 'warehouse');
+      // Purchase + client-dispatch purchase/return (advance_purchase_payment is on payments page)
+      params.append('type', 'purchase,purchase_return,advance_purchase_inventory,dispatch_purchase,dispatch_purchase_return');
       if (filters.account_payable_id) params.append('account_payable_id', filters.account_payable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);

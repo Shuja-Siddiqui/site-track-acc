@@ -124,12 +124,16 @@ function typeLabel(type?: string) {
   switch (type) {
     case "sale":
       return "Sale";
+    case "dispatch_sale":
+      return "Dispatch Sale";
     case "advance_sale_payment":
       return "Advance Payment";
     case "advance_sale_inventory":
       return "Advance Sale";
     case "sale_return":
       return "Sale Return";
+    case "dispatch_sale_return":
+      return "Dispatch Sale Return";
     case "receive_able":
       return "Receipt";
     case "receive_able_vendor":
@@ -300,12 +304,16 @@ export function ReceivableInvoiceViewModal({
     switch (transactionType) {
       case "sale":
         return "Sale Invoice";
+      case "dispatch_sale":
+        return "Dispatch Sale Invoice";
       case "advance_sale_payment":
         return "Advance Payment Receipt";
       case "advance_sale_inventory":
         return "Advance Sale Invoice";
       case "sale_return":
         return "Sale Return Invoice";
+      case "dispatch_sale_return":
+        return "Dispatch Sale Return Invoice";
       case "receive_able":
         return "Receipt Invoice";
       case "receive_able_vendor":

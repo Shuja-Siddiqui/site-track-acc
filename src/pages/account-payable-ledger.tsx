@@ -229,12 +229,14 @@ export default function AccountPayableLedger() {
           // For A/P: balance = previous + credit - debit
           openingBalance = openingBalance + credit - debit;
 
-          // Freight rule:
-          // - If freight_paid = true -> do NOT affect balance
-          // - If freight_paid = false -> add freight to payable balance
+          // Freight on AP:
+          // - Company-paid (freight_paid + source account): net zero — skip
+          // - Vendor freight: always add credit; pay_able rows settle it (even after freight_paid)
           const freightAmount = Number(tx.freight_amount ?? 0) || 0;
           const freightPaid = tx.freight_paid === true;
-          if (freightAmount > 0 && !freightPaid) {
+          const companyPaidFreight =
+            freightPaid && !!(tx as any).freight_source_account_id;
+          if (freightAmount > 0 && !companyPaidFreight) {
             openingBalance += freightAmount;
           }
         });
@@ -422,11 +424,11 @@ export default function AccountPayableLedger() {
 
       const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
       const freightPaid = (tx as any).freight_paid === true;
+      const companyPaidFreight =
+        freightPaid && !!(tx as any).freight_source_account_id;
       if (freightAmount > 0) {
-        // Print ledger mirrors screen behavior:
-        // - unpaid freight => credit only
-        // - paid freight => debit + credit equal (net zero)
-        const freightDebit = freightPaid ? freightAmount : 0;
+        // Print mirrors screen: company-paid nets zero; vendor freight stays credit-only
+        const freightDebit = companyPaidFreight ? freightAmount : 0;
         const freightCredit = freightAmount;
         running = running + freightCredit - freightDebit;
         rows.push({
@@ -434,7 +436,7 @@ export default function AccountPayableLedger() {
           id: `${tx.id}-freight`,
           rowKind: "freight",
           date: tx.date,
-          description: freightPaid
+          description: companyPaidFreight
             ? `Freight Paid (${freightAmount.toFixed(2)})${
                 (tx as any).freight_source_account_name
                   ? ` — ${(tx as any).freight_source_account_name}${
@@ -444,7 +446,9 @@ export default function AccountPayableLedger() {
                     }`
                   : ""
               }`
-            : `Freight Remaining (${freightAmount.toFixed(2)})`,
+            : freightPaid
+              ? `Freight (${freightAmount.toFixed(2)}) — settled via payment`
+              : `Freight Remaining (${freightAmount.toFixed(2)})`,
           debit: freightDebit,
           credit: freightCredit,
           balance: running,

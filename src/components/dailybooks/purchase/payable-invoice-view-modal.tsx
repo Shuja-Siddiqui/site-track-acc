@@ -114,12 +114,16 @@ function typeLabel(type?: string) {
   switch (type) {
     case "purchase":
       return "Purchase";
+    case "dispatch_purchase":
+      return "Dispatch Purchase";
     case "advance_purchase_payment":
       return "Advance Payment";
     case "advance_purchase_inventory":
       return "Advance Inventory";
     case "purchase_return":
       return "Purchase Return";
+    case "dispatch_purchase_return":
+      return "Dispatch Purchase Return";
     default:
       return type || "Purchase";
   }
@@ -280,12 +284,16 @@ export function PayableInvoiceViewModal({
     switch (transactionType) {
       case "purchase":
         return "Purchase Invoice";
+      case "dispatch_purchase":
+        return "Dispatch Purchase Invoice";
       case "advance_purchase_payment":
         return "Advance Payment Invoice";
       case "advance_purchase_inventory":
         return "Advance Inventory Invoice";
       case "purchase_return":
         return "Purchase Return Invoice";
+      case "dispatch_purchase_return":
+        return "Dispatch Purchase Return Invoice";
       default:
         return "Purchase Invoice";
     }

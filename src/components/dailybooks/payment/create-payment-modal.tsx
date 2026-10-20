@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -57,6 +58,8 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   const [pendingSourceAccount, setPendingSourceAccount] = useState<any>(null);
   const [selectionType, setSelectionType] = useState<SelectionType>(null);
   const [comboboxOpen, setComboboxOpen] = useState(false);
+  /** When true, vendor payment clears unpaid freight on invoices before goods. */
+  const [clearFreightFirst, setClearFreightFirst] = useState(false);
 
   // Fetch related data for dropdowns
   const { data: accountsResponse } = useQuery({
@@ -121,12 +124,40 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
 
   const selectedEntityId = form.watch(selectionType === 'vendor' ? 'account_payable_id' : 'account_receivable_id');
   const selectedEntity = allOptions.find(opt => opt.id === selectedEntityId);
+  const selectedVendorId =
+    selectionType === "vendor" ? form.watch("account_payable_id") || "" : "";
+
+  // Open vendor bills — used to show unpaid freight and allocation choice
+  const { data: vendorBillsResponse } = useQuery({
+    queryKey: ["/api/transactions", "payment-freight", selectedVendorId],
+    queryFn: () =>
+      apiRequest(
+        "GET",
+        `/api/transactions?account_payable_id=${selectedVendorId}&type=purchase,advance_purchase_inventory,dispatch_purchase`
+      ),
+    enabled: !!selectedVendorId && isOpen,
+  });
+
+  const unpaidFreightOnVendor = useMemo(() => {
+    const rows = vendorBillsResponse?.data || [];
+    return rows.reduce((sum: number, tx: any) => {
+      const remaining = Number(tx.remaining_payment ?? 0) || 0;
+      if (remaining <= 0) return sum;
+      const freight = Number(tx.freight_amount ?? 0) || 0;
+      if (freight <= 0 || tx.freight_paid === true) return sum;
+      return sum + Math.min(freight, remaining);
+    }, 0);
+  }, [vendorBillsResponse]);
 
   const createPaymentMutation = useMutation({
-    mutationFn: async (data: InsertTransaction) => {
+    mutationFn: async (payload: {
+      data: InsertTransaction;
+      clearFreightFirst: boolean;
+    }) => {
       const processedData = {
-        ...data,
-        date: data.date ? new Date(data.date).toISOString() : undefined,
+        ...payload.data,
+        date: payload.data.date ? new Date(payload.data.date).toISOString() : undefined,
+        clear_freight_first: payload.clearFreightFirst,
       };
       
       const foreignKeyFields = [
@@ -164,6 +195,7 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
         account_receivable_id: "",
         source_account_id: "",
       });
+      setClearFreightFirst(false);
       setIsConfirmOpen(false);
       setPendingPaymentData(null);
       setPendingEntity(null);
@@ -187,7 +219,13 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
 
   const handleConfirmPayment = () => {
     if (pendingPaymentData) {
-      createPaymentMutation.mutate(pendingPaymentData);
+      createPaymentMutation.mutate({
+        data: pendingPaymentData,
+        clearFreightFirst:
+          selectionType === "vendor" && unpaidFreightOnVendor > 0
+            ? clearFreightFirst
+            : false,
+      });
     }
   };
 
@@ -319,6 +357,7 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   const handleEntitySelect = (entity: VendorOrClient) => {
     setSelectionType(entity.type);
     setComboboxOpen(false);
+    setClearFreightFirst(false);
     
     if (entity.type === 'vendor') {
       form.setValue('account_payable_id', entity.id);
@@ -591,6 +630,31 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
               )}
             />
 
+            {selectionType === "vendor" && selectedVendorId && unpaidFreightOnVendor > 0 && (
+              <div className="rounded-md border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-900 px-3 py-2 space-y-2">
+                <div className="flex justify-between gap-2 text-sm text-amber-900 dark:text-amber-100">
+                  <span className="font-medium">Unpaid freight on open bills</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatCurrency(unpaidFreightOnVendor)}
+                  </span>
+                </div>
+                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={clearFreightFirst}
+                    onCheckedChange={(v) => setClearFreightFirst(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="font-medium">Clear unpaid freight first</span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      On: payment settles freight on oldest bills, then goods.
+                      Off: payment goes to goods first (leave freight unpaid).
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-2 border-t">
               <Button
                 type="button"
@@ -694,6 +758,14 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
                     <span className="font-medium text-muted-foreground">Payment Mode:</span>
                     <span className="font-semibold capitalize">
                       {pendingPaymentData.mode_of_payment.replace('_', ' ')}
+                    </span>
+                  </div>
+                )}
+                {selectionType === "vendor" && unpaidFreightOnVendor > 0 && (
+                  <div className="flex justify-between">
+                    <span className="font-medium text-muted-foreground">Freight first:</span>
+                    <span className="font-semibold">
+                      {clearFreightFirst ? "Yes — freight then goods" : "No — goods first"}
                     </span>
                   </div>
                 )}

@@ -107,13 +107,13 @@ export default function DailyBookSaleInvoices() {
     return params.toString();
   };
 
-  // Fetch sale transactions (sale, advance_sale_inventory, sale_return - excluding advance_sale_payment which is now on receipts page)
+  // Fetch sale transactions (incl. client-dispatch sale/return; advance_sale_payment is on receipts)
   const { data: transactionsResponse, isLoading: receivablesLoading } = useQuery({
     queryKey: ['/api/transactions', 'all-sales', filters, page, pageSize],
     queryFn: async () => {
       // Fetch all sale types in one call (API supports comma-separated types)
       const params = new URLSearchParams();
-      params.append('type', 'sale,advance_sale_inventory,sale_return');
+      params.append('type', 'sale,advance_sale_inventory,sale_return,dispatch_sale,dispatch_sale_return');
       if (filters.account_receivable_id) params.append('account_receivable_id', filters.account_receivable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);
@@ -177,7 +177,7 @@ export default function DailyBookSaleInvoices() {
     queryFn: async () => {
       // Fetch all sale types in one call for stats
       const params = new URLSearchParams();
-      params.append('type', 'sale,advance_sale_inventory,sale_return');
+      params.append('type', 'sale,advance_sale_inventory,sale_return,dispatch_sale,dispatch_sale_return');
       if (filters.account_receivable_id) params.append('account_receivable_id', filters.account_receivable_id);
       if (filters.date_from) params.append('date_from', filters.date_from);
       if (filters.date_to) params.append('date_to', filters.date_to);

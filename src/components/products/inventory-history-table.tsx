@@ -57,6 +57,43 @@ interface InventoryHistoryTableProps {
   useSignedMovementOnly?: boolean;
 }
 
+function dispatchTypeRank(type: string | null | undefined) {
+  const t = String(type || "").toLowerCase();
+  // Newest-first: sale (later step) above purchase (earlier step)
+  if (t.includes("sale") && !t.includes("return")) return 0;
+  if (t.includes("purchase") && !t.includes("return")) return 1;
+  if (t.includes("return")) return 2;
+  return 3;
+}
+
+function isClientDispatchRow(row: InventoryHistoryRecord) {
+  return (
+    row.stock_destination === "client" ||
+    String(row.type || "").toLowerCase().startsWith("dispatch_") ||
+    String(row.notes || "").toLowerCase().includes("dispatched to client")
+  );
+}
+
+/**
+ * Newest first overall.
+ * Client Dispatch: purchase happens before sale in real life, so with newest-first
+ * the sale row sits above the purchase row.
+ */
+function sortInventoryHistory(rows: InventoryHistoryRecord[]) {
+  return [...rows].sort((a, b) => {
+    const ta = new Date(a.created_at).getTime() || 0;
+    const tb = new Date(b.created_at).getTime() || 0;
+    const aDispatch = isClientDispatchRow(a);
+    const bDispatch = isClientDispatchRow(b);
+    if (aDispatch && bDispatch && Math.abs(ta - tb) <= 120_000) {
+      const ra = dispatchTypeRank(a.type);
+      const rb = dispatchTypeRank(b.type);
+      if (ra !== rb) return ra - rb;
+    }
+    return tb - ta;
+  });
+}
+
 export function InventoryHistoryTable({
   history,
   isLoading,
@@ -64,6 +101,8 @@ export function InventoryHistoryTable({
   title = "Inventory History",
   useSignedMovementOnly = false,
 }: InventoryHistoryTableProps) {
+  const orderedHistory = sortInventoryHistory(history);
+
   const formatCurrency = (amount: string | number | undefined | null) => {
     if (amount === undefined || amount === null || amount === "") return "-";
     const n = parseFloat(String(amount));
@@ -107,12 +146,16 @@ export function InventoryHistoryTable({
     if (mapped !== 0) return mapped;
     const txType = String(record.type || "").toLowerCase();
     const isOutbound =
-      txType.includes("sale") ||
-      txType.includes("dispatch") ||
+      (txType.includes("sale") && !txType.includes("return")) ||
       txType === "purchase_return";
     const absQty = Math.abs(mapped);
     if (absQty > 0 && isOutbound) return -absQty;
     return mapped;
+  };
+
+  const isPurchaseRecord = (type: string | null | undefined) => {
+    const t = String(type || "").toLowerCase();
+    return t.includes("purchase") && !t.includes("return");
   };
 
   const getMovementTypeDetails = (signedQty: number) => {
@@ -227,10 +270,10 @@ export function InventoryHistoryTable({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {history.map((record) => {
+                  {orderedHistory.map((record) => {
                     const signedQty = getSignedMovement(record);
                     const movementDetails = getMovementTypeDetails(signedQty);
-                    const isPurchase = record.type === "purchase";
+                    const isPurchase = isPurchaseRecord(record.type);
                     return (
                       <TableRow
                         key={record.id}
@@ -306,10 +349,10 @@ export function InventoryHistoryTable({
 
             {/* Mobile Card View */}
             <div className="md:hidden space-y-3">
-              {history.map((record) => {
+              {orderedHistory.map((record) => {
                 const signedQty = getSignedMovement(record);
                 const movementDetails = getMovementTypeDetails(signedQty);
-                const isPurchase = record.type === "purchase";
+                const isPurchase = isPurchaseRecord(record.type);
                 return (
                   <div key={record.id} className="border rounded-lg p-4 space-y-2 bg-card">
                     <div className="flex items-center justify-between">

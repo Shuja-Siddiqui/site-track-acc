@@ -157,11 +157,13 @@ export function AccountPayableLedgerTable({
 
       const freightAmount = Number(tx.freight_amount ?? 0) || 0;
       const freightPaid = tx.freight_paid === true;
+      const companyPaidFreight =
+        freightPaid && !!(tx as any).freight_source_account_id;
       if (freightAmount > 0) {
-        // Show freight with accounting visibility:
-        // - unpaid freight: credit only (adds payable balance)
-        // - paid freight: debit + credit equal (net zero effect on balance)
-        const freightDebit = freightPaid ? freightAmount : 0;
+        // Company-paid freight (cash out at purchase): debit+credit net zero.
+        // Vendor freight (on AP): credit only — later pay_able debits settle it.
+        // Never debit the freight row for vendor-cleared freight (would double-count pay_able).
+        const freightDebit = companyPaidFreight ? freightAmount : 0;
         const freightCredit = freightAmount;
         running = running + freightCredit - freightDebit;
         displayRows.push({
@@ -175,7 +177,7 @@ export function AccountPayableLedgerTable({
           balance: running,
           freight_paid: freightPaid,
           freight_amount_num: freightAmount,
-          description: freightPaid
+          description: companyPaidFreight
             ? `Freight Paid (${freightAmount.toFixed(2)})${
                 tx.freight_source_account_name
                   ? ` — ${tx.freight_source_account_name}${
@@ -185,7 +187,9 @@ export function AccountPayableLedgerTable({
                     }`
                   : ""
               }`
-            : `Freight Remaining (${freightAmount.toFixed(2)})`,
+            : freightPaid
+              ? `Freight (${freightAmount.toFixed(2)}) — settled via payment`
+              : `Freight Remaining (${freightAmount.toFixed(2)})`,
         });
       }
     });
