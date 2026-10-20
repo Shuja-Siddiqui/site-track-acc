@@ -1,7 +1,13 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/dashboard-new/stat-card";
-import { TrendingUp, TrendingDown, ArrowUpRight, ArrowDownLeft } from "lucide-react";
+import {
+  TrendingUp,
+  TrendingDown,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Truck,
+} from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
 import {
   getDispatchFreightSettlementApDebitCredit,
@@ -10,8 +16,12 @@ import {
 } from "@/lib/dispatch-freight-settlement-ledger";
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
 
+/** Set false to hide the Freight overview card on the dashboard. */
+const SHOW_FREIGHT_OVERVIEW_CARD = true;
+
 const SUMMARY_TX_KEYS = [
   ["/api/transactions"],
+  ["/api/transactions/stats"],
   ["/api/account-payables"],
   ["/api/account-receivables"],
 ] as const;
@@ -271,12 +281,46 @@ export function FinancialSummaryCards() {
     },
   });
 
+  const { data: txStatsData } = useQuery<{
+    success: boolean;
+    data: {
+      freightPaidGross?: number;
+      freightRecovered?: number;
+      freightPaidTotal?: number;
+    };
+  }>({
+    queryKey: ["/api/transactions/stats"],
+    enabled: SHOW_FREIGHT_OVERVIEW_CARD,
+    queryFn: async () => {
+      const token = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(getApiUrl("/api/transactions/stats"), {
+        headers,
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch transaction stats");
+      return response.json();
+    },
+  });
+
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('en-PK', {
       style: 'currency',
       currency: 'PKR',
       minimumFractionDigits: 2,
+    }).format(numAmount);
+  };
+
+  /** Narrow card columns — amount only (Rs implied by Freight title). */
+  const formatCompact = (amount: string | number) => {
+    const numAmount = typeof amount === "string" ? parseFloat(amount) : amount;
+    return new Intl.NumberFormat("en-PK", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(numAmount);
   };
 
@@ -345,6 +389,10 @@ export function FinancialSummaryCards() {
   const isProfit = profitLoss > 0;
   const profitLossFormatted = formatCurrency(Math.abs(profitLoss));
 
+  const freightPaidGross = Number(txStatsData?.data?.freightPaidGross || 0);
+  const freightRecovered = Number(txStatsData?.data?.freightRecovered || 0);
+  const freightPaidTotal = Number(txStatsData?.data?.freightPaidTotal || 0);
+
   const payablesCount = payablesData?.data?.length || 0;
   const receivablesCount = receivablesData?.data?.length || 0;
 
@@ -359,6 +407,39 @@ export function FinancialSummaryCards() {
           icon={isProfit ? TrendingUp : TrendingDown}
         />
       </div>
+
+      {SHOW_FREIGHT_OVERVIEW_CARD && (
+        <div className="flex-1 min-h-0">
+          <StatCard
+            title="Freight"
+            titleTooltip="Overall freight cost vs what clients reimburse you. Separate from open Freight on Payables/Receivables."
+            value={formatCurrency(freightPaidTotal)}
+            bgColor=""
+            textColor="text-black"
+            icon={Truck}
+            metrics={[
+              {
+                label: "Net",
+                value: formatCompact(freightPaidTotal),
+                tooltip:
+                  "Company freight expense left after client recovery (Paid − Recovered, not below zero). Zero means freight was a pass-through.",
+              },
+              {
+                label: "Paid",
+                value: formatCompact(freightPaidGross),
+                tooltip:
+                  "Freight the business took on — company cash freight, vendor freight on purchases, and settlement losses.",
+              },
+              {
+                label: "Recovered",
+                value: formatCompact(freightRecovered),
+                tooltip:
+                  "Freight billed to clients on sales / client dispatch (they reimburse you via receipt).",
+              },
+            ]}
+          />
+        </div>
+      )}
 
       <div className="flex-1 min-h-0">
         <StatCard
