@@ -704,6 +704,13 @@ function SearchablePaymentModeSelect({ form }: SearchablePaymentModeSelectProps)
 }
 
 // Product Row Component for table layout
+/** Net purchase rate after line discount (matches batch purchase_price_per_unit). */
+function discountedRatePerUnit(item: PurchaseItem): number {
+  const rate = parseFloat(item.per_unit_rate) || 0;
+  const disc = parseFloat(item.discount_per_unit) || 0;
+  return Math.max(0, rate - disc);
+}
+
 interface ProductRowProps {
   item: PurchaseItem;
   availableProducts: any[];
@@ -712,6 +719,9 @@ interface ProductRowProps {
   updateProductName: (id: string, productId: string) => void;
   removePurchaseItem: (id: string) => void;
   showSalePrice?: boolean;
+  /** Client dispatch: show rate+freight before Sale Rate */
+  showLandedCost?: boolean;
+  landedPerUnit?: number;
 }
 
 function ProductRow({ 
@@ -722,6 +732,8 @@ function ProductRow({
   updateProductName, 
   removePurchaseItem,
   showSalePrice = false,
+  showLandedCost = false,
+  landedPerUnit = 0,
 }: ProductRowProps) {
   const [productOpen, setProductOpen] = useState(false);
   const [productSearch, setProductSearch] = useState("");
@@ -729,6 +741,14 @@ function ProductRow({
     p.name?.toLowerCase().includes(productSearch.toLowerCase()) ||
     p.brand?.toLowerCase().includes(productSearch.toLowerCase())
   );
+
+  const saleRate = parseFloat(item.sale_price_per_unit) || 0;
+  const saleBelowLanded =
+    showSalePrice &&
+    showLandedCost &&
+    saleRate > 0 &&
+    landedPerUnit > 0 &&
+    saleRate < landedPerUnit - 0.005;
 
   return (
     <tr className="border-b">
@@ -887,6 +907,17 @@ function ProductRow({
           {item.total_amount || "0.00"}
         </span>
       </td>
+      {showLandedCost && (
+        <td className="px-2 py-2 w-[95px] min-w-[95px] max-w-[95px]">
+          <span
+            className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
+            aria-readonly="true"
+            title="Rate after discount + freight share"
+          >
+            {landedPerUnit > 0 ? landedPerUnit.toFixed(2) : "0.00"}
+          </span>
+        </td>
+      )}
       {showSalePrice && (
         <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
           <Input
@@ -894,6 +925,7 @@ function ProductRow({
             inputMode="decimal"
             placeholder="0.00"
             value={item.sale_price_per_unit || ""}
+            title={saleBelowLanded ? "Below landed cost" : undefined}
             onChange={(e) => {
               let value = e.target.value;
               value = value.replace(/[^0-9.]/g, '');
@@ -903,7 +935,11 @@ function ProductRow({
               }
               updatePurchaseItem(item.id, 'sale_price_per_unit', value);
             }}
-            className="h-8 text-xs text-center w-full"
+            className={cn(
+              "h-8 text-xs text-center w-full",
+              saleBelowLanded &&
+                "border-amber-400 bg-amber-50 text-amber-950 focus-visible:ring-amber-400"
+            )}
           />
         </td>
       )}
@@ -1020,6 +1056,27 @@ export function PurchaseModal({
   }, [computedSaleTotal, recordSaleNow, isClientDispatch]);
 
   const freightAmtWatch = parseFloat(form.watch("freight_amount") || "0") || 0;
+
+  /** Same as API: freightAmount / totalQty across all purchase lines */
+  const freightPerUnit = useMemo(() => {
+    const totalQty = purchaseItems.reduce(
+      (sum, item) => sum + (parseFloat(item.quantity) || 0),
+      0
+    );
+    if (freightAmtWatch <= 0 || totalQty <= 0) return 0;
+    return freightAmtWatch / totalQty;
+  }, [purchaseItems, freightAmtWatch]);
+
+  /** Confirm warning when any sale rate is at or below landed (rate + freight). */
+  const anySaleBelowLanded = useMemo(() => {
+    if (!isClientDispatch || !recordSaleNow) return false;
+    return purchaseItems.some((item) => {
+      const sale = parseFloat(item.sale_price_per_unit) || 0;
+      if (sale <= 0) return false;
+      const landed = discountedRatePerUnit(item) + freightPerUnit;
+      return landed > 0 && sale <= landed + 0.005;
+    });
+  }, [purchaseItems, freightPerUnit, isClientDispatch, recordSaleNow]);
   const deferredFreightToClient =
     isClientDispatch &&
     !recordSaleNow &&
@@ -1746,6 +1803,14 @@ export function PurchaseModal({
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Discount/Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[100px]">Total Discount</th>
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Total Amount</th>
+                          {recordSaleNow && stockDestination === "client" && (
+                            <th
+                              className="px-2 py-2 text-center font-medium w-[95px]"
+                              title="Rate after discount + freight share"
+                            >
+                              Landed/Unit
+                            </th>
+                          )}
                           {recordSaleNow && stockDestination === 'client' && (
                             <th className="px-2 py-2 text-center font-medium w-[90px]">Sale Rate</th>
                           )}
@@ -1756,7 +1821,10 @@ export function PurchaseModal({
                         {purchaseItems.map((item) => {
                           const availableProducts = getAvailableProducts(item.id);
                           const selectedProduct = products.find((p: any) => p.id === item.product_id);
-                          
+                          const showSale = recordSaleNow && stockDestination === "client";
+                          const landed =
+                            discountedRatePerUnit(item) + freightPerUnit;
+
                           return (
                             <ProductRow
                               key={item.id}
@@ -1766,7 +1834,9 @@ export function PurchaseModal({
                               updatePurchaseItem={updatePurchaseItem}
                               updateProductName={updateProductName}
                               removePurchaseItem={removePurchaseItem}
-                              showSalePrice={recordSaleNow && stockDestination === 'client'}
+                              showSalePrice={showSale}
+                              showLandedCost={showSale}
+                              landedPerUnit={landed}
                             />
                           );
                         })}
@@ -2195,21 +2265,74 @@ export function PurchaseModal({
                   <th className="px-3 py-2 text-right">Disc./Unit</th>
                   <th className="px-3 py-2 text-right">Total Disc.</th>
                   <th className="px-3 py-2 text-right">Total</th>
+                  {isClientDispatch && pendingSalePayload && (
+                    <>
+                      <th
+                        className="px-3 py-2 text-right"
+                        title="Rate after discount + freight share"
+                      >
+                        Landed/Unit
+                      </th>
+                      <th className="px-3 py-2 text-right">Sale Rate</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {pendingDisplayItems.map((item) => (
-                  <tr key={item.id} className="border-t">
-                    <td className="px-3 py-2">{item.product_name}</td>
-                    <td className="px-3 py-2 text-right">{item.quantity}</td>
-                    <td className="px-3 py-2">{item.unit}</td>
-                    <td className="px-3 py-2 text-right">{item.per_unit_rate}</td>
-                    <td className="px-3 py-2 text-right">{item.discount_percentage || '0'}%</td>
-                    <td className="px-3 py-2 text-right">{item.discount_per_unit || '0.00'}</td>
-                    <td className="px-3 py-2 text-right">{item.discount || '0.00'}</td>
-                    <td className="px-3 py-2 text-right">{item.total_amount}</td>
-                  </tr>
-                ))}
+                {(() => {
+                  const confirmFreightAmt =
+                    parseFloat(String(pendingTransaction?.freight_amount || 0)) || 0;
+                  const confirmTotalQty = pendingDisplayItems.reduce(
+                    (sum, i) => sum + (parseFloat(i.quantity) || 0),
+                    0
+                  );
+                  const confirmFrtPerUnit =
+                    confirmFreightAmt > 0 && confirmTotalQty > 0
+                      ? confirmFreightAmt / confirmTotalQty
+                      : 0;
+                  return pendingDisplayItems.map((item) => {
+                    const landed =
+                      discountedRatePerUnit(item) + confirmFrtPerUnit;
+                    const sale = parseFloat(item.sale_price_per_unit) || 0;
+                    const below =
+                      sale > 0 && landed > 0 && sale < landed - 0.005;
+
+                    return (
+                      <tr key={item.id} className="border-t">
+                        <td className="px-3 py-2">{item.product_name}</td>
+                        <td className="px-3 py-2 text-right">{item.quantity}</td>
+                        <td className="px-3 py-2">{item.unit}</td>
+                        <td className="px-3 py-2 text-right">{item.per_unit_rate}</td>
+                        <td className="px-3 py-2 text-right">
+                          {item.discount_percentage || "0"}%
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {item.discount_per_unit || "0.00"}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {item.discount || "0.00"}
+                        </td>
+                        <td className="px-3 py-2 text-right">{item.total_amount}</td>
+                        {isClientDispatch && pendingSalePayload && (
+                          <>
+                            <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                              {landed.toFixed(2)}
+                            </td>
+                            <td
+                              className={cn(
+                                "px-3 py-2 text-right tabular-nums",
+                                below && "text-amber-800 font-medium"
+                              )}
+                              title={below ? "Below landed cost" : undefined}
+                            >
+                              {item.sale_price_per_unit || "0.00"}
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
@@ -2299,6 +2422,12 @@ export function PurchaseModal({
                     (a: any) =>
                       a.id === pendingSalePayload.transaction.destination_account_id
                   )?.name || "Selected account"}
+                </p>
+              )}
+              {anySaleBelowLanded && (
+                <p className="text-amber-800 dark:text-amber-200 pt-1 border-t mt-2">
+                  One or more sale rates are at or below landed cost (rate + freight
+                  share). Expected goods margin may be zero or negative.
                 </p>
               )}
             </div>
