@@ -384,6 +384,8 @@ export const transactions = pgTable("transactions", {
   remaining_payment: decimal("remaining_payment", { precision: 15, scale: 2 }),
   freight_amount: decimal("freight_amount", { precision: 15, scale: 2 }).default("0.00").notNull(),
   freight_paid: boolean("freight_paid").default(false).notNull(),
+  /** Freight slice still unpaid on this bill (allocation / payment hint). */
+  freight_remaining: decimal("freight_remaining", { precision: 15, scale: 2 }).default("0.00").notNull(),
   freight_source_account_id: varchar("freight_source_account_id").references(() => accounts.id),
   date: timestamp("date"),
   purchase_invoice_number: varchar("purchase_invoice_number", { length: 50 }),
@@ -584,6 +586,7 @@ export const insertTransactionSchema = createInsertSchema(transactions).omit({
   total_amount: z.string().optional(),
   freight_amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid freight amount format").optional(),
   freight_paid: z.boolean().optional(),
+  freight_remaining: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid freight remaining format").optional(),
   freight_source_account_id: z.string().nullable().optional(),
   opening_balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid opening balance format").optional(),
   closing_balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid closing balance format").optional(),

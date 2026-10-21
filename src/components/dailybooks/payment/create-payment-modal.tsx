@@ -143,8 +143,13 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
     return rows.reduce((sum: number, tx: any) => {
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
       if (remaining <= 0) return sum;
+      if (tx.freight_paid === true) return sum;
+      // Prefer freight_remaining (cleared independently of freight_amount for TB)
+      if (tx.freight_remaining != null && tx.freight_remaining !== "") {
+        return sum + Math.max(0, Number(tx.freight_remaining) || 0);
+      }
       const freight = Number(tx.freight_amount ?? 0) || 0;
-      if (freight <= 0 || tx.freight_paid === true) return sum;
+      if (freight <= 0) return sum;
       return sum + Math.min(freight, remaining);
     }, 0);
   }, [vendorBillsResponse]);

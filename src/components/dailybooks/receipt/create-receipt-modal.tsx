@@ -419,9 +419,15 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
         continue;
       }
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
-      const freight = Number(tx.freight_amount ?? 0) || 0;
-      const unpaidFrt =
-        freight > 0 && tx.freight_paid !== true ? freight : 0;
+      let unpaidFrt = 0;
+      if (tx.freight_paid !== true) {
+        if (tx.freight_remaining != null && tx.freight_remaining !== "") {
+          unpaidFrt = Math.max(0, Number(tx.freight_remaining) || 0);
+        } else {
+          const freight = Number(tx.freight_amount ?? 0) || 0;
+          unpaidFrt = freight > 0 ? Math.min(freight, remaining) : 0;
+        }
+      }
       freightBilled += unpaidFrt;
       goodsOutstanding += Math.max(0, remaining - unpaidFrt);
     }

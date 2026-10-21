@@ -47,6 +47,7 @@ interface Transaction {
   remaining_payment?: string | number | null;
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;
+  freight_remaining?: string | number | null;
   account_payable_id?: string | null;
   account_receivable_id?: string | null;
   description?: string | null;
@@ -60,78 +61,56 @@ const AP_FREIGHT_TYPES = new Set([
   "dispatch_purchase",
   "payable_advance",
 ]);
-const AP_PAYMENT_TYPES = new Set(["pay_able"]);
 const AR_FREIGHT_TYPES = new Set([
   "sale",
   "advance_sale_inventory",
   "dispatch_sale",
   "receivable_advance",
 ]);
-const AR_RECEIPT_TYPES = new Set(["receive_able"]);
-
-/** Stable oldest-first key (created_at has time; date alone collides same-day). */
-function billSortKey(tx: Transaction): string {
-  const ts = tx.created_at || tx.date || "";
-  return `${ts}|${tx.id}`;
-}
 
 function roundMoney(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-type PartyFreightRow = {
-  bills: Array<{ remaining: number; freight: number; freightPaid: boolean; sortKey: string }>;
-  paid: number;
-};
+/**
+ * Open freight on one bill. Prefer freight_remaining (maintained by payment/receipt
+ * allocation). Do NOT re-FIFO historical pay_able/receive_able against remaining —
+ * remaining is already net of allocations (that double-count hid freight on the card).
+ */
+function billOpenFreight(tx: Transaction): number {
+  const remaining = parseFloat(String(tx.remaining_payment ?? 0)) || 0;
+  if (remaining <= 0) return 0;
+  if (tx.freight_paid === true) return 0;
+  if (tx.freight_remaining != null && String(tx.freight_remaining) !== "") {
+    return Math.max(0, parseFloat(String(tx.freight_remaining)) || 0);
+  }
+  const freight = parseFloat(String(tx.freight_amount ?? 0)) || 0;
+  if (freight <= 0) return 0;
+  return Math.min(freight, remaining);
+}
 
 /**
- * Per-vendor: bill freight after pay_able FIFO, then settlement
- * (max(0, billOpen − clear) + company on bill), then soak leftover payments.
+ * Per-vendor: sum bill freight_remaining, then settlement
+ * (max(0, billOpen − clear) + company on bill).
  */
 export function computeOpenApFreight(txs: Transaction[]): number {
-  const byVendor = new Map<string, PartyFreightRow>();
-
-  const ensure = (apId: string): PartyFreightRow => {
-    let row = byVendor.get(apId);
-    if (!row) {
-      row = { bills: [], paid: 0 };
-      byVendor.set(apId, row);
-    }
-    return row;
-  };
+  const vendorIds = new Set<string>();
 
   for (const tx of txs) {
     const apId = tx.account_payable_id;
     if (!apId) continue;
-
-    if (AP_FREIGHT_TYPES.has(tx.type)) {
-      ensure(apId).bills.push({
-        remaining: parseFloat(String(tx.remaining_payment ?? 0)) || 0,
-        freight: parseFloat(String(tx.freight_amount ?? 0)) || 0,
-        freightPaid: tx.freight_paid === true,
-        sortKey: billSortKey(tx),
-      });
-    } else if (AP_PAYMENT_TYPES.has(tx.type)) {
-      ensure(apId).paid += parseFloat(String(tx.paid_amount ?? 0)) || 0;
-    } else if (isDispatchFreightSettlementType(tx.type)) {
-      ensure(apId); // include vendors that only have settlements
+    if (AP_FREIGHT_TYPES.has(tx.type) || isDispatchFreightSettlementType(tx.type)) {
+      vendorIds.add(apId);
     }
   }
 
   let openFreight = 0;
-  for (const [apId, row] of byVendor) {
-    let pool = Math.max(0, row.paid);
+  for (const apId of vendorIds) {
     let billOpen = 0;
-    const bills = [...row.bills].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-    for (const bill of bills) {
-      const rem = Math.max(0, bill.remaining);
-      const settled = Math.min(rem, pool);
-      pool -= settled;
-      const openRem = rem - settled;
-      if (openRem <= 0) continue;
-      if (!bill.freightPaid && bill.freight > 0) {
-        billOpen += Math.min(bill.freight, openRem);
-      }
+    for (const tx of txs) {
+      if (tx.account_payable_id !== apId) continue;
+      if (!AP_FREIGHT_TYPES.has(tx.type)) continue;
+      billOpen += billOpenFreight(tx);
     }
 
     let debitTotal = 0;
@@ -146,67 +125,35 @@ export function computeOpenApFreight(txs: Transaction[]): number {
     }
 
     // debit = form clear / vendor share; credit = company on vendor bill
-    let open = Math.max(0, billOpen - debitTotal) + creditTotal;
-    open -= Math.min(open, pool);
+    const open = Math.max(0, billOpen - debitTotal) + creditTotal;
     openFreight += Math.max(0, open);
   }
 
   return roundMoney(Math.max(0, openFreight));
 }
 
-type ClientFreightRow = {
-  bills: Array<{ remaining: number; freight: number; freightPaid: boolean; sortKey: string }>;
-  received: number;
-};
-
 /**
- * Per-client: sale freight after receive_able FIFO, then settlement
- * (billOpen + client − clear), then soak leftover receipts.
+ * Per-client: sum bill freight_remaining, then settlement
+ * (billOpen + client − clear).
  */
 export function computeOpenArFreight(txs: Transaction[]): number {
-  const byClient = new Map<string, ClientFreightRow>();
-
-  const ensure = (arId: string): ClientFreightRow => {
-    let row = byClient.get(arId);
-    if (!row) {
-      row = { bills: [], received: 0 };
-      byClient.set(arId, row);
-    }
-    return row;
-  };
+  const clientIds = new Set<string>();
 
   for (const tx of txs) {
     const arId = tx.account_receivable_id;
     if (!arId) continue;
-
-    if (AR_FREIGHT_TYPES.has(tx.type)) {
-      ensure(arId).bills.push({
-        remaining: parseFloat(String(tx.remaining_payment ?? 0)) || 0,
-        freight: parseFloat(String(tx.freight_amount ?? 0)) || 0,
-        freightPaid: tx.freight_paid === true,
-        sortKey: billSortKey(tx),
-      });
-    } else if (AR_RECEIPT_TYPES.has(tx.type)) {
-      ensure(arId).received += parseFloat(String(tx.paid_amount ?? 0)) || 0;
-    } else if (isDispatchFreightSettlementType(tx.type)) {
-      ensure(arId); // include clients that only have settlements
+    if (AR_FREIGHT_TYPES.has(tx.type) || isDispatchFreightSettlementType(tx.type)) {
+      clientIds.add(arId);
     }
   }
 
   let openFreight = 0;
-  for (const [arId, row] of byClient) {
-    let pool = Math.max(0, row.received);
+  for (const arId of clientIds) {
     let billOpen = 0;
-    const bills = [...row.bills].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-    for (const bill of bills) {
-      const rem = Math.max(0, bill.remaining);
-      const settled = Math.min(rem, pool);
-      pool -= settled;
-      const openRem = rem - settled;
-      if (openRem <= 0) continue;
-      if (!bill.freightPaid && bill.freight > 0) {
-        billOpen += Math.min(bill.freight, openRem);
-      }
+    for (const tx of txs) {
+      if (tx.account_receivable_id !== arId) continue;
+      if (!AR_FREIGHT_TYPES.has(tx.type)) continue;
+      billOpen += billOpenFreight(tx);
     }
 
     let debitTotal = 0;
@@ -220,11 +167,8 @@ export function computeOpenArFreight(txs: Transaction[]): number {
       creditTotal += dc.credit;
     }
 
-    // Ledger net: arDelta = client − clear. Apply on top of bill freight after receipts.
-    // (Do not use max(0,bill−clear)+client — that re-adds client share after receipts
-    // already cleared the same freight on the sale remaining.)
-    let open = Math.max(0, billOpen + debitTotal - creditTotal);
-    open -= Math.min(open, pool);
+    // Ledger net: arDelta = client − clear on top of open bill freight.
+    const open = Math.max(0, billOpen + debitTotal - creditTotal);
     openFreight += Math.max(0, open);
   }
 
