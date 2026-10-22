@@ -31,7 +31,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/auth-context";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 
 type BearerMode = "company" | "client" | "vendor" | "split";
 type CompanyPay = "bank" | "ap";
@@ -288,6 +288,8 @@ export function ClientDispatchReturnModal({
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [searchInvoiceNumber, setSearchInvoiceNumber] = useState("");
   const [clientId, setClientId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [description, setDescription] = useState("");
@@ -319,13 +321,6 @@ export function ClientDispatchReturnModal({
   const [returnPay, setReturnPay] = useState<CompanyPay>("bank");
   const [returnSource, setReturnSource] = useState("");
 
-  const { data: clientsResponse } = useQuery({
-    queryKey: ["/api/account-receivables"],
-    queryFn: () => apiRequest("GET", "/api/account-receivables"),
-    enabled: isOpen,
-  });
-  const clients = clientsResponse?.data || [];
-
   const { data: accountsResponse } = useQuery({
     queryKey: ["/api/accounts"],
     queryFn: () => apiRequest("GET", "/api/accounts"),
@@ -333,20 +328,35 @@ export function ClientDispatchReturnModal({
   });
   const accounts = accountsResponse?.data || [];
 
-  const { data: returnableResponse, isLoading: returnableLoading } = useQuery({
-    queryKey: ["/api/transactions/client-dispatch-returnable", clientId],
+  const {
+    data: returnableResponse,
+    isLoading: returnableLoading,
+    isError: returnableError,
+    error: returnableErr,
+  } = useQuery({
+    queryKey: [
+      "/api/transactions/client-dispatch-returnable",
+      "invoice",
+      searchInvoiceNumber,
+    ],
     queryFn: () =>
       apiRequest(
         "GET",
-        `/api/transactions/client-dispatch-returnable?account_receivable_id=${clientId}`
+        `/api/transactions/client-dispatch-returnable?sale_invoice_number=${encodeURIComponent(
+          searchInvoiceNumber
+        )}`
       ),
-    enabled: isOpen && !!clientId,
+    enabled: isOpen && !!searchInvoiceNumber,
+    retry: false,
   });
 
   const soldLines: SoldLine[] = returnableResponse?.data?.sold || [];
+  const saleSummary = returnableResponse?.data?.sale || null;
 
   useEffect(() => {
     if (!isOpen) {
+      setInvoiceNumber("");
+      setSearchInvoiceNumber("");
       setClientId("");
       setDate(new Date().toISOString().split("T")[0]);
       setDescription("");
@@ -382,7 +392,46 @@ export function ClientDispatchReturnModal({
     setClientRate({});
     setVendorRate({});
     setOutboundAmount("0.00");
-  }, [clientId]);
+    setClientId("");
+  }, [searchInvoiceNumber]);
+
+  // After invoice loads: bind client + auto-select all returnable lines
+  useEffect(() => {
+    if (!returnableResponse?.data) return;
+    const arId =
+      returnableResponse.data.account_receivable_id ||
+      returnableResponse.data.sale?.account_receivable_id ||
+      "";
+    if (arId) setClientId(arId);
+
+    const lines: SoldLine[] = returnableResponse.data.sold || [];
+    if (lines.length === 0) return;
+    setSelectedSold(new Set(lines.map((l) => l.id)));
+  }, [returnableResponse]);
+
+  useEffect(() => {
+    if (!returnableError || !searchInvoiceNumber) return;
+    toast({
+      title: "Invoice not found",
+      description:
+        (returnableErr as any)?.message ||
+        "No dispatch sale found with this invoice number",
+      variant: "destructive",
+    });
+  }, [returnableError, returnableErr, searchInvoiceNumber, toast]);
+
+  const handleSearchInvoice = () => {
+    const q = invoiceNumber.trim();
+    if (!q) {
+      toast({
+        title: "Invoice required",
+        description: "Enter a dispatch sale invoice number",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSearchInvoiceNumber(q);
+  };
 
   // Prefill rates when selecting a sold line
   useEffect(() => {
@@ -496,8 +545,12 @@ export function ClientDispatchReturnModal({
   };
 
   const handleSubmit = () => {
-    if (!clientId) {
-      toast({ title: "Error", description: "Select client", variant: "destructive" });
+    if (!searchInvoiceNumber || !clientId) {
+      toast({
+        title: "Error",
+        description: "Search a dispatch sale invoice first",
+        variant: "destructive",
+      });
       return;
     }
     if (selectedSold.size === 0) {
@@ -666,29 +719,44 @@ export function ClientDispatchReturnModal({
         <DialogHeader className="space-y-1 pb-0">
           <DialogTitle>Return to vendor</DialogTitle>
           <DialogDescription>
-            Undo the client sale, return stock to the vendor, and settle freight.
+            Look up the dispatch sale by invoice, return those lines to the vendor, and settle freight.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
-          {/* 1. Header */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="space-y-0.5 sm:col-span-2">
-              <Label className="text-xs">Client</Label>
-              <Select value={clientId} onValueChange={setClientId}>
-                <SelectTrigger className="h-8">
-                  <SelectValue placeholder="Select client" />
-                </SelectTrigger>
-                <SelectContent>
-                  {clients.map((c: any) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {/* 1. Header — invoice search (same pattern as simple sale return) */}
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-end">
             <div className="space-y-0.5">
+              <Label className="text-xs">Sale invoice number *</Label>
+              <div className="flex gap-2">
+                <Input
+                  className="h-8"
+                  value={invoiceNumber}
+                  onChange={(e) => setInvoiceNumber(e.target.value)}
+                  placeholder="Search dispatch invoice…"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleSearchInvoice();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 shrink-0"
+                  onClick={handleSearchInvoice}
+                  disabled={returnableLoading}
+                >
+                  {returnableLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-0.5 sm:w-[160px]">
               <Label className="text-xs">Date</Label>
               <Input
                 className="h-8"
@@ -699,6 +767,42 @@ export function ClientDispatchReturnModal({
             </div>
           </div>
 
+          {saleSummary && (
+            <div className="rounded-md border px-3 py-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <span>
+                <span className="text-muted-foreground">Invoice:</span>{" "}
+                <span className="font-medium">
+                  {saleSummary.sale_invoice_number || searchInvoiceNumber}
+                </span>
+              </span>
+              <span>
+                <span className="text-muted-foreground">Client:</span>{" "}
+                <span className="font-medium">
+                  {saleSummary.customer_name || "—"}
+                  {saleSummary.customer_city
+                    ? ` · ${saleSummary.customer_city}`
+                    : ""}
+                </span>
+              </span>
+              <span>
+                <span className="text-muted-foreground">Sale date:</span>{" "}
+                <span className="font-medium">
+                  {saleSummary.date
+                    ? new Date(saleSummary.date).toLocaleDateString()
+                    : "—"}
+                </span>
+              </span>
+              {saleSummary.total_amount != null && (
+                <span>
+                  <span className="text-muted-foreground">Sale total:</span>{" "}
+                  <span className="font-medium tabular-nums">
+                    {n(saleSummary.total_amount).toFixed(2)}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
+
           {/* 2. Goods */}
           <div className="space-y-1.5">
             <div>
@@ -707,14 +811,22 @@ export function ClientDispatchReturnModal({
                 Client rate = credit to client. Vendor rate = debit from vendor.
               </p>
             </div>
-            {!clientId ? (
-              <p className="text-sm text-muted-foreground">Select a client</p>
+            {!searchInvoiceNumber ? (
+              <p className="text-sm text-muted-foreground">
+                Search a sale invoice to load returnable lines
+              </p>
             ) : returnableLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading…
               </div>
+            ) : returnableError ? (
+              <p className="text-sm text-destructive">
+                No dispatch sale found for this invoice
+              </p>
             ) : soldLines.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No returnable sold lines</p>
+              <p className="text-sm text-muted-foreground">
+                Nothing left to return on this invoice
+              </p>
             ) : (
               <div className="rounded-md border overflow-x-auto">
                 <Table>

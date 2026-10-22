@@ -44,33 +44,44 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+/** Single-flight: parallel 401s must share one refresh (token rotation invalidates the old RT). */
+let refreshInFlight: Promise<string | null> | null = null;
+
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-  if (!refreshToken) {
-    return null;
-  }
+  if (refreshInFlight) return refreshInFlight;
 
-  try {
-    const response = await fetch(getApiUrl('/api/auth/refresh'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include',
-      body: JSON.stringify({ refreshToken }),
-    });
-
-    const data = await response.json();
-    if (response.ok && data.success) {
-      localStorage.setItem(ACCESS_TOKEN_KEY, data.data.accessToken);
-      localStorage.setItem(REFRESH_TOKEN_KEY, data.data.refreshToken);
-      return data.data.accessToken;
+  refreshInFlight = (async () => {
+    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+    if (!refreshToken) {
+      return null;
     }
-    return null;
-  } catch (error) {
-    console.error('Error refreshing token:', error);
-    return null;
-  }
+
+    try {
+      const response = await fetch(getApiUrl('/api/auth/refresh'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      const data = await response.json();
+      if (response.ok && data.success) {
+        localStorage.setItem(ACCESS_TOKEN_KEY, data.data.accessToken);
+        localStorage.setItem(REFRESH_TOKEN_KEY, data.data.refreshToken);
+        return data.data.accessToken;
+      }
+      return null;
+    } catch (error) {
+      console.error('Error refreshing token:', error);
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 function getAuthHeaders(): Record<string, string> {

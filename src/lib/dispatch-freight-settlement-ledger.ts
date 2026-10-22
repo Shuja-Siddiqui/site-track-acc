@@ -88,21 +88,26 @@ export function isOutboundApResidualOnly(tx: {
 }
 
 /**
- * Client share stored on the row as remaining_payment for new settlement types.
- * Legacy rows fall back to description parse.
+ * Original client share for ledger display.
+ * Prefer description (`client 60.00`) — immutable. Do NOT use remaining_payment:
+ * receipts allocate against remaining_payment and zero it, which would erase the
+ * AR debit while the receipt credit still shows (running balance goes wrong).
+ * remaining_payment stays the open-balance field for FIFO allocation only.
  */
 export function getSettlementClientShare(tx: {
   type?: string | null;
   remaining_payment?: string | number | null;
   description?: string | null;
 }): number {
+  const shares = parseDispatchFreightSettlementShares(tx.description);
+  if (shares && shares.client > 0) return shares.client;
+  // Fallback for malformed/legacy rows without a parseable description
   if (
     isDispatchOutboundFreightSettlement(tx.type) ||
     isDispatchReturnFreightSettlement(tx.type)
   ) {
     return n(tx.remaining_payment);
   }
-  const shares = parseDispatchFreightSettlementShares(tx.description);
   return shares?.client ?? 0;
 }
 
