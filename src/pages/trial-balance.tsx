@@ -259,8 +259,8 @@ export default function TrialBalance() {
                         Freight Paid
                         <span className="block text-xs font-normal text-muted-foreground">
                           {freightRecovered > 0
-                            ? `Net · paid ${formatCurrency(freightPaidGross || freightPaid)} − recovered ${formatCurrency(freightRecovered)}`
-                            : "Company + vendor (net of client recovery)"}
+                            ? `Net · paid ${formatCurrency(freightPaidGross || freightPaid)} − recovered ${formatCurrency(freightRecovered)} (dispatch freight wash; not in goods profit)`
+                            : "Company + vendor (net of client recovery; dispatch freight not in goods profit)"}
                         </span>
                       </td>
                       <td className="text-right p-2">{formatCurrency(freightPaid)}</td>

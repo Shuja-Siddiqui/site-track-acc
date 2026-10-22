@@ -17,7 +17,7 @@ import {
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
 
 /** Set false to hide the Freight overview card on the dashboard. */
-const SHOW_FREIGHT_OVERVIEW_CARD = true;
+const SHOW_FREIGHT_OVERVIEW_CARD = false;
 
 const SUMMARY_TX_KEYS = [
   ["/api/transactions"],
