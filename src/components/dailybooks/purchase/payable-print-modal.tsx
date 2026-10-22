@@ -19,6 +19,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Printer, Download, FileText } from "lucide-react";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 interface PayableProduct {
   id: string;
@@ -117,12 +118,16 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
     switch (transactionType) {
       case 'purchase':
         return 'Purchase Invoice';
+      case 'dispatch_purchase':
+        return 'Dispatch Purchase Invoice';
       case 'advance_purchase_payment':
         return 'Advance Payment Invoice';
       case 'advance_purchase_inventory':
         return 'Advance Inventory Invoice';
       case 'purchase_return':
         return 'Purchase Return Invoice';
+      case 'dispatch_purchase_return':
+        return 'Dispatch Purchase Return Invoice';
       default:
         return 'Purchase Invoice';
     }
@@ -132,16 +137,44 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
     return payable?.products && payable.products.length > 0;
   };
 
+  const isClientDispatchDoc = (p: Payable) => {
+    const t = p.transaction?.type;
+    return (
+      t === 'dispatch_purchase' ||
+      t === 'dispatch_purchase_return' ||
+      (p.transaction as any)?.stock_destination === 'client'
+    );
+  };
+
   const getFreightMeta = (p: Payable) => {
     const baseTotal = Number(p.total_amount ?? 0) || 0;
     const basePaid = Number(p.paid_amount ?? 0) || 0;
     const productRemaining = baseTotal - basePaid;
     const freightAmount = Number((p as any).freight_amount ?? (p.transaction as any)?.freight_amount ?? 0) || 0;
     const freightPaid = ((p as any).freight_paid ?? (p.transaction as any)?.freight_paid) === true;
-    const freightPaidAmount = freightPaid ? freightAmount : 0;
-    const freightRemaining = freightPaid ? 0 : freightAmount;
+    const sourceId =
+      (p as any).freight_source_account_id ||
+      (p.transaction as any)?.freight_source_account_id ||
+      null;
+    const payer = decodeFreightPayer({
+      freight_amount: freightAmount,
+      freight_paid: freightPaid,
+      freight_source_account_id: sourceId,
+    });
+    const freightRemaining = payer === 'vendor' ? freightAmount : 0;
+    const freightPaidAmount =
+      payer === 'company' || payer === 'client' ? freightAmount : 0;
     const totalOutstanding = productRemaining + freightRemaining;
-    return { baseTotal, basePaid, productRemaining, freightAmount, freightPaidAmount, freightRemaining, totalOutstanding };
+    return {
+      baseTotal,
+      basePaid,
+      productRemaining,
+      freightAmount,
+      freightPaidAmount,
+      freightRemaining,
+      totalOutstanding,
+      payer,
+    };
   };
 
   const generatePDF = () => {
@@ -169,8 +202,18 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
       freightAmount,
       freightPaidAmount,
       freightRemaining,
-      totalOutstanding
+      totalOutstanding,
+      payer: freightPayer,
     } = getFreightMeta(payable);
+    const showUnitPlusFreight = !isClientDispatchDoc(payable);
+    const freightLabel =
+      freightPayer === 'vendor'
+        ? 'Freight (due on AP)'
+        : freightPayer === 'company'
+          ? 'Freight (company paid)'
+          : freightPayer === 'client'
+            ? 'Freight (client paid — not on AP)'
+            : 'Freight';
 
     const printContent = `
       <!DOCTYPE html>
@@ -522,7 +565,7 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
                 <th>Unit</th>
                 <th class="text-right">Quantity</th>
                 <th class="text-right">Unit Price</th>
-                <th class="text-right">Unit + Freight</th>
+                ${showUnitPlusFreight ? '<th class="text-right">Unit + Freight</th>' : ''}
                 <th class="text-right">Discount/Unit</th>
                 <th class="text-right">Total</th>
                 <th class="text-right">Discount</th>
@@ -532,7 +575,10 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
             <tbody>
               ${(() => {
                 const totalQty = products.reduce((s, item) => s + Math.abs(parseFloat(item.quantity || '0') || 0), 0);
-                const freightPerUnit = freightAmount > 0 && totalQty > 0 ? freightAmount / totalQty : 0;
+                const freightPerUnit =
+                  showUnitPlusFreight && freightAmount > 0 && totalQty > 0
+                    ? freightAmount / totalQty
+                    : 0;
                 return products.map(item => {
                 const quantity = Math.abs(parseFloat(item.quantity || '0') || 0);
                 const discountedUnitPrice = parseFloat(item.per_unit_rate || '0');
@@ -550,7 +596,7 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
                   <td>${item.product.unit || item.unit || '-'}</td>
                   <td class="text-right">${quantity}</td>
                   <td class="text-right">${formatCurrency(actualUnitPrice)}</td>
-                  <td class="text-right">${formatCurrency(unitPlusFreight)}</td>
+                  ${showUnitPlusFreight ? `<td class="text-right">${formatCurrency(unitPlusFreight)}</td>` : ''}
                   <td class="text-right">${discountPerUnit > 0 ? `<span style="color: red;">-${formatDiscount(discountPerUnit)}</span>` : '<span style="color: #999;">-</span>'}</td>
                   <td class="text-right">${formatCurrency(actualTotal)}</td>
                   <td class="text-right">${totalDiscount > 0 ? `<span style="color: red;">-${formatDiscount(totalDiscount)}</span>` : '<span style="color: #999;">-</span>'}</td>
@@ -610,17 +656,25 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
                   </div>
                   ${freightAmount > 0 ? `
                     <div class="summary-row">
-                      <span>Freight:</span>
+                      <span>${freightLabel}:</span>
                       <span>${formatCurrency(freightAmount)}</span>
                     </div>
-                    <div class="summary-row">
-                      <span>Freight Paid:</span>
-                      <span style="color: green;">${formatCurrency(freightPaidAmount)}</span>
-                    </div>
+                    ${freightPayer === 'vendor' ? `
                     <div class="summary-row">
                       <span>Freight Remaining:</span>
                       <span style="color: orange;">${formatCurrency(freightRemaining)}</span>
                     </div>
+                    ` : freightPayer === 'company' ? `
+                    <div class="summary-row">
+                      <span>Freight Paid (company):</span>
+                      <span style="color: green;">${formatCurrency(freightPaidAmount)}</span>
+                    </div>
+                    ` : `
+                    <div class="summary-row">
+                      <span>Note:</span>
+                      <span style="color: #666;">Client paid transporter — not on AP</span>
+                    </div>
+                    `}
                     <div class="summary-row total border-t pt-2">
                       <span>Total Outstanding:</span>
                       <span style="color: orange; font-weight: 700;">${formatCurrency(totalOutstanding)}</span>

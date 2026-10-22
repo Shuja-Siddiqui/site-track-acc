@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Printer } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 interface ReceivableProduct {
   id: string;
@@ -329,9 +330,32 @@ export function ReceivableInvoiceViewModal({
     const productRemaining = baseAmount - basePaid;
     const freightAmount = Number(r.freight_amount ?? 0) || 0;
     const freightPaid = r.freight_paid === true;
+    const sourceId =
+      (r as any).freight_source_account_id ||
+      (r.transaction as any)?.freight_source_account_id ||
+      null;
+    const payer = decodeFreightPayer({
+      freight_amount: freightAmount,
+      freight_paid: freightPaid,
+      freight_source_account_id: sourceId,
+    });
+    // Unpaid freight billed to client stays on AR; client-paid is not outstanding
+    const freightRemaining = payer === "client" || freightPaid ? 0 : freightAmount;
     const freightPaidAmount = freightPaid ? freightAmount : 0;
-    const freightRemaining = freightPaid ? 0 : freightAmount;
     const totalOutstanding = productRemaining + freightRemaining;
+    const isDispatch =
+      r.transaction?.type === "dispatch_sale" ||
+      r.transaction?.type === "dispatch_sale_return";
+    const freightCaption =
+      payer === "client"
+        ? "Freight (client paid — not on AR)"
+        : freightRemaining > 0
+          ? isDispatch
+            ? "Freight (due on AR)"
+            : "Freight (due)"
+          : freightPaid
+            ? "Freight (paid)"
+            : "Freight";
     return {
       baseAmount,
       basePaid,
@@ -340,6 +364,8 @@ export function ReceivableInvoiceViewModal({
       freightPaidAmount,
       freightRemaining,
       totalOutstanding,
+      payer,
+      freightCaption,
     };
   };
 
@@ -720,13 +746,14 @@ export function ReceivableInvoiceViewModal({
                             <>
                               <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                                 <span className="text-stone-600">
-                                  Freight{freight.freightPaid ? " (paid)" : " (due)"}
+                                  {freight.freightCaption}
                                 </span>
                                 <span className="tabular-nums font-medium">
                                   {formatCurrency(freight.freightAmount)}
                                 </span>
                               </div>
-                              {freight.freightPaidAmount > 0 && (
+                              {freight.payer !== "client" &&
+                                freight.freightPaidAmount > 0 && (
                                 <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                                   <span className="text-stone-600">Freight received</span>
                                   <span className="tabular-nums text-emerald-800">
@@ -785,7 +812,7 @@ export function ReceivableInvoiceViewModal({
                           <>
                             <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                               <span className="text-stone-600">
-                                Freight{freight.freightPaid ? " (paid)" : " (due)"}
+                                {freight.freightCaption}
                               </span>
                               <span className="tabular-nums font-medium">
                                 {formatCurrency(freight.freightAmount)}
@@ -799,7 +826,8 @@ export function ReceivableInvoiceViewModal({
                                 </span>
                               </div>
                             )}
-                            {freight.freightPaidAmount > 0 && (
+                            {freight.payer !== "client" &&
+                              freight.freightPaidAmount > 0 && (
                               <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                                 <span className="text-stone-600">Freight received</span>
                                 <span className="tabular-nums text-emerald-800">

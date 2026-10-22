@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Printer } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 interface PayableProduct {
   id: string;
@@ -48,6 +49,7 @@ interface Payable {
   remaining_payment: string | number;
   freight_amount?: string | number;
   freight_paid?: boolean;
+  freight_source_account_id?: string | null;
   status: "pending" | "partial_pending" | "paid";
   description?: string | null;
   due_date?: string | null;
@@ -180,6 +182,7 @@ export function PayableInvoiceViewModal({
         remaining_payment: tx.remaining_payment || "0.00",
         freight_amount: tx.freight_amount || "0.00",
         freight_paid: tx.freight_paid === true,
+        freight_source_account_id: tx.freight_source_account_id || null,
         status,
         description: tx.description,
         due_date: tx.date,
@@ -305,8 +308,19 @@ export function PayableInvoiceViewModal({
     const productRemaining = baseTotal - basePaid;
     const freightAmount = Number(p.freight_amount ?? 0) || 0;
     const freightPaid = p.freight_paid === true;
-    const freightPaidAmount = freightPaid ? freightAmount : 0;
-    const freightRemaining = freightPaid ? 0 : freightAmount;
+    const sourceId =
+      p.freight_source_account_id ||
+      (p.transaction as any)?.freight_source_account_id ||
+      null;
+    const payer = decodeFreightPayer({
+      freight_amount: freightAmount,
+      freight_paid: freightPaid,
+      freight_source_account_id: sourceId,
+    });
+    // Only vendor-billed freight stays on AP outstanding
+    const freightRemaining = payer === "vendor" ? freightAmount : 0;
+    const freightPaidAmount =
+      payer === "company" || payer === "client" ? freightAmount : 0;
     const totalOutstanding = productRemaining + freightRemaining;
     return {
       baseTotal,
@@ -316,7 +330,18 @@ export function PayableInvoiceViewModal({
       freightPaidAmount,
       freightRemaining,
       totalOutstanding,
+      payer,
     };
+  };
+
+  /** Client dispatch: unit price only — never blend freight into line rate. */
+  const isClientDispatchDoc = (p: Payable | null) => {
+    const t = p?.transaction?.type;
+    return (
+      t === "dispatch_purchase" ||
+      t === "dispatch_purchase_return" ||
+      p?.transaction?.stock_destination === "client"
+    );
   };
 
   const detectedCompany = useMemo(() => {
@@ -334,6 +359,8 @@ export function PayableInvoiceViewModal({
   const isHafizDaniyal = detectedCompany === "hafiz-daniyal";
   const isMaqbool = detectedCompany === "maqbool";
 
+  const showUnitPlusFreight = !isClientDispatchDoc(payable);
+
   const lineRows = useMemo(() => {
     if (!payable?.products?.length) return [];
     const freightAmount = Number(payable.freight_amount ?? 0) || 0;
@@ -341,7 +368,11 @@ export function PayableInvoiceViewModal({
       (sum, item) => sum + Math.abs(parseFloat(item.quantity || "0") || 0),
       0
     );
-    const freightPerUnit = freightAmount > 0 && totalQty > 0 ? freightAmount / totalQty : 0;
+    // Warehouse only: land freight into unit display. Dispatch keeps unit price pure.
+    const freightPerUnit =
+      showUnitPlusFreight && freightAmount > 0 && totalQty > 0
+        ? freightAmount / totalQty
+        : 0;
     return payable.products.map((item, index) => {
       const quantity = Math.abs(parseFloat(item.quantity || "0") || 0);
       const discountedUnitPrice = parseFloat(item.per_unit_rate || "0") || 0;
@@ -365,7 +396,7 @@ export function PayableInvoiceViewModal({
         netAmount,
       };
     });
-  }, [payable]);
+  }, [payable, showUnitPlusFreight]);
 
   if (!isOpen || !payableId) return null;
 
@@ -603,9 +634,11 @@ export function PayableInvoiceViewModal({
                         <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
                           Rate
                         </TableHead>
-                        <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
-                          Unit + Freight
-                        </TableHead>
+                        {showUnitPlusFreight && (
+                          <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
+                            Unit + Freight
+                          </TableHead>
+                        )}
                         <TableHead className="text-xs font-bold text-stone-800 h-9 px-2 text-right">
                           Disc
                         </TableHead>
@@ -633,13 +666,19 @@ export function PayableInvoiceViewModal({
                           <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
                             {formatCurrency(row.rate)}
                           </TableCell>
-                          <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
-                            {row.hasFreight ? (
-                              <span className="font-medium">{formatCurrency(row.unitPlusFreight)}</span>
-                            ) : (
-                              <span className="text-stone-500">{formatCurrency(row.unitPlusFreight)}</span>
-                            )}
-                          </TableCell>
+                          {showUnitPlusFreight && (
+                            <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
+                              {row.hasFreight ? (
+                                <span className="font-medium">
+                                  {formatCurrency(row.unitPlusFreight)}
+                                </span>
+                              ) : (
+                                <span className="text-stone-500">
+                                  {formatCurrency(row.unitPlusFreight)}
+                                </span>
+                              )}
+                            </TableCell>
+                          )}
                           <TableCell className="px-2 py-2 text-right text-sm tabular-nums">
                             {row.lineDiscount > 0 ? (
                               <span className="text-red-700">-{formatDiscount(row.lineDiscount)}</span>
@@ -714,13 +753,21 @@ export function PayableInvoiceViewModal({
                           <>
                             <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                               <span className="text-stone-600">
-                                Freight{freight.freightPaid ? " (paid)" : " (due)"}
+                                Freight
+                                {freight.payer === "vendor"
+                                  ? " (due on AP)"
+                                  : freight.payer === "company"
+                                    ? " (company paid)"
+                                    : freight.payer === "client"
+                                      ? " (client paid — not on AP)"
+                                      : ""}
                               </span>
                               <span className="tabular-nums font-medium">
                                 {formatCurrency(freight.freightAmount)}
                               </span>
                             </div>
-                            {payable.transaction?.freight_source_account?.name && (
+                            {freight.payer === "company" &&
+                              payable.transaction?.freight_source_account?.name && (
                               <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
                                 <span className="text-stone-600">Freight paid via</span>
                                 <span className="tabular-nums text-xs font-medium">
@@ -728,11 +775,11 @@ export function PayableInvoiceViewModal({
                                 </span>
                               </div>
                             )}
-                            {freight.freightPaidAmount > 0 && (
+                            {freight.payer === "vendor" && freight.freightRemaining > 0 && (
                               <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
-                                <span className="text-stone-600">Freight paid</span>
-                                <span className="tabular-nums text-emerald-800">
-                                  {formatCurrency(freight.freightPaidAmount)}
+                                <span className="text-stone-600">Freight remaining</span>
+                                <span className="tabular-nums text-amber-800">
+                                  {formatCurrency(freight.freightRemaining)}
                                 </span>
                               </div>
                             )}
