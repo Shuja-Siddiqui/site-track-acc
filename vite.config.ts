@@ -6,7 +6,16 @@ import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 export default defineConfig({
   plugins: [
     react(),
-    runtimeErrorOverlay(),
+    // ResizeObserver loops (e.g. sticky strip reflow in dialogs) arrive as
+    // evt.error === null → plugin shows "(unknown runtime error)". Ignore those.
+    runtimeErrorOverlay({
+      filter(error) {
+        const msg = error?.message ?? "";
+        if (msg === "(unknown runtime error)") return false;
+        if (/ResizeObserver/i.test(msg)) return false;
+        return true;
+      },
+    }),
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
       ? [

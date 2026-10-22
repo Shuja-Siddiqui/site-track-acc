@@ -267,13 +267,21 @@ function SearchablePurchaserSelect({ form, purchasers, selectedAccountPayableId 
 interface SearchableAccountReceivableSelectProps {
   form: any;
   accountReceivables: any[];
+  /** Strong empty-state styling so dispatch step 2 client pick is hard to miss */
+  emphasizeEmpty?: boolean;
 }
 
-function SearchableAccountReceivableSelect({ form, accountReceivables }: SearchableAccountReceivableSelectProps) {
+function SearchableAccountReceivableSelect({
+  form,
+  accountReceivables,
+  label = "Account Receivable (Client)",
+  emphasizeEmpty = false,
+}: SearchableAccountReceivableSelectProps & { label?: string }) {
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
   const field = form.watch('account_receivable_id');
-  
+  const needsPick = emphasizeEmpty && !field;
+
   const filteredAccountReceivables = accountReceivables.filter((ar: any) => {
     const searchLower = searchValue.toLowerCase();
     return (
@@ -291,7 +299,24 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
       name="account_receivable_id"
       render={({ field: formField }) => (
         <FormItem className="space-y-1">
-          <FormLabel>Account Receivable (Client) <span className="text-destructive">*</span></FormLabel>
+          <FormLabel
+            className={cn(
+              "flex items-center gap-1.5",
+              needsPick && "text-primary font-semibold"
+            )}
+          >
+            {label} <span className="text-destructive">*</span>
+            {needsPick && (
+              <span className="text-[10px] font-medium uppercase tracking-wide text-primary">
+                Required
+              </span>
+            )}
+            {formField.value && emphasizeEmpty && (
+              <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Selected
+              </span>
+            )}
+          </FormLabel>
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <FormControl>
@@ -299,14 +324,16 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
                   variant="outline"
                   role="combobox"
                   className={cn(
-                    "w-full justify-between",
-                    !formField.value && "text-muted-foreground"
+                    "w-full justify-between h-10",
+                    !formField.value && "text-muted-foreground",
+                    needsPick &&
+                      "border-2 border-primary bg-primary/5 font-medium text-foreground shadow-sm ring-1 ring-primary/25"
                   )}
                 >
                   <span className="truncate">
                     {selectedAccountReceivable 
                       ? `${selectedAccountReceivable.name}${selectedAccountReceivable.city ? ` - ${selectedAccountReceivable.city}` : ''}`
-                      : "Select client..."}
+                      : "Select who receives the goods…"}
                   </span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
@@ -327,8 +354,14 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
                         key={ar.id}
                         value={`${ar.name} ${ar.city || ''} ${ar.number || ''} ${ar.ar_id || ''}`}
                         onSelect={() => {
-                          formField.onChange(ar.id);
+                          // Close first, then update form. Sync RHF updates while the
+                          // Dialog+Popover portal is tearing down cause Vite's
+                          // "unknown runtime error" (removeChild / focus trap).
                           setOpen(false);
+                          setSearchValue("");
+                          window.setTimeout(() => {
+                            formField.onChange(ar.id);
+                          }, 0);
                         }}
                       >
                         <Check
@@ -345,6 +378,20 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
               </Command>
             </PopoverContent>
           </Popover>
+          {emphasizeEmpty ? (
+            <p
+              className={cn(
+                "text-[11px] leading-snug min-h-[1rem]",
+                needsPick
+                  ? "text-primary font-medium"
+                  : "text-muted-foreground"
+              )}
+            >
+              {needsPick
+                ? "Pick the client before entering sale rates — Next stays locked until then."
+                : "Goods will be billed to this client’s AR."}
+            </p>
+          ) : null}
           <FormMessage />
         </FormItem>
       )}
@@ -1015,10 +1062,12 @@ export function PurchaseModal({
   const selectedAccountPayableId = form.watch('account_payable_id');
   const stockDestination = fixedDestination;
   const [recordSaleNow, setRecordSaleNow] = useState(isClientDispatch);
-  const [salePaidAmount, setSalePaidAmount] = useState("");
+  const [salePaidAmount, setSalePaidAmount] = useState("0");
   const [saleReceivingAccountId, setSaleReceivingAccountId] = useState("");
   const [pendingSalePayload, setPendingSalePayload] = useState<any | null>(null);
   const [freightPayer, setFreightPayer] = useState<FreightPayer>("vendor");
+  /** Client-dispatch wizard only (1–3). Confirm dialog is step 4 in the stepper. */
+  const [dispatchStep, setDispatchStep] = useState<1 | 2 | 3>(1);
   const formScrollRef = useRef<HTMLDivElement>(null);
 
   const { data: vendorProductsResponse } = useQuery({
@@ -1049,34 +1098,23 @@ export function PurchaseModal({
     }, 0);
   }, [purchaseItems]);
 
-  // Keep "Sale paid amount" in sync with sale rates / qty (user can still edit for partial)
-  useEffect(() => {
-    if (!recordSaleNow || !isClientDispatch) return;
-    setSalePaidAmount(computedSaleTotal > 0 ? computedSaleTotal.toFixed(2) : "");
-  }, [computedSaleTotal, recordSaleNow, isClientDispatch]);
+  // Sale paid stays at 0 unless the user enters it (avoid accidental “paid in full”).
 
   const freightAmtWatch = parseFloat(form.watch("freight_amount") || "0") || 0;
 
-  /** Same as API: freightAmount / totalQty across all purchase lines */
-  const freightPerUnit = useMemo(() => {
-    const totalQty = purchaseItems.reduce(
-      (sum, item) => sum + (parseFloat(item.quantity) || 0),
-      0
-    );
-    if (freightAmtWatch <= 0 || totalQty <= 0) return 0;
-    return freightAmtWatch / totalQty;
-  }, [purchaseItems, freightAmtWatch]);
-
-  /** Confirm warning when any sale rate is at or below landed (rate + freight). */
-  const anySaleBelowLanded = useMemo(() => {
+  /**
+   * Client dispatch: warn when sale ≤ goods buy rate (freight is separate — not landed).
+   * Warehouse path does not use this flag.
+   */
+  const anySaleBelowGoodsCost = useMemo(() => {
     if (!isClientDispatch || !recordSaleNow) return false;
     return purchaseItems.some((item) => {
       const sale = parseFloat(item.sale_price_per_unit) || 0;
       if (sale <= 0) return false;
-      const landed = discountedRatePerUnit(item) + freightPerUnit;
-      return landed > 0 && sale <= landed + 0.005;
+      const goods = discountedRatePerUnit(item);
+      return goods > 0 && sale <= goods + 0.005;
     });
-  }, [purchaseItems, freightPerUnit, isClientDispatch, recordSaleNow]);
+  }, [purchaseItems, isClientDispatch, recordSaleNow]);
   const deferredFreightToClient =
     isClientDispatch &&
     !recordSaleNow &&
@@ -1092,6 +1130,86 @@ export function PurchaseModal({
   const [pendingTransaction, setPendingTransaction] = useState<InsertTransaction | null>(null);
   const [pendingProductsPayload, setPendingProductsPayload] = useState<any[]>([]);
   const [pendingDisplayItems, setPendingDisplayItems] = useState<PurchaseItem[]>([]);
+
+  // Warehouse: show all purchase sections. Dispatch: only the active wizard step.
+  const showPurchaserStep = !isClientDispatch || dispatchStep === 1;
+  const showReceiverStep = isClientDispatch && dispatchStep === 2;
+  const showLogisticsStep = !isClientDispatch || dispatchStep === 3;
+  const showPurchaseProducts =
+    !!selectedAccountPayableId &&
+    (!isClientDispatch || dispatchStep === 1 || dispatchStep === 2);
+  const showSaleColumns =
+    recordSaleNow &&
+    stockDestination === "client" &&
+    (!isClientDispatch || dispatchStep === 2);
+  const stepperActive = isClientDispatch
+    ? isConfirmOpen
+      ? 4
+      : dispatchStep
+    : 0;
+
+  const paidToVendorWatch = parseFloat(form.watch("paid_amount") || "0") || 0;
+  const selectedVendorIdWatch = form.watch("account_payable_id");
+  const selectedClientIdWatch = form.watch("account_receivable_id");
+
+  /** Live “After this dispatch” money strip — client-dispatch wizard only. */
+  const dispatchMoneyPreview = useMemo(() => {
+    if (!isClientDispatch) return null;
+
+    const goodsPurchase = calculatedTotal;
+    const freight = freightAmtWatch;
+    const vendorFreightOnAp = freightPayer === "vendor" ? freight : 0;
+    const oweVendor = goodsPurchase + vendorFreightOnAp - paidToVendorWatch;
+
+    const billFrtToClient = shouldBillDispatchFreightToClient(freightPayer);
+    const goodsSale = computedSaleTotal;
+    const salePaid = parseFloat(salePaidAmount || "0") || 0;
+    const clientOwes = goodsSale + (billFrtToClient ? freight : 0) - salePaid;
+
+    const cashOutNow =
+      Math.max(0, paidToVendorWatch) +
+      (freightPayer === "company" && freight > 0 ? freight : 0);
+    const cashInNow = Math.max(0, salePaid);
+
+    const vendorRow = accountPayables.find((ap: any) => ap.id === selectedVendorIdWatch);
+    const clientRow = accountReceivables.find((ar: any) => ar.id === selectedClientIdWatch);
+    const vendorNow = vendorRow ? parseFloat(String(vendorRow.balance ?? 0)) || 0 : null;
+    const clientNow = clientRow ? parseFloat(String(clientRow.balance ?? 0)) || 0 : null;
+
+    return {
+      oweVendor,
+      clientOwes,
+      cashOutNow,
+      cashInNow,
+      vendorName: vendorRow?.name as string | undefined,
+      clientName: clientRow?.name as string | undefined,
+      vendorNow,
+      vendorAfter: vendorNow != null ? vendorNow + oweVendor : null,
+      clientNow,
+      clientAfter: clientNow != null ? clientNow + clientOwes : null,
+      freightPayer,
+      freight,
+      billFrtToClient,
+    };
+  }, [
+    isClientDispatch,
+    calculatedTotal,
+    freightAmtWatch,
+    freightPayer,
+    paidToVendorWatch,
+    computedSaleTotal,
+    salePaidAmount,
+    accountPayables,
+    accountReceivables,
+    selectedVendorIdWatch,
+    selectedClientIdWatch,
+  ]);
+
+  const formatPreviewRs = (n: number) =>
+    new Intl.NumberFormat("en-PK", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n);
 
   const calculateRemainingWithFreight = (
     baseTotal: number,
@@ -1223,10 +1341,11 @@ export function PurchaseModal({
       setCalculatedTotal(0);
       setRemainingPayment(0);
       setRecordSaleNow(isClientDispatch);
-      setSalePaidAmount("");
+      setSalePaidAmount("0");
       setSaleReceivingAccountId("");
       setPendingSalePayload(null);
       setFreightPayer("vendor");
+      setDispatchStep(1);
       
       // Close confirmation modal and main modal
       setIsConfirmOpen(false);
@@ -1685,6 +1804,118 @@ export function PurchaseModal({
     [purchasers, pendingTransaction?.purchaser_id],
   );
 
+  const DISPATCH_STEPS = [
+    { n: 1, label: "Purchaser" },
+    { n: 2, label: "Receiver" },
+    { n: 3, label: "Freight" },
+    { n: 4, label: "Confirm" },
+  ] as const;
+
+  const validateDispatchStep = (step: 1 | 2 | 3): boolean => {
+    if (step === 1) {
+      if (!form.getValues("date")) {
+        toast({ title: "Date required", description: "Choose a transaction date.", variant: "destructive" });
+        return false;
+      }
+      if (!form.getValues("account_payable_id")) {
+        toast({ title: "Vendor required", description: "Select who you are buying from.", variant: "destructive" });
+        return false;
+      }
+      if (!form.getValues("purchaser_id")) {
+        toast({ title: "Purchaser required", description: "Select the purchaser.", variant: "destructive" });
+        return false;
+      }
+      if (purchaseItems.length === 0) {
+        toast({ title: "Add products", description: "Add at least one product to continue.", variant: "destructive" });
+        return false;
+      }
+      const bad = purchaseItems.some(
+        (i) => !i.product_id || !(parseFloat(i.quantity) > 0) || !(parseFloat(i.per_unit_rate) > 0)
+      );
+      if (bad) {
+        toast({
+          title: "Complete product lines",
+          description: "Each product needs quantity and rate.",
+          variant: "destructive",
+        });
+        return false;
+      }
+      const paid = parseFloat(form.getValues("paid_amount") || "0") || 0;
+      if (paid > 0 && !form.getValues("source_account_id")) {
+        toast({
+          title: "From account required",
+          description: "Select the account for the vendor advance.",
+          variant: "destructive",
+        });
+        return false;
+      }
+      return true;
+    }
+    if (step === 2) {
+      if (!form.getValues("account_receivable_id")) {
+        toast({
+          title: "Client required",
+          description: "Select who is receiving the goods.",
+          variant: "destructive",
+        });
+        return false;
+      }
+      const badSale = purchaseItems.some(
+        (i) => !(parseFloat(i.sale_price_per_unit) > 0)
+      );
+      if (badSale) {
+        toast({
+          title: "Sale rates required",
+          description: "Enter a sale rate for each product.",
+          variant: "destructive",
+        });
+        return false;
+      }
+      const salePaid = parseFloat(salePaidAmount || "0") || 0;
+      if (salePaid > 0 && !saleReceivingAccountId) {
+        toast({
+          title: "Receiving account required",
+          description: "Select where the client payment goes.",
+          variant: "destructive",
+        });
+        return false;
+      }
+      return true;
+    }
+    // Step 3 — full submit validation runs in onSubmit; light check here
+    const frt = parseFloat(form.getValues("freight_amount") || "0") || 0;
+    if (frt > 0 && freightPayer === "company" && !form.getValues("freight_source_account_id")) {
+      toast({
+        title: "Freight account required",
+        description: "Select the account that paid the transporter.",
+        variant: "destructive",
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const goDispatchNext = () => {
+    if (!validateDispatchStep(dispatchStep)) return;
+    if (dispatchStep < 3) {
+      setDispatchStep((s) => (s === 1 ? 2 : 3));
+      scrollFormToTop(formScrollRef.current);
+    }
+  };
+
+  const goDispatchBack = () => {
+    if (dispatchStep > 1) {
+      setDispatchStep((s) => (s === 3 ? 2 : 1));
+      scrollFormToTop(formScrollRef.current);
+    }
+  };
+
+  /** Explicit Review click — never type=submit (Next→Review swap would open confirm). */
+  const goDispatchReview = () => {
+    if (!validateDispatchStep(3)) return;
+    void form.handleSubmit(onSubmit)();
+  };
+
   return (
     <>
     <Dialog
@@ -1702,9 +1933,161 @@ export function PurchaseModal({
           <DialogTitle className="text-lg sm:text-xl">
             {isClientDispatch ? "Purchase to Client" : "Create Purchase"}
           </DialogTitle>
+          {isClientDispatch && (
+            <div className="pt-3 space-y-2">
+              <ol className="flex items-center gap-1 sm:gap-2">
+                {DISPATCH_STEPS.map((s, i) => {
+                  const active = stepperActive === s.n;
+                  const done = stepperActive > s.n;
+                  return (
+                    <li key={s.n} className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
+                      <div
+                        className={cn(
+                          "flex items-center gap-1.5 min-w-0",
+                          active && "text-foreground",
+                          done && "text-foreground",
+                          !active && !done && "text-muted-foreground"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold border",
+                            active && "bg-primary text-primary-foreground border-primary",
+                            done && "bg-primary/15 border-primary/40 text-foreground",
+                            !active && !done && "border-border"
+                          )}
+                        >
+                          {s.n}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-[11px] sm:text-xs font-medium truncate",
+                            active && "font-semibold"
+                          )}
+                        >
+                          {s.label}
+                        </span>
+                      </div>
+                      {i < DISPATCH_STEPS.length - 1 && (
+                        <div
+                          className={cn(
+                            "h-px flex-1 min-w-[8px]",
+                            done ? "bg-primary/40" : "bg-border"
+                          )}
+                          aria-hidden
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="text-sm text-muted-foreground">
+                {dispatchStep === 1 && "Who are you buying from?"}
+                {dispatchStep === 2 && "Who is receiving the goods?"}
+                {dispatchStep === 3 && "Who pays the truck / freight?"}
+              </p>
+              {dispatchMoneyPreview && (
+                // Not sticky: sticky + client-select reflow triggers ResizeObserver overlay
+                <div className="rounded-md border bg-muted/30 px-3 py-2.5 space-y-2 text-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    After this dispatch
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                    <div
+                      className={cn(
+                        "min-w-0",
+                        dispatchStep === 1 && "sm:col-span-2"
+                      )}
+                    >
+                      <p className="text-muted-foreground text-xs">Pay vendor (AP)</p>
+                      <p className="font-semibold tabular-nums">
+                        Rs {formatPreviewRs(dispatchMoneyPreview.oweVendor)}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground tabular-nums truncate min-h-[1rem]">
+                        {dispatchMoneyPreview.vendorNow != null ? (
+                          <>
+                            {dispatchMoneyPreview.vendorName || "Vendor"}:{" "}
+                            {formatPreviewRs(dispatchMoneyPreview.vendorNow)} →{" "}
+                            <span className="text-foreground font-medium">
+                              {formatPreviewRs(dispatchMoneyPreview.vendorAfter!)}
+                            </span>
+                          </>
+                        ) : (
+                          "\u00a0"
+                        )}
+                      </p>
+                    </div>
+                    {dispatchStep >= 2 && (
+                      <div className="min-w-0">
+                        <p className="text-muted-foreground text-xs">
+                          Collect from client (AR)
+                        </p>
+                        <p className="font-semibold tabular-nums">
+                          Rs {formatPreviewRs(dispatchMoneyPreview.clientOwes)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground tabular-nums truncate min-h-[1rem]">
+                          {dispatchMoneyPreview.clientNow != null ? (
+                            <>
+                              {dispatchMoneyPreview.clientName || "Client"}:{" "}
+                              {formatPreviewRs(dispatchMoneyPreview.clientNow)} →{" "}
+                              <span className="text-foreground font-medium">
+                                {formatPreviewRs(dispatchMoneyPreview.clientAfter!)}
+                              </span>
+                            </>
+                          ) : selectedClientIdWatch ? (
+                            "\u00a0"
+                          ) : (
+                            "Select client below"
+                          )}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 border-t border-border/60 text-xs">
+                    <span className="tabular-nums">
+                      <span className="text-muted-foreground">Cash out today: </span>
+                      <span className="font-medium">
+                        Rs {formatPreviewRs(dispatchMoneyPreview.cashOutNow)}
+                      </span>
+                    </span>
+                    <span className="tabular-nums">
+                      <span className="text-muted-foreground">Cash in today: </span>
+                      <span className="font-medium">
+                        Rs {formatPreviewRs(dispatchMoneyPreview.cashInNow)}
+                      </span>
+                    </span>
+                    {dispatchStep >= 3 && dispatchMoneyPreview.freight > 0 && (
+                      <span className="text-muted-foreground">
+                        Freight ({dispatchMoneyPreview.freightPayer}
+                        {dispatchMoneyPreview.billFrtToClient
+                          ? ", billed to client"
+                          : dispatchMoneyPreview.freightPayer === "client"
+                            ? ", not on your books"
+                            : ""}
+                        ): Rs {formatPreviewRs(dispatchMoneyPreview.freight)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+          <form
+            onSubmit={(e) => {
+              // Dispatch: never native-submit (Enter / button-type swap). Review is type=button.
+              if (isClientDispatch) {
+                e.preventDefault();
+                return;
+              }
+              form.handleSubmit(onSubmit)(e);
+            }}
+            className="space-y-3"
+          >
+            <>
+            {/* Step 1 (dispatch) / all (warehouse): purchaser side */}
+            {showPurchaserStep && (
             <>
             {/* Transaction Date and Purchase Invoice Number */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1758,20 +2141,49 @@ export function PurchaseModal({
               selectedAccountPayableId={selectedAccountPayableId || undefined}
             />
           </div>
+            </>
+            )}
 
-          {isClientDispatch ? (
-            <SearchableAccountReceivableSelect
-              form={form}
-              accountReceivables={accountReceivables}
-            />
+          {showReceiverStep ? (
+            <div
+              className={cn(
+                "rounded-md border p-3 space-y-1",
+                !selectedClientIdWatch
+                  ? "border-2 border-primary/50 bg-primary/5"
+                  : "border-border bg-muted/20"
+              )}
+            >
+              <SearchableAccountReceivableSelect
+                form={form}
+                accountReceivables={accountReceivables}
+                label="Client receiving the goods"
+                emphasizeEmpty
+              />
+            </div>
           ) : null}
 
-          {/* Purchase Section - only when Account Payable is selected */}
-          {selectedAccountPayableId && (
-            <Card>
+          {/* Purchase Section — warehouse always; dispatch steps 1–2 */}
+          {showPurchaseProducts && (
+            <Card
+              className={cn(
+                showReceiverStep &&
+                  !selectedClientIdWatch &&
+                  "opacity-50 pointer-events-none"
+              )}
+            >
               <CardHeader className="py-3 px-4">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">Purchase Section</CardTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base">
+                    {isClientDispatch && dispatchStep === 2
+                      ? "Sale rates"
+                      : "Purchase Section"}
+                  </CardTitle>
+                  {showReceiverStep && !selectedClientIdWatch ? (
+                    <span className="text-[11px] text-primary font-medium shrink-0">
+                      Select client above first
+                    </span>
+                  ) : null}
+                  {(!isClientDispatch || dispatchStep === 1) && (
                   <Button
                     type="button"
                     variant="outline"
@@ -1782,6 +2194,7 @@ export function PurchaseModal({
                     <Plus className="h-4 w-4" />
                     <span>Add Product</span>
                   </Button>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className="p-0">
@@ -1796,6 +2209,8 @@ export function PurchaseModal({
                       <thead className="bg-muted/50">
                         <tr>
                           <th className="px-2 py-2 text-left font-medium w-[180px]">Product</th>
+                          {(!isClientDispatch || dispatchStep === 1) && (
+                            <>
                           <th className="px-2 py-2 text-center font-medium w-[80px]">Qt</th>
                           <th className="px-2 py-2 text-center font-medium w-[60px]">Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[80px]">Rate/Unit</th>
@@ -1803,27 +2218,57 @@ export function PurchaseModal({
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Discount/Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[100px]">Total Discount</th>
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Total Amount</th>
-                          {recordSaleNow && stockDestination === "client" && (
-                            <th
-                              className="px-2 py-2 text-center font-medium w-[95px]"
-                              title="Rate after discount + freight share"
-                            >
-                              Landed/Unit
-                            </th>
+                            </>
                           )}
-                          {recordSaleNow && stockDestination === 'client' && (
+                          {isClientDispatch && dispatchStep === 2 && (
+                            <>
+                              <th className="px-2 py-2 text-center font-medium w-[80px]">Qt</th>
+                              <th className="px-2 py-2 text-center font-medium w-[80px]">Buy Rate</th>
+                            </>
+                          )}
+                          {showSaleColumns && (
                             <th className="px-2 py-2 text-center font-medium w-[90px]">Sale Rate</th>
                           )}
+                          {(!isClientDispatch || dispatchStep === 1) && (
                           <th className="px-2 py-2 text-center font-medium w-[40px]"></th>
+                          )}
                         </tr>
                       </thead>
                       <tbody>
                         {purchaseItems.map((item) => {
                           const availableProducts = getAvailableProducts(item.id);
                           const selectedProduct = products.find((p: any) => p.id === item.product_id);
-                          const showSale = recordSaleNow && stockDestination === "client";
-                          const landed =
-                            discountedRatePerUnit(item) + freightPerUnit;
+                          const goodsRate = discountedRatePerUnit(item);
+
+                          // Dispatch step 2: compact sale-rate editor (purchase cols locked)
+                          if (isClientDispatch && dispatchStep === 2) {
+                            return (
+                              <tr key={item.id} className="border-t">
+                                <td className="px-2 py-2 font-medium truncate">
+                                  {selectedProduct?.name || item.product_name || "—"}
+                                </td>
+                                <td className="px-2 py-2 text-center tabular-nums">
+                                  {item.quantity || "0"}
+                                </td>
+                                <td className="px-2 py-2 text-center tabular-nums">
+                                  {goodsRate.toFixed(2)}
+                                </td>
+                                <td className="px-2 py-2">
+                                  <Input
+                                    className="h-8 text-xs text-center"
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={item.sale_price_per_unit}
+                                    placeholder="0.00"
+                                    onChange={(e) => {
+                                      let value = e.target.value.replace(/[^0-9.]/g, "");
+                                      updatePurchaseItem(item.id, "sale_price_per_unit", value);
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          }
 
                           return (
                             <ProductRow
@@ -1834,9 +2279,9 @@ export function PurchaseModal({
                               updatePurchaseItem={updatePurchaseItem}
                               updateProductName={updateProductName}
                               removePurchaseItem={removePurchaseItem}
-                              showSalePrice={showSale}
-                              showLandedCost={showSale}
-                              landedPerUnit={landed}
+                              showSalePrice={showSaleColumns}
+                              showLandedCost={false}
+                              landedPerUnit={0}
                             />
                           );
                         })}
@@ -1850,6 +2295,7 @@ export function PurchaseModal({
           )}
 
             {/* Total Amount & Remaining Payment (purchase / vendor side) */}
+            {showPurchaserStep && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
@@ -1907,19 +2353,31 @@ export function PurchaseModal({
                 )}
               />
             </div>
+            )}
 
-          {/* Client dispatch: sale payment after purchase lines (sale rates are on the grid above). */}
-          {isClientDispatch && recordSaleNow && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20">
+          {/* Client dispatch step 2: sale payment */}
+          {showReceiverStep && recordSaleNow && (
+            <div
+              className={cn(
+                "grid grid-cols-1 sm:grid-cols-3 gap-3 items-start rounded-md border p-3 bg-muted/20",
+                !selectedClientIdWatch && "opacity-50 pointer-events-none"
+              )}
+            >
               <div className="flex flex-col gap-1.5">
-                <div className="h-5 flex items-center">
-                  <label className="text-sm font-medium leading-none text-muted-foreground">
+                <div className="h-5 flex items-center gap-1.5">
+                  <label className="text-sm font-semibold leading-none text-foreground">
                     Sale total (from rates)
                   </label>
+                  <span className="text-[10px] font-medium uppercase tracking-wide text-primary truncate">
+                    Due
+                  </span>
                 </div>
-                <div className="h-9 flex items-center px-3 rounded-md border bg-background text-sm font-medium tabular-nums">
+                <div className="h-9 flex items-center px-3 rounded-md border-2 border-primary/40 bg-primary/5 text-sm font-bold tabular-nums">
                   {computedSaleTotal.toFixed(2)}
                 </div>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Client will owe this (unless you record a payment below).
+                </p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <div className="h-5 flex items-center gap-1.5 min-w-0">
@@ -1928,7 +2386,7 @@ export function PurchaseModal({
                       "text-sm font-medium leading-none shrink-0",
                       parseFloat(salePaidAmount || "0") > 0
                         ? "text-amber-950 font-semibold"
-                        : "text-foreground"
+                        : "text-muted-foreground"
                     )}
                   >
                     Sale paid amount
@@ -1947,19 +2405,20 @@ export function PurchaseModal({
                   onChange={(e) => {
                     let value = e.target.value;
                     value = value.replace(/[^0-9.]/g, "");
-                    setSalePaidAmount(value);
+                    setSalePaidAmount(value === "" ? "0" : value);
                   }}
                   className={cn(
                     "h-9 tabular-nums",
-                    parseFloat(salePaidAmount || "0") > 0 &&
-                      "border-amber-400 bg-amber-50 font-semibold focus-visible:ring-amber-400"
+                    parseFloat(salePaidAmount || "0") > 0
+                      ? "border-amber-400 bg-amber-50 font-semibold focus-visible:ring-amber-400"
+                      : "bg-background"
                   )}
                 />
-                {parseFloat(salePaidAmount || "0") > 0 && (
-                  <p className="text-[11px] leading-snug text-amber-800">
-                    Confirm client paid — set 0 if unpaid.
-                  </p>
-                )}
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {parseFloat(salePaidAmount || "0") > 0
+                    ? "Confirm client paid this much now."
+                    : "Leave 0 if unpaid — client balance will increase."}
+                </p>
               </div>
               {parseFloat(salePaidAmount || "0") > 0 ? (
                 <SearchableReceivingAccountSelect
@@ -1982,7 +2441,8 @@ export function PurchaseModal({
             </div>
           )}
 
-            {/* Freight section — paid by vendor / company / client */}
+            {/* Freight — warehouse always; dispatch step 3 */}
+            {showLogisticsStep && (
             <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1">
                 <label className="text-sm font-medium leading-none">Freight paid by</label>
@@ -2077,8 +2537,11 @@ export function PurchaseModal({
                   <SearchableFreightAccountSelect form={form} accounts={accounts} />
                 )}
             </div>
+            )}
 
-            {/* Paid Amount (Advance Payment) and From Account */}
+            {/* Paid Amount — warehouse + dispatch step 1 */}
+            {showPurchaserStep && (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
                 control={form.control}
@@ -2163,6 +2626,8 @@ export function PurchaseModal({
               />
             </div>
             </>
+            )}
+            </>
 
             <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-3 border-t border-border">
               <Button
@@ -2188,9 +2653,10 @@ export function PurchaseModal({
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
                   setFreightPayer("vendor");
-                  setSalePaidAmount("");
+                  setSalePaidAmount("0");
                   setSaleReceivingAccountId("");
                   setRecordSaleNow(isClientDispatch);
+                  setDispatchStep(1);
                   scrollFormToTop(formScrollRef.current);
                 }}
                 disabled={createPurchaseWithProductsMutation.isPending}
@@ -2198,6 +2664,54 @@ export function PurchaseModal({
               >
                 Reset
               </Button>
+              {isClientDispatch ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={goDispatchBack}
+                    disabled={dispatchStep === 1 || createPurchaseWithProductsMutation.isPending}
+                    className="w-full sm:w-auto"
+                  >
+                    Back
+                  </Button>
+                  {dispatchStep < 3 ? (
+                    <Button
+                      type="button"
+                      onClick={goDispatchNext}
+                      disabled={
+                        createPurchaseWithProductsMutation.isPending ||
+                        (dispatchStep === 2 && !selectedClientIdWatch)
+                      }
+                      className="w-full sm:w-auto"
+                      data-testid="button-dispatch-next"
+                      title={
+                        dispatchStep === 2 && !selectedClientIdWatch
+                          ? "Select the client receiving the goods first"
+                          : undefined
+                      }
+                    >
+                      Next
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      onClick={goDispatchReview}
+                      disabled={
+                        createPurchaseWithProductsMutation.isPending ||
+                        purchaseItems.length === 0
+                      }
+                      className="flex items-center justify-center space-x-2 w-full sm:w-auto"
+                      data-testid="button-submit-purchase"
+                    >
+                      {createPurchaseWithProductsMutation.isPending && (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      )}
+                      <span>Review</span>
+                    </Button>
+                  )}
+                </>
+              ) : (
               <Button
                 type="submit"
                 disabled={createPurchaseWithProductsMutation.isPending || purchaseItems.length === 0}
@@ -2205,8 +2719,9 @@ export function PurchaseModal({
                 data-testid="button-submit-purchase"
               >
                 {createPurchaseWithProductsMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{isClientDispatch ? "Create Dispatch" : "Create Purchase"}</span>
+                <span>Create Purchase</span>
               </Button>
+              )}
             </div>
           </form>
         </Form>
@@ -2222,7 +2737,12 @@ export function PurchaseModal({
         setPendingDisplayItems([]);
       }
     }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className={cn(
+          "w-[95vw] max-h-[90vh] overflow-y-auto",
+          isClientDispatch ? "sm:max-w-6xl" : "sm:max-w-4xl"
+        )}
+      >
         <DialogHeader>
           <DialogTitle>
             {isClientDispatch ? "Confirm Purchase to Client" : "Confirm Purchase"}
@@ -2253,86 +2773,65 @@ export function PurchaseModal({
           </div>
 
           {/* Products Table */}
-          <div className="border rounded-md overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="border rounded-md overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm min-w-0">
               <thead className="bg-muted">
                 <tr>
-                  <th className="px-3 py-2 text-left">Product</th>
-                  <th className="px-3 py-2 text-right">Qty</th>
-                  <th className="px-3 py-2 text-left">Unit</th>
-                  <th className="px-3 py-2 text-right">Rate/Unit</th>
-                  <th className="px-3 py-2 text-right">Disc. %</th>
-                  <th className="px-3 py-2 text-right">Disc./Unit</th>
-                  <th className="px-3 py-2 text-right">Total Disc.</th>
-                  <th className="px-3 py-2 text-right">Total</th>
+                  <th className="px-2 py-2 text-left whitespace-nowrap">Product</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Qty</th>
+                  <th className="px-2 py-2 text-left whitespace-nowrap">Unit</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Rate/Unit</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Disc. %</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Disc./Unit</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Total Disc.</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Total</th>
                   {isClientDispatch && pendingSalePayload && (
-                    <>
-                      <th
-                        className="px-3 py-2 text-right"
-                        title="Rate after discount + freight share"
-                      >
-                        Landed/Unit
-                      </th>
-                      <th className="px-3 py-2 text-right">Sale Rate</th>
-                    </>
+                    <th className="px-2 py-2 text-right whitespace-nowrap">Sale Rate</th>
                   )}
                 </tr>
               </thead>
               <tbody>
-                {(() => {
-                  const confirmFreightAmt =
-                    parseFloat(String(pendingTransaction?.freight_amount || 0)) || 0;
-                  const confirmTotalQty = pendingDisplayItems.reduce(
-                    (sum, i) => sum + (parseFloat(i.quantity) || 0),
-                    0
-                  );
-                  const confirmFrtPerUnit =
-                    confirmFreightAmt > 0 && confirmTotalQty > 0
-                      ? confirmFreightAmt / confirmTotalQty
-                      : 0;
-                  return pendingDisplayItems.map((item) => {
-                    const landed =
-                      discountedRatePerUnit(item) + confirmFrtPerUnit;
-                    const sale = parseFloat(item.sale_price_per_unit) || 0;
-                    const below =
-                      sale > 0 && landed > 0 && sale < landed - 0.005;
+                {pendingDisplayItems.map((item) => {
+                  const goods = discountedRatePerUnit(item);
+                  const sale = parseFloat(item.sale_price_per_unit) || 0;
+                  const belowGoods =
+                    isClientDispatch &&
+                    sale > 0 &&
+                    goods > 0 &&
+                    sale < goods - 0.005;
 
-                    return (
-                      <tr key={item.id} className="border-t">
-                        <td className="px-3 py-2">{item.product_name}</td>
-                        <td className="px-3 py-2 text-right">{item.quantity}</td>
-                        <td className="px-3 py-2">{item.unit}</td>
-                        <td className="px-3 py-2 text-right">{item.per_unit_rate}</td>
-                        <td className="px-3 py-2 text-right">
-                          {item.discount_percentage || "0"}%
+                  return (
+                    <tr key={item.id} className="border-t">
+                      <td className="px-2 py-2 max-w-[10rem] truncate" title={item.product_name}>
+                        {item.product_name}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">{item.quantity}</td>
+                      <td className="px-2 py-2">{item.unit}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{item.per_unit_rate}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {item.discount_percentage || "0"}%
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {item.discount_per_unit || "0.00"}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {item.discount || "0.00"}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">{item.total_amount}</td>
+                      {isClientDispatch && pendingSalePayload && (
+                        <td
+                          className={cn(
+                            "px-2 py-2 text-right tabular-nums",
+                            belowGoods && "text-amber-800 font-medium"
+                          )}
+                          title={belowGoods ? "Below purchase rate" : undefined}
+                        >
+                          {item.sale_price_per_unit || "0.00"}
                         </td>
-                        <td className="px-3 py-2 text-right">
-                          {item.discount_per_unit || "0.00"}
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {item.discount || "0.00"}
-                        </td>
-                        <td className="px-3 py-2 text-right">{item.total_amount}</td>
-                        {isClientDispatch && pendingSalePayload && (
-                          <>
-                            <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                              {landed.toFixed(2)}
-                            </td>
-                            <td
-                              className={cn(
-                                "px-3 py-2 text-right tabular-nums",
-                                below && "text-amber-800 font-medium"
-                              )}
-                              title={below ? "Below landed cost" : undefined}
-                            >
-                              {item.sale_price_per_unit || "0.00"}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  });
-                })()}
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2424,10 +2923,10 @@ export function PurchaseModal({
                   )?.name || "Selected account"}
                 </p>
               )}
-              {anySaleBelowLanded && (
+              {anySaleBelowGoodsCost && (
                 <p className="text-amber-800 dark:text-amber-200 pt-1 border-t mt-2">
-                  One or more sale rates are at or below landed cost (rate + freight
-                  share). Expected goods margin may be zero or negative.
+                  One or more sale rates are at or below purchase rate. Goods margin
+                  may be zero or negative (freight is tracked separately).
                 </p>
               )}
             </div>

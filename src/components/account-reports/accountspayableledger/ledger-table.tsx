@@ -14,6 +14,7 @@ import {
   getDispatchFreightSettlementApDebitCredit,
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 export interface LedgerTransaction {
   id: string;
@@ -157,15 +158,20 @@ export function AccountPayableLedgerTable({
 
       const freightAmount = Number(tx.freight_amount ?? 0) || 0;
       const freightPaid = tx.freight_paid === true;
-      const companyPaidFreight =
-        freightPaid && !!(tx as any).freight_source_account_id;
-      if (freightAmount > 0) {
-        // Company-paid freight (cash out at purchase): debit+credit net zero.
-        // Vendor freight (on AP): credit only — later pay_able debits settle it.
-        // Never debit the freight row for vendor-cleared freight (would double-count pay_able).
-        const freightDebit = companyPaidFreight ? freightAmount : 0;
-        const freightCredit = freightAmount;
+      const freightPayer = decodeFreightPayer(tx);
+      if (freightAmount > 0 && freightPayer) {
+        // vendor → credit AP; company → debit+credit net 0; client → memo only (not on AP)
+        const freightDebit = freightPayer === "company" ? freightAmount : 0;
+        const freightCredit = freightPayer === "client" ? 0 : freightAmount;
         running = running + freightCredit - freightDebit;
+        const companyAcct =
+          freightPayer === "company" && tx.freight_source_account_name
+            ? ` — ${tx.freight_source_account_name}${
+                tx.freight_source_account_number
+                  ? ` (#${tx.freight_source_account_number})`
+                  : ""
+              }`
+            : "";
         displayRows.push({
           ...tx,
           id: `${tx.id}-freight`,
@@ -177,19 +183,12 @@ export function AccountPayableLedgerTable({
           balance: running,
           freight_paid: freightPaid,
           freight_amount_num: freightAmount,
-          description: companyPaidFreight
-            ? `Freight Paid (${freightAmount.toFixed(2)})${
-                tx.freight_source_account_name
-                  ? ` — ${tx.freight_source_account_name}${
-                      tx.freight_source_account_number
-                        ? ` (#${tx.freight_source_account_number})`
-                        : ""
-                    }`
-                  : ""
-              }`
-            : freightPaid
-              ? `Freight (${freightAmount.toFixed(2)}) — settled via payment`
-              : `Freight Remaining (${freightAmount.toFixed(2)})`,
+          description:
+            freightPayer === "company"
+              ? `Freight Paid (${freightAmount.toFixed(2)})${companyAcct}`
+              : freightPayer === "client"
+                ? `Freight (${freightAmount.toFixed(2)}) — client paid (not on AP)`
+                : `Freight Remaining (${freightAmount.toFixed(2)})`,
         });
       }
     });
