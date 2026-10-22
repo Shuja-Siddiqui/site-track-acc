@@ -10,6 +10,7 @@ import {
   getDispatchFreightSettlementApDebitCredit,
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
+import { decodeFreightPayer } from "@/lib/freight-payer";
 
 interface LedgerResponse {
   openingBalance: number;
@@ -229,14 +230,10 @@ export default function AccountPayableLedger() {
           // For A/P: balance = previous + credit - debit
           openingBalance = openingBalance + credit - debit;
 
-          // Freight on AP:
-          // - Company-paid (freight_paid + source account): net zero — skip
-          // - Vendor freight: always add credit; pay_able rows settle it (even after freight_paid)
+          // Freight on AP opening: only vendor-billed freight increases AP.
+          // Company nets zero; client paid is not on AP.
           const freightAmount = Number(tx.freight_amount ?? 0) || 0;
-          const freightPaid = tx.freight_paid === true;
-          const companyPaidFreight =
-            freightPaid && !!(tx as any).freight_source_account_id;
-          if (freightAmount > 0 && !companyPaidFreight) {
+          if (freightAmount > 0 && decodeFreightPayer(tx) === "vendor") {
             openingBalance += freightAmount;
           }
         });
@@ -424,31 +421,30 @@ export default function AccountPayableLedger() {
 
       const freightAmount = Number((tx as any).freight_amount ?? 0) || 0;
       const freightPaid = (tx as any).freight_paid === true;
-      const companyPaidFreight =
-        freightPaid && !!(tx as any).freight_source_account_id;
-      if (freightAmount > 0) {
-        // Print mirrors screen: company-paid nets zero; vendor freight stays credit-only
-        const freightDebit = companyPaidFreight ? freightAmount : 0;
-        const freightCredit = freightAmount;
+      const freightPayer = decodeFreightPayer(tx as any);
+      if (freightAmount > 0 && freightPayer) {
+        const freightDebit = freightPayer === "company" ? freightAmount : 0;
+        const freightCredit = freightPayer === "client" ? 0 : freightAmount;
         running = running + freightCredit - freightDebit;
+        const companyAcct =
+          freightPayer === "company" && (tx as any).freight_source_account_name
+            ? ` — ${(tx as any).freight_source_account_name}${
+                (tx as any).freight_source_account_number
+                  ? ` (#${(tx as any).freight_source_account_number})`
+                  : ""
+              }`
+            : "";
         rows.push({
           ...tx,
           id: `${tx.id}-freight`,
           rowKind: "freight",
           date: tx.date,
-          description: companyPaidFreight
-            ? `Freight Paid (${freightAmount.toFixed(2)})${
-                (tx as any).freight_source_account_name
-                  ? ` — ${(tx as any).freight_source_account_name}${
-                      (tx as any).freight_source_account_number
-                        ? ` (#${(tx as any).freight_source_account_number})`
-                        : ""
-                    }`
-                  : ""
-              }`
-            : freightPaid
-              ? `Freight (${freightAmount.toFixed(2)}) — settled via payment`
-              : `Freight Remaining (${freightAmount.toFixed(2)})`,
+          description:
+            freightPayer === "company"
+              ? `Freight Paid (${freightAmount.toFixed(2)})${companyAcct}`
+              : freightPayer === "client"
+                ? `Freight (${freightAmount.toFixed(2)}) — client paid (not on AP)`
+                : `Freight Remaining (${freightAmount.toFixed(2)})`,
           debit: freightDebit,
           credit: freightCredit,
           balance: running,
