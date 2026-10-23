@@ -95,6 +95,9 @@ export function getArFreightDebitCredit(tx: any): {
   if (!isArLedgerTransaction(tx)) return null;
   // Settlements never expand freight_amount as a Freight Remaining sub-row.
   if (isDispatchFreightSettlementType(tx.type)) return null;
+  // Sale-return freight is company/client logistics (cash / P/L) — not billed on AR.
+  // Expanding it here made ledger closing diverge from account_receivables.balance.
+  if (tx.type === "sale_return" || tx.type === "dispatch_sale_return") return null;
   const freightAmount = Number(tx.freight_amount ?? 0) || 0;
   if (freightAmount <= 0) return null;
 
