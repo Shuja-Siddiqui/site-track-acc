@@ -1738,6 +1738,13 @@ export function PurchaseModal({
     if (!isClientDispatch) {
       form.setValue("account_receivable_id", "" as any);
       setRecordSaleNow(false);
+      // Simple purchase: client is not a freight payer
+      setFreightPayer((prev) => {
+        if (prev !== "client") return prev;
+        form.setValue("freight_paid", false);
+        form.setValue("freight_source_account_id" as any, "");
+        return "vendor";
+      });
     } else {
       setRecordSaleNow(true);
     }
@@ -2478,7 +2485,8 @@ export function PurchaseModal({
                   <SelectContent>
                     <SelectItem value="vendor">Vendor</SelectItem>
                     <SelectItem value="company">Company</SelectItem>
-                    {!(isClientDispatch && !recordSaleNow) && (
+                    {/* Client freight only on Purchase to Client — not simple warehouse purchase */}
+                    {isClientDispatch && (
                       <SelectItem value="client">Client</SelectItem>
                     )}
                   </SelectContent>
