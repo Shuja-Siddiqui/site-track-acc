@@ -853,6 +853,7 @@ function ProductRow({
           </PopoverContent>
         </Popover>
       </td>
+      {/* Editable inputs first */}
       <td className="px-2 py-2 w-[80px] min-w-[80px] max-w-[80px]">
         <Input
           type="text"
@@ -873,15 +874,6 @@ function ProductRow({
           }}
           className="h-8 text-xs text-center w-full"
         />
-      </td>
-      <td className="px-2 py-2 w-[60px] min-w-[60px] max-w-[60px]">
-        <span
-          className="flex h-8 items-center justify-center text-xs text-muted-foreground pointer-events-none select-none"
-          aria-readonly="true"
-          title="Filled from product"
-        >
-          {item.unit || "—"}
-        </span>
       </td>
       <td className="px-2 py-2 w-[80px] min-w-[80px] max-w-[80px]">
         <Input
@@ -927,6 +919,41 @@ function ProductRow({
           className="h-8 text-xs text-center w-full"
         />
       </td>
+      {showSalePrice && (
+        <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
+          <Input
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={item.sale_price_per_unit || ""}
+            title={saleBelowLanded ? "Below landed cost" : undefined}
+            onChange={(e) => {
+              let value = e.target.value;
+              value = value.replace(/[^0-9.]/g, '');
+              const parts = value.split('.');
+              if (parts.length > 2) {
+                value = `${parts[0]}.${parts.slice(1).join('')}`;
+              }
+              updatePurchaseItem(item.id, 'sale_price_per_unit', value);
+            }}
+            className={cn(
+              "h-8 text-xs text-center w-full",
+              saleBelowLanded &&
+                "border-amber-400 bg-amber-50 text-amber-950 focus-visible:ring-amber-400"
+            )}
+          />
+        </td>
+      )}
+      {/* Read-only / calculated — right side */}
+      <td className="px-2 py-2 w-[60px] min-w-[60px] max-w-[60px]">
+        <span
+          className="flex h-8 items-center justify-center text-xs text-muted-foreground pointer-events-none select-none"
+          aria-readonly="true"
+          title="Filled from product"
+        >
+          {item.unit || "—"}
+        </span>
+      </td>
       <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
         <span
           className="flex h-8 items-center justify-center text-xs tabular-nums text-muted-foreground pointer-events-none select-none"
@@ -963,31 +990,6 @@ function ProductRow({
           >
             {landedPerUnit > 0 ? landedPerUnit.toFixed(2) : "0.00"}
           </span>
-        </td>
-      )}
-      {showSalePrice && (
-        <td className="px-2 py-2 w-[90px] min-w-[90px] max-w-[90px]">
-          <Input
-            type="text"
-            inputMode="decimal"
-            placeholder="0.00"
-            value={item.sale_price_per_unit || ""}
-            title={saleBelowLanded ? "Below landed cost" : undefined}
-            onChange={(e) => {
-              let value = e.target.value;
-              value = value.replace(/[^0-9.]/g, '');
-              const parts = value.split('.');
-              if (parts.length > 2) {
-                value = `${parts[0]}.${parts.slice(1).join('')}`;
-              }
-              updatePurchaseItem(item.id, 'sale_price_per_unit', value);
-            }}
-            className={cn(
-              "h-8 text-xs text-center w-full",
-              saleBelowLanded &&
-                "border-amber-400 bg-amber-50 text-amber-950 focus-visible:ring-amber-400"
-            )}
-          />
         </td>
       )}
       <td className="px-2 py-2 w-[40px] min-w-[40px] max-w-[40px]">
@@ -2219,9 +2221,12 @@ export function PurchaseModal({
                           {(!isClientDispatch || dispatchStep === 1) && (
                             <>
                           <th className="px-2 py-2 text-center font-medium w-[80px]">Qt</th>
-                          <th className="px-2 py-2 text-center font-medium w-[60px]">Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[80px]">Rate/Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[70px]">Discount</th>
+                          {showSaleColumns && (
+                            <th className="px-2 py-2 text-center font-medium w-[90px]">Sale Rate</th>
+                          )}
+                          <th className="px-2 py-2 text-center font-medium w-[60px]">Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Discount/Unit</th>
                           <th className="px-2 py-2 text-center font-medium w-[100px]">Total Discount</th>
                           <th className="px-2 py-2 text-center font-medium w-[90px]">Total Amount</th>
@@ -2231,10 +2236,8 @@ export function PurchaseModal({
                             <>
                               <th className="px-2 py-2 text-center font-medium w-[80px]">Qt</th>
                               <th className="px-2 py-2 text-center font-medium w-[80px]">Buy Rate</th>
+                              <th className="px-2 py-2 text-center font-medium w-[90px]">Sale Rate</th>
                             </>
-                          )}
-                          {showSaleColumns && (
-                            <th className="px-2 py-2 text-center font-medium w-[90px]">Sale Rate</th>
                           )}
                           {(!isClientDispatch || dispatchStep === 1) && (
                           <th className="px-2 py-2 text-center font-medium w-[40px]"></th>
@@ -2787,15 +2790,15 @@ export function PurchaseModal({
                 <tr>
                   <th className="px-2 py-2 text-left whitespace-nowrap">Product</th>
                   <th className="px-2 py-2 text-right whitespace-nowrap">Qty</th>
-                  <th className="px-2 py-2 text-left whitespace-nowrap">Unit</th>
                   <th className="px-2 py-2 text-right whitespace-nowrap">Rate/Unit</th>
                   <th className="px-2 py-2 text-right whitespace-nowrap">Disc. %</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">Disc./Unit</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">Total Disc.</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">Total</th>
                   {isClientDispatch && pendingSalePayload && (
                     <th className="px-2 py-2 text-right whitespace-nowrap">Sale Rate</th>
                   )}
+                  <th className="px-2 py-2 text-left whitespace-nowrap">Unit</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Disc./Unit</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Total Disc.</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Total</th>
                 </tr>
               </thead>
               <tbody>
@@ -2814,18 +2817,10 @@ export function PurchaseModal({
                         {item.product_name}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums">{item.quantity}</td>
-                      <td className="px-2 py-2">{item.unit}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{item.per_unit_rate}</td>
                       <td className="px-2 py-2 text-right tabular-nums">
                         {item.discount_percentage || "0"}%
                       </td>
-                      <td className="px-2 py-2 text-right tabular-nums">
-                        {item.discount_per_unit || "0.00"}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums">
-                        {item.discount || "0.00"}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums">{item.total_amount}</td>
                       {isClientDispatch && pendingSalePayload && (
                         <td
                           className={cn(
@@ -2837,6 +2832,14 @@ export function PurchaseModal({
                           {item.sale_price_per_unit || "0.00"}
                         </td>
                       )}
+                      <td className="px-2 py-2">{item.unit}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {item.discount_per_unit || "0.00"}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {item.discount || "0.00"}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">{item.total_amount}</td>
                     </tr>
                   );
                 })}
