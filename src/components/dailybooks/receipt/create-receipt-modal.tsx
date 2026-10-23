@@ -420,7 +420,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       }
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
       let unpaidFrt = 0;
-      if (tx.freight_paid !== true) {
+      // Client-paid (paid, no source) off AR. Company-paid + unpaid stay open.
+      const clientPaidDirect =
+        tx.freight_paid === true && !tx.freight_source_account_id;
+      if (!clientPaidDirect) {
         if (tx.freight_remaining != null && tx.freight_remaining !== "") {
           unpaidFrt = Math.max(0, Number(tx.freight_remaining) || 0);
         } else {

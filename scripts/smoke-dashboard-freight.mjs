@@ -17,7 +17,7 @@ const AR_FREIGHT = new Set([
   "receivable_advance",
 ]);
 
-function billOpenFreight(tx) {
+function billOpenApFreight(tx) {
   const remaining = +tx.remaining_payment || 0;
   if (remaining <= 0) return 0;
   if (tx.freight_paid === true) return 0;
@@ -26,6 +26,18 @@ function billOpenFreight(tx) {
   }
   const freight = +tx.freight_amount || 0;
   if (freight <= 0) return 0;
+  return Math.min(freight, remaining);
+}
+
+function billOpenArFreight(tx) {
+  const remaining = +tx.remaining_payment || 0;
+  if (remaining <= 0) return 0;
+  const freight = +tx.freight_amount || 0;
+  if (freight <= 0) return 0;
+  if (tx.freight_paid === true && !tx.freight_source_account_id) return 0;
+  if (tx.freight_remaining != null && String(tx.freight_remaining) !== "") {
+    return Math.max(0, +tx.freight_remaining || 0);
+  }
   return Math.min(freight, remaining);
 }
 
@@ -45,7 +57,7 @@ function computeOpenApFreight(txs) {
     for (const tx of txs) {
       if (tx.account_payable_id !== apId) continue;
       if (!AP_FREIGHT.has(tx.type)) continue;
-      billOpen += billOpenFreight(tx);
+      billOpen += billOpenApFreight(tx);
     }
     let debitTotal = 0;
     let companyOnBill = 0;
@@ -80,7 +92,7 @@ function computeOpenArFreight(txs) {
     for (const tx of txs) {
       if (tx.account_receivable_id !== arId) continue;
       if (!AR_FREIGHT.has(tx.type)) continue;
-      billOpen += billOpenFreight(tx);
+      billOpen += billOpenArFreight(tx);
     }
     let creditTotal = 0;
     let openSettlementClient = 0;

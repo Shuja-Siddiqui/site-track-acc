@@ -49,6 +49,7 @@ interface Transaction {
   freight_amount?: string | number | null;
   freight_paid?: boolean | null;
   freight_remaining?: string | number | null;
+  freight_source_account_id?: string | null;
   account_payable_id?: string | null;
   account_receivable_id?: string | null;
   description?: string | null;
@@ -74,11 +75,10 @@ function roundMoney(v: number): number {
 }
 
 /**
- * Open freight on one bill. Prefer freight_remaining (maintained by payment/receipt
- * allocation). Do NOT re-FIFO historical pay_able/receive_able against remaining —
- * remaining is already net of allocations (that double-count hid freight on the card).
+ * Open freight on one AP bill (vendor unpaid only).
+ * Prefer freight_remaining (maintained by payment allocation).
  */
-function billOpenFreight(tx: Transaction): number {
+function billOpenApFreight(tx: Transaction): number {
   const remaining = parseFloat(String(tx.remaining_payment ?? 0)) || 0;
   if (remaining <= 0) return 0;
   if (tx.freight_paid === true) return 0;
@@ -87,6 +87,25 @@ function billOpenFreight(tx: Transaction): number {
   }
   const freight = parseFloat(String(tx.freight_amount ?? 0)) || 0;
   if (freight <= 0) return 0;
+  return Math.min(freight, remaining);
+}
+
+/**
+ * Open freight on one AR bill (client still owes reimbursement).
+ * Company-paid (freight_paid + source) stays open until freight_remaining clears.
+ * Client-paid (paid, no source) is never open on AR.
+ */
+function billOpenArFreight(tx: Transaction): number {
+  const remaining = parseFloat(String(tx.remaining_payment ?? 0)) || 0;
+  if (remaining <= 0) return 0;
+  const freight = parseFloat(String(tx.freight_amount ?? 0)) || 0;
+  if (freight <= 0) return 0;
+  const clientPaidDirect =
+    tx.freight_paid === true && !tx.freight_source_account_id;
+  if (clientPaidDirect) return 0;
+  if (tx.freight_remaining != null && String(tx.freight_remaining) !== "") {
+    return Math.max(0, parseFloat(String(tx.freight_remaining)) || 0);
+  }
   return Math.min(freight, remaining);
 }
 
@@ -117,7 +136,7 @@ export function computeOpenApFreight(txs: Transaction[]): number {
     for (const tx of txs) {
       if (tx.account_payable_id !== apId) continue;
       if (!AP_FREIGHT_TYPES.has(tx.type)) continue;
-      billOpen += billOpenFreight(tx);
+      billOpen += billOpenApFreight(tx);
     }
 
     let debitTotal = 0;
@@ -170,7 +189,7 @@ export function computeOpenArFreight(txs: Transaction[]): number {
     for (const tx of txs) {
       if (tx.account_receivable_id !== arId) continue;
       if (!AR_FREIGHT_TYPES.has(tx.type)) continue;
-      billOpen += billOpenFreight(tx);
+      billOpen += billOpenArFreight(tx);
     }
 
     let creditTotal = 0;

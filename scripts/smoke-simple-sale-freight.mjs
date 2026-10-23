@@ -104,11 +104,11 @@ const AR = "ar-simple";
   const frt = getArFreightDebitCredit(sale);
   assertEq("company-paid freight debit only", frt?.freightDebit, 100);
   assertEq("company-paid freight credit", frt?.freightCredit, 0);
-  // billOpenFreight returns 0 when freight_paid === true (dashboard)
+  // Company paid carrier but client still owes reimbursement → Freight (AR) open
   assertEq(
-    "dashboard open freight paid flag (company) uses freight_paid gate",
+    "dashboard open AR freight includes company-paid reimbursement",
     computeOpenArFreight([sale]),
-    0
+    100
   );
 }
 
