@@ -36,7 +36,7 @@ const navigation: Array<{ name: string; href: string; icon: any; navKey: NavKey 
   { name: 'Account Receivables', href: '/account-receivables', icon: UserCheck, navKey: 'account-receivables' },
   { name: 'Products', href: '/products', icon: Package, navKey: 'products' },
   { name: 'Companies', href: '/companies', icon: Building2, navKey: 'companies' },
-  { name: 'Agencies', href: '/agencies', icon: Landmark, navKey: 'agencies' },
+  { name: 'Agencies/Clients', href: '/agencies', icon: Landmark, navKey: 'agencies' },
   { name: 'Purchasers', href: '/purchasers', icon: ShoppingBag, navKey: 'purchasers' },
   { name: 'Transactions', href: '/transactions', icon: Receipt, navKey: 'transactions' },
   { name: 'Accounts', href: '/accounts', icon: CreditCard, navKey: 'accounts' },
@@ -54,7 +54,7 @@ export function Sidebar() {
   const getDailyBooksSubmenu = () => {
     const allItems: Array<{ name: string; href: string; navKey: NavKey }> = [
       { name: 'Purchase', href: '/dailybook/purchase-invoices', navKey: 'dailybook-purchase' },
-      { name: 'Client Dispatch', href: '/dailybook/client-dispatch', navKey: 'dailybook-dispatch' },
+      { name: 'Direct Delivery', href: '/dailybook/client-dispatch', navKey: 'dailybook-dispatch' },
       { name: 'Sale', href: '/dailybook/sale-invoices', navKey: 'dailybook-sale' },
       { name: 'Payments', href: '/dailybook/payments', navKey: 'dailybook-payments' },
       { name: 'Receipts', href: '/dailybook/receipts', navKey: 'dailybook-receipts' },

@@ -316,7 +316,7 @@ export default function DailyBookClientDispatch() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
             <Truck className="h-7 w-7 text-muted-foreground" />
-            Client Dispatch
+            Direct Delivery
           </h1>
           <p className="text-muted-foreground">
             Purchase products and send them directly to a client
