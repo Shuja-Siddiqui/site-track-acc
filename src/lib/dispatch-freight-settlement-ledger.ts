@@ -166,7 +166,18 @@ export function getDispatchFreightSettlementArDebitCredit(tx: {
       const vendor = shares && shares.vendor > 0 ? shares.vendor : 0;
       return { debit: client, credit: client + vendor };
     }
-    // Cases 1–2 clear, or Case 3 company-on-AP: debit client, credit full outbound
+    // Case 2 + company on vendor bill: keep company slice on AR (TB wash with AP+PL).
+    // Credit only client+vendor clears; company-bank path still credits full total.
+    if (
+      isOutboundCompanyPaidResidualAp(tx) &&
+      /company on vendor bill/i.test(tx.description || "")
+    ) {
+      const shares = parseDispatchFreightSettlementShares(tx.description);
+      const client = getSettlementClientShare(tx);
+      const vendor = shares && shares.vendor > 0 ? shares.vendor : 0;
+      return { debit: client, credit: client + vendor };
+    }
+    // Case 1 clear, Case 2 company-bank clear, or Case 3 default: debit client, credit full
     return {
       debit: getSettlementClientShare(tx),
       credit: n(tx.total_amount),
