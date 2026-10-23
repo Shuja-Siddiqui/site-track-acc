@@ -12,6 +12,7 @@ import { getApiUrl } from "@/lib/queryClient";
 import {
   getDispatchFreightSettlementApDebitCredit,
   getDispatchFreightSettlementArDebitCredit,
+  getSettlementCompanyOnBillShare,
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
@@ -90,8 +91,14 @@ function billOpenFreight(tx: Transaction): number {
 }
 
 /**
- * Per-vendor: sum bill freight_remaining, then settlement
- * (max(0, billOpen − clear) + company on bill).
+ * Per-vendor open freight still owed:
+ * - billOpen from purchase freight_remaining
+ * - minus settlement clear / vendor-share debit
+ * - plus company-on-bill (from description; not paid from bank)
+ * - plus settlement remaining_payment (open client remittance to vendor)
+ *
+ * Client remittance must follow remaining_payment — description client share is
+ * the original ledger amount and stays after receipts allocate it down.
  */
 export function computeOpenApFreight(txs: Transaction[]): number {
   const vendorIds = new Set<string>();
@@ -114,18 +121,22 @@ export function computeOpenApFreight(txs: Transaction[]): number {
     }
 
     let debitTotal = 0;
-    let creditTotal = 0;
+    let companyOnBill = 0;
+    let openClientRemit = 0;
     for (const tx of txs) {
       if (tx.account_payable_id !== apId) continue;
       if (!isDispatchFreightSettlementType(tx.type)) continue;
       const dc = getDispatchFreightSettlementApDebitCredit(tx);
-      if (!dc) continue;
-      debitTotal += dc.debit;
-      creditTotal += dc.credit;
+      if (dc) debitTotal += dc.debit;
+      companyOnBill += getSettlementCompanyOnBillShare(tx);
+      openClientRemit += Math.max(
+        0,
+        parseFloat(String(tx.remaining_payment ?? 0)) || 0
+      );
     }
 
-    // debit = form clear / vendor share; credit = company on vendor bill
-    const open = Math.max(0, billOpen - debitTotal) + creditTotal;
+    const open =
+      Math.max(0, billOpen - debitTotal) + companyOnBill + openClientRemit;
     openFreight += Math.max(0, open);
   }
 
@@ -133,8 +144,14 @@ export function computeOpenApFreight(txs: Transaction[]): number {
 }
 
 /**
- * Per-client: sum bill freight_remaining, then settlement
- * (billOpen + client − clear).
+ * Per-client open freight still owed:
+ * - billOpen from sale freight_remaining (unallocated)
+ * - minus outbound settlement clears (credit on AR)
+ * - plus settlement remaining_payment (open client share after receipt FIFO)
+ *
+ * Do NOT use settlement description client share here — that is the original
+ * ledger debit. Receipts zero remaining_payment when freight is recovered;
+ * open freight must follow remaining, or Freight (AR) stays inflated.
  */
 export function computeOpenArFreight(txs: Transaction[]): number {
   const clientIds = new Set<string>();
@@ -156,19 +173,20 @@ export function computeOpenArFreight(txs: Transaction[]): number {
       billOpen += billOpenFreight(tx);
     }
 
-    let debitTotal = 0;
     let creditTotal = 0;
+    let openSettlementClient = 0;
     for (const tx of txs) {
       if (tx.account_receivable_id !== arId) continue;
       if (!isDispatchFreightSettlementType(tx.type)) continue;
       const dc = getDispatchFreightSettlementArDebitCredit(tx);
-      if (!dc) continue;
-      debitTotal += dc.debit;
-      creditTotal += dc.credit;
+      if (dc) creditTotal += dc.credit;
+      openSettlementClient += Math.max(
+        0,
+        parseFloat(String(tx.remaining_payment ?? 0)) || 0
+      );
     }
 
-    // Ledger net: arDelta = client − clear on top of open bill freight.
-    const open = Math.max(0, billOpen + debitTotal - creditTotal);
+    const open = Math.max(0, billOpen - creditTotal) + openSettlementClient;
     openFreight += Math.max(0, open);
   }
 
