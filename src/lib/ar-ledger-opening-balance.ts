@@ -142,10 +142,28 @@ export function getArFreightDebitCredit(tx: any): {
   };
 }
 
+const DISPATCH_FREIGHT_MATCH_MS = 120_000; // same dispatch moment (~2 min)
+
+function sameArSite(
+  a: { account_receivable_id?: string | null },
+  b: { account_receivable_id?: string | null }
+): boolean {
+  if (!a.account_receivable_id || !b.account_receivable_id) return true;
+  return a.account_receivable_id === b.account_receivable_id;
+}
+
+function txTimeMs(tx: { created_at?: string | null; date?: string | null }): number {
+  return new Date(tx.created_at || tx.date || 0).getTime();
+}
+
 /**
  * Older dispatch flows stored freight only on the purchase while the sale had freight 0.
  * Overlay that purchase freight onto the matching sale so AR shows Freight under the same S# book.
  * Purchase rows themselves stay excluded from AR debit/credit.
+ *
+ * Modern purchase→client+sale already copies freight onto the sale. Do NOT overlay a later
+ * dispatch's purchase freight onto an earlier zero-freight sale (that created the phantom
+ * +100 Freight Remaining after a clean goods-only sale).
  */
 export function attachDispatchPurchaseFreightToSales<T extends Record<string, any>>(
   transactions: T[]
@@ -165,31 +183,54 @@ export function attachDispatchPurchaseFreightToSales<T extends Record<string, an
     const clientPaid = t.freight_paid === true && !t.freight_source_account_id;
     return !clientPaid;
   });
+
+  const sales = transactions.filter((t) => {
+    if (!isArLedgerTransaction(t)) return false;
+    return (
+      t.type === "sale" ||
+      t.type === "advance_sale_inventory" ||
+      t.type === "dispatch_sale"
+    );
+  });
+
   const usedPurchaseIds = new Set<string>();
 
-  return transactions.map((tx) => {
-    if (!isArLedgerTransaction(tx)) return tx;
-    if (
-      tx.type !== "sale" &&
-      tx.type !== "advance_sale_inventory" &&
-      tx.type !== "dispatch_sale"
-    ) {
-      return tx;
-    }
-    if ((Number(tx.freight_amount ?? 0) || 0) > 0) return tx;
-
-    const saleTime = new Date(tx.created_at || tx.date || 0).getTime();
-    const match = purchases.find((p) => {
-      if (usedPurchaseIds.has(p.id)) return false;
-      if (p.account_receivable_id && tx.account_receivable_id) {
-        if (p.account_receivable_id !== tx.account_receivable_id) return false;
-      }
-      const pTime = new Date(p.created_at || p.date || 0).getTime();
-      return Math.abs(saleTime - pTime) <= 120_000; // same dispatch moment (~2 min)
+  // Modern path: sale already carries freight — consume the matching purchase so it
+  // cannot be overlaid onto a different (older) zero-freight sale in the 2‑min window.
+  for (const p of purchases) {
+    const pFr = Number(p.freight_amount ?? 0) || 0;
+    const pTime = txTimeMs(p);
+    const alreadyOnSale = sales.some((s) => {
+      if (!sameArSite(p, s)) return false;
+      const sFr = Number(s.freight_amount ?? 0) || 0;
+      if (Math.abs(sFr - pFr) > 0.02) return false;
+      return Math.abs(txTimeMs(s) - pTime) <= DISPATCH_FREIGHT_MATCH_MS;
     });
-    if (!match) return tx;
+    if (alreadyOnSale) usedPurchaseIds.add(p.id);
+  }
 
-    usedPurchaseIds.add(match.id);
+  // Legacy path: attach remaining purchase freight to the closest zero-freight sale.
+  const overlayBySaleId = new Map<string, T>();
+  for (const p of purchases) {
+    if (usedPurchaseIds.has(p.id)) continue;
+    const pTime = txTimeMs(p);
+    let best: { sale: (typeof sales)[0]; dist: number } | null = null;
+    for (const s of sales) {
+      if (overlayBySaleId.has(s.id)) continue;
+      if ((Number(s.freight_amount ?? 0) || 0) > 0) continue;
+      if (!sameArSite(p, s)) continue;
+      const dist = Math.abs(txTimeMs(s) - pTime);
+      if (dist > DISPATCH_FREIGHT_MATCH_MS) continue;
+      if (!best || dist < best.dist) best = { sale: s, dist };
+    }
+    if (!best) continue;
+    usedPurchaseIds.add(p.id);
+    overlayBySaleId.set(best.sale.id, p);
+  }
+
+  return transactions.map((tx) => {
+    const match = overlayBySaleId.get(tx.id);
+    if (!match) return tx;
     return {
       ...tx,
       // Client still owes reimbursement → show as Freight Remaining under sale book
