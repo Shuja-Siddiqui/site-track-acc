@@ -28,6 +28,14 @@ import { apiRequest } from "@/lib/queryClient";
 import { insertAgencySchema, type InsertAgency, type Agency } from "@shared/schema";
 import { Loader2 } from "lucide-react";
 
+const EMPTY_AGENCY_FORM: InsertAgency = {
+  agency_name: "",
+  address: "",
+  city: "",
+  phone: "",
+  status: "active",
+};
+
 interface AgencyFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,16 +50,11 @@ export function AgencyFormModal({ isOpen, onClose, mode, agency, onSuccess }: Ag
 
   const form = useForm<InsertAgency>({
     resolver: zodResolver(insertAgencySchema),
-    defaultValues: {
-      agency_name: "",
-      address: "",
-      city: "",
-      phone: "",
-      status: "active",
-    },
+    defaultValues: EMPTY_AGENCY_FORM,
   });
 
   useEffect(() => {
+    if (!isOpen) return;
     if (mode === "edit" && agency) {
       form.reset({
         agency_name: agency.agency_name,
@@ -61,21 +64,16 @@ export function AgencyFormModal({ isOpen, onClose, mode, agency, onSuccess }: Ag
         status: agency.status,
       });
     } else if (mode === "create") {
-      form.reset({
-        agency_name: "",
-        address: "",
-        city: "",
-        phone: "",
-        status: "active",
-      });
+      form.reset(EMPTY_AGENCY_FORM);
     }
-  }, [mode, agency, form]);
+  }, [isOpen, mode, agency, form]);
 
   const createMutation = useMutation({
     mutationFn: (data: InsertAgency) => apiRequest("POST", "/api/agencies", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/agencies"] });
       queryClient.invalidateQueries({ queryKey: ["/api/agencies/stats"] });
+      form.reset(EMPTY_AGENCY_FORM);
       toast({ title: "Success", description: "Agency created successfully" });
       onSuccess();
     },
