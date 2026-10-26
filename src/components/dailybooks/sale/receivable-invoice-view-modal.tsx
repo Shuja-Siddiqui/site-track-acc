@@ -50,6 +50,8 @@ interface Receivable {
   remaining_payment: string | number;
   freight_amount?: string | number;
   freight_paid?: boolean;
+  freight_remaining?: string | number;
+  freight_source_account_id?: string | null;
   status: "pending" | "partial_pending" | "paid";
   description?: string | null;
   due_date?: string | null;
@@ -195,6 +197,8 @@ export function ReceivableInvoiceViewModal({
         remaining_payment: tx.remaining_payment || "0.00",
         freight_amount: tx.freight_amount || "0.00",
         freight_paid: tx.freight_paid === true,
+        freight_remaining: tx.freight_remaining ?? "0.00",
+        freight_source_account_id: tx.freight_source_account_id ?? null,
         status,
         description: tx.description,
         due_date: tx.date,
@@ -331,7 +335,7 @@ export function ReceivableInvoiceViewModal({
     const freightAmount = Number(r.freight_amount ?? 0) || 0;
     const freightPaid = r.freight_paid === true;
     const sourceId =
-      (r as any).freight_source_account_id ||
+      r.freight_source_account_id ||
       (r.transaction as any)?.freight_source_account_id ||
       null;
     const payer = decodeFreightPayer({
@@ -339,9 +343,22 @@ export function ReceivableInvoiceViewModal({
       freight_paid: freightPaid,
       freight_source_account_id: sourceId,
     });
-    // Unpaid freight billed to client stays on AR; client-paid is not outstanding
-    const freightRemaining = payer === "client" || freightPaid ? 0 : freightAmount;
-    const freightPaidAmount = freightPaid ? freightAmount : 0;
+    // Prefer DB freight_remaining (company paid transporter ≠ client reimbursed us)
+    const storedFreightRemaining = Number(
+      r.freight_remaining ?? (r.transaction as any)?.freight_remaining
+    );
+    const freightRemaining =
+      payer === "client"
+        ? 0
+        : Number.isFinite(storedFreightRemaining)
+          ? Math.max(0, storedFreightRemaining)
+          : freightPaid && payer === "company"
+            ? freightAmount
+            : freightPaid
+              ? 0
+              : freightAmount;
+    // Amount of billed freight already collected from client (not "company paid transporter")
+    const freightReceivedFromClient = Math.max(0, freightAmount - freightRemaining);
     const totalOutstanding = productRemaining + freightRemaining;
     const isDispatch =
       r.transaction?.type === "dispatch_sale" ||
@@ -349,19 +366,23 @@ export function ReceivableInvoiceViewModal({
     const freightCaption =
       payer === "client"
         ? "Freight (client paid — not on AR)"
-        : freightRemaining > 0
-          ? isDispatch
-            ? "Freight (due on AR)"
-            : "Freight (due)"
-          : freightPaid
-            ? "Freight (paid)"
-            : "Freight";
+        : payer === "company"
+          ? freightRemaining > 0
+            ? "Freight (company paid — due from client)"
+            : "Freight (company paid — reimbursed)"
+          : freightRemaining > 0
+            ? isDispatch
+              ? "Freight (due on AR)"
+              : "Freight (due)"
+            : freightPaid
+              ? "Freight (paid)"
+              : "Freight";
     return {
       baseAmount,
       basePaid,
       productRemaining,
       freightAmount,
-      freightPaidAmount,
+      freightPaidAmount: freightReceivedFromClient,
       freightRemaining,
       totalOutstanding,
       payer,
@@ -832,6 +853,15 @@ export function ReceivableInvoiceViewModal({
                                 <span className="text-stone-600">Freight received</span>
                                 <span className="tabular-nums text-emerald-800">
                                   {formatCurrency(freight.freightPaidAmount)}
+                                </span>
+                              </div>
+                            )}
+                            {freight.payer !== "client" &&
+                              freight.freightRemaining > 0 && (
+                              <div className="flex justify-between px-3 py-1.5 border-b border-stone-200">
+                                <span className="text-stone-600">Freight remaining</span>
+                                <span className="tabular-nums text-orange-700 font-medium">
+                                  {formatCurrency(freight.freightRemaining)}
                                 </span>
                               </div>
                             )}
