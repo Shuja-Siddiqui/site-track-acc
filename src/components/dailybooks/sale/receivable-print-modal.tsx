@@ -1,11 +1,24 @@
+import { useEffect, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { useEffect } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
+  type LetterheadKey,
   getPrintLetterheadFooter,
   getPrintLetterheadHeader,
+  letterheadConfigFromKey,
+  normalizeLetterheadKey,
   resolveLetterheadFromProducts,
 } from "@/lib/letterhead";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { Printer, Download, FileText } from "lucide-react";
 
 interface ReceivableProduct {
   id: string;
@@ -74,7 +87,14 @@ interface ReceivablePrintModalProps {
 
 export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailModalOpen }: ReceivablePrintModalProps) {
   const { toast } = useToast();
-  const { allCompanies, isLoading: companiesLoading } = useLetterheadCompanies(isOpen);
+  const { companies, allCompanies } = useLetterheadCompanies(isOpen);
+  const [letterhead, setLetterhead] = useState<LetterheadKey>("maknisa");
+
+  useEffect(() => {
+    if (!isOpen || !receivable) return;
+    const auto = resolveLetterheadFromProducts(receivable.products || [], allCompanies, window.location.origin);
+    setLetterhead(auto.key);
+  }, [isOpen, receivable, allCompanies]);
 
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -137,7 +157,7 @@ export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailMo
 
     const baseUrl = window.location.origin;
     const products = receivable.products || [];
-    const letterheadConfig = resolveLetterheadFromProducts(products, allCompanies, baseUrl);
+    const letterheadConfig = letterheadConfigFromKey(letterhead, companies, baseUrl);
     const headerHtml = getPrintLetterheadHeader(letterheadConfig, baseUrl);
     const footerHtml = getPrintLetterheadFooter(letterheadConfig);
     const {
@@ -728,27 +748,86 @@ export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailMo
 
     toast({
       title: "Success",
-      description: "Sale Invoice PDF generated successfully",
+      description: `${getInvoiceTitle(receivable.transaction?.type)} PDF generated successfully`,
     });
   };
 
-  // Auto-print when modal opens
-  useEffect(() => {
-    if (isOpen && receivable && !companiesLoading) {
-      // Small delay to ensure modal is rendered
-      const timer = setTimeout(() => {
-        generatePDF();
-        // Close modal after printing
-        setTimeout(() => {
-          onClose();
-        }, 1000);
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen, receivable, companiesLoading, allCompanies]);
-
   if (!receivable) return null;
 
-  return null; // Modal doesn't show UI, it just triggers print
+  const {
+    freightAmount,
+    freightPaidAmount,
+    freightRemaining,
+  } = getFreightMeta(receivable);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="w-full max-w-md" data-testid="receivable-print-modal">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Printer className="h-5 w-5" />
+            Print {getInvoiceTitle(receivable.transaction?.type)}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6">
+          <div className="space-y-4">
+            <h3 className="text-lg font-medium">Select Letterhead</h3>
+            <RadioGroup value={letterhead} onValueChange={(value) => setLetterhead(normalizeLetterheadKey(value))}>
+              {(companies.length > 0 ? companies : [{ company_name: "Maknisa", letterhead_key: "maknisa" } as const]).map((c) => {
+                const key = normalizeLetterheadKey(c.letterhead_key);
+                return (
+                  <div key={key} className="flex items-center space-x-2">
+                    <RadioGroupItem value={key} id={`receivable-lh-${key}`} />
+                    <Label htmlFor={`receivable-lh-${key}`} className="flex items-center gap-2">
+                      <FileText className="h-4 w-4" />
+                      {c.company_name}
+                    </Label>
+                  </div>
+                );
+              })}
+            </RadioGroup>
+          </div>
+
+          <div className="bg-muted p-4 rounded-lg">
+            <h4 className="font-medium mb-2">Receivable Details</h4>
+            <div className="text-sm space-y-1">
+              <p><strong>Receivable ID:</strong> {receivable.id}</p>
+              <p><strong>Client:</strong> {receivable.accountReceivable?.name || "Unknown"}</p>
+              <p><strong>Amount:</strong> {formatCurrency(receivable.amount)}</p>
+              <p><strong>Paid:</strong> {formatCurrency(receivable.total_payment)}</p>
+              <p><strong>Remaining:</strong> {formatCurrency(receivable.remaining_payment)}</p>
+              {freightAmount > 0 && (
+                <>
+                  <p><strong>Freight:</strong> {formatCurrency(freightAmount)}</p>
+                  <p><strong>Freight Paid:</strong> {formatCurrency(freightPaidAmount)}</p>
+                  <p><strong>Freight Remaining:</strong> {formatCurrency(freightRemaining)}</p>
+                </>
+              )}
+              <p><strong>Products:</strong> {receivable.products?.length || 0} item(s)</p>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-3">
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                generatePDF();
+                setTimeout(() => {
+                  onClose();
+                }, 1000);
+              }}
+              className="flex items-center gap-2"
+            >
+              <Download className="h-4 w-4" />
+              Generate PDF
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 

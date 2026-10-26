@@ -281,6 +281,25 @@ export default function DailyBookReceipts() {
       const transformedReceivable = {
         ...receivable,
         transaction: tx,
+        products: (tx.productJunctions || []).map((junction: any) => ({
+          id: junction.id,
+          product_id: junction.product_id,
+          quantity: junction.quantity || "0",
+          unit: junction.unit || junction.product_unit,
+          per_unit_rate: junction.sale_price || junction.per_unit_rate || junction.unit_price || "0",
+          unit_price: junction.sale_price || junction.per_unit_rate || junction.unit_price || "0",
+          total_amount: junction.total_amount || "0",
+          discount: junction.discount || null,
+          discount_per_unit: junction.discount_per_unit || null,
+          product: {
+            id: junction.product_id,
+            name: junction.product_name || junction.product?.name || "Unknown Product",
+            brand: junction.product_brand || junction.product?.brand || null,
+            unit: junction.product_unit || junction.product?.unit || junction.unit || null,
+            current_price: junction.product_current_price || junction.product?.current_price || null,
+            company_name: junction.product_company_name || junction.product?.company_name || null,
+          },
+        })),
       };
       setSelectedReceivable(transformedReceivable);
       setIsPrintModalOpen(true);
