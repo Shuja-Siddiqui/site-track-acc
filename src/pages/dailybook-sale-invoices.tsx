@@ -31,6 +31,7 @@ interface Receivable {
   sale_invoice_number?: string | null;
   receipt_invoice_number?: string | null;
   type?: string;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountReceivable?: {
@@ -147,6 +148,7 @@ export default function DailyBookSaleInvoices() {
           sale_invoice_number: tx.sale_invoice_number,
           receipt_invoice_number: tx.receipt_invoice_number,
           type: tx.type,
+          user_name: tx.user_name ?? null,
           created_at: tx.created_at,
           updated_at: tx.updated_at,
           accountReceivable: tx.account_receivable_name ? {

@@ -28,6 +28,7 @@ interface PaymentTransaction {
   mode_of_payment?: string | null;
   date: string;
   payment_invoice_number?: string | null;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountPayable?: {
@@ -120,6 +121,7 @@ export default function DailyBookPayments() {
           mode_of_payment: tx.mode_of_payment,
           date: tx.date,
           payment_invoice_number: tx.payment_invoice_number || null,
+          user_name: tx.user_name ?? null,
           created_at: tx.created_at,
           updated_at: tx.updated_at,
           accountPayable: tx.account_payable_name ? {

@@ -46,6 +46,7 @@ export interface TransactionProductSaleJunction {
 }
 
 export interface TransactionWithRelations extends Transaction {
+  txn_uid?: string;
   source_account_name?: string;
   destination_account_name?: string;
   freight_source_account_name?: string;
@@ -53,6 +54,7 @@ export interface TransactionWithRelations extends Transaction {
   account_payable_name?: string;
   account_receivable_name?: string;
   purchaser_name?: string;
+  user_name?: string | null;
   productJunctions?: ProductJunction[];
 }
 

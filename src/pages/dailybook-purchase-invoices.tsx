@@ -27,6 +27,7 @@ interface Payable {
   description?: string | null;
   due_date?: string | null;
   purchase_invoice_number?: string | null;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountPayable?: {
@@ -139,6 +140,7 @@ export default function DailyBookPurchaseInvoices() {
           description: tx.description,
           due_date: tx.date,
           purchase_invoice_number: tx.purchase_invoice_number,
+          user_name: tx.user_name ?? null,
           created_at: tx.created_at,
           updated_at: tx.updated_at,
           accountPayable: tx.account_payable_name ? {

@@ -39,6 +39,7 @@ interface PaymentTransaction {
   mode_of_payment?: string | null;
   date: string;
   payment_invoice_number?: string | null;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountPayable?: {
@@ -453,6 +454,9 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                           Remaining
                         </TableHead>
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
+                          Created By
+                        </TableHead>
+                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
                           Transaction Date
                         </TableHead>
                       </TableRow>
@@ -461,7 +465,7 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={8}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
@@ -566,6 +570,9 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                               </TableCell>
                               <TableCell className="whitespace-nowrap text-sm font-medium text-orange-600">
                                 {formatCurrency(remaining)}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-sm">
+                                {payment.user_name || "—"}
                               </TableCell>
                               <TableCell className="whitespace-nowrap text-sm">
                                 {formatDate(payment.date)}
@@ -687,6 +694,10 @@ export function PaymentsTable({ payments, isLoading, onView, onFiltersChange }: 
                             </div>
                           </div>
 
+                          <div>
+                            <p className="text-xs text-muted-foreground uppercase tracking-wider">Created By</p>
+                            <p className="text-sm">{payment.user_name || "—"}</p>
+                          </div>
                           <div>
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Transaction Date</p>
                             <p className="text-sm">{formatDate(payment.date)}</p>

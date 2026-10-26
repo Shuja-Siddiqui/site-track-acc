@@ -30,6 +30,8 @@ interface ProductJunction {
 }
 
 interface TransactionWithProducts extends Transaction {
+  txn_uid?: string;
+  user_name?: string | null;
   productJunctions?: ProductJunction[];
 }
 
@@ -499,13 +501,21 @@ export function TransactionDetailModal({ isOpen, onClose, transactionId }: Trans
             </Card>
           )}
 
-          {/* Timestamps */}
+          {/* Timestamps / attribution */}
           <Card>
             <CardHeader>
               <CardTitle>Timestamps</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">UID</p>
+                  <p className="text-sm font-mono">{transactionData.txn_uid || transactionData.id}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Created By</p>
+                  <p className="text-sm">{transactionData.user_name || "—"}</p>
+                </div>
                 <div>
                   <p className="text-sm font-medium text-muted-foreground">Created At</p>
                   <p className="text-sm">{formatDate(transactionData.created_at)}</p>

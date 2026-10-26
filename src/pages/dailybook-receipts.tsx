@@ -23,6 +23,7 @@ import type { Receivable } from "@shared/schema";
 
 // Extend Receivable with transaction.type so we can filter by transaction type
 type ReceivableWithTransaction = Receivable & {
+  user_name?: string | null;
   transaction?: {
     id: string;
     type?: string;
@@ -124,6 +125,7 @@ export default function DailyBookReceipts() {
             description: tx.description,
             due_date: tx.date,
             receipt_invoice_number: tx.receipt_invoice_number,
+            user_name: tx.user_name ?? null,
             created_at: tx.created_at,
             updated_at: tx.updated_at,
             accountReceivable: tx.account_receivable_name ? {
@@ -151,6 +153,7 @@ export default function DailyBookReceipts() {
             description: tx.description,
             due_date: tx.date,
             receipt_invoice_number: tx.receipt_invoice_number,
+            user_name: tx.user_name ?? null,
             created_at: tx.created_at,
             updated_at: tx.updated_at,
             accountPayable: tx.account_payable_name ? {
@@ -181,6 +184,7 @@ export default function DailyBookReceipts() {
             sale_invoice_number: null,
             receipt_invoice_number: null,
             type: tx.type,
+            user_name: tx.user_name ?? null,
             created_at: tx.created_at,
             updated_at: tx.updated_at,
             accountReceivable: tx.account_receivable_name ? {

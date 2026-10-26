@@ -48,6 +48,7 @@ interface Payable {
   due_date?: string | null;
   purchase_invoice_number?: string | null;
   sale_invoice_number?: string | null;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   account_receivable_name?: string | null;
@@ -515,6 +516,9 @@ export function PayablesTable({
                           </TableHead>
                         )}
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
+                          Created By
+                        </TableHead>
+                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
                           Transaction Date
                         </TableHead>
                       </TableRow>
@@ -523,7 +527,7 @@ export function PayablesTable({
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={showFreightPayerColumn ? 9 : 7}>
+                            <TableCell colSpan={showFreightPayerColumn ? 10 : 8}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
@@ -650,6 +654,9 @@ export function PayablesTable({
                                   )}
                                 </TableCell>
                               )}
+                              <TableCell className="whitespace-nowrap text-sm overflow-hidden text-ellipsis">
+                                {payable.user_name || "—"}
+                              </TableCell>
                               <TableCell className="whitespace-nowrap text-sm text-muted-foreground overflow-hidden text-ellipsis">
                                 {formatDate(payable.transaction?.date || payable.created_at)}
                               </TableCell>
@@ -796,6 +803,10 @@ export function PayablesTable({
                               )}
                             </div>
                           )}
+                          <div className="col-span-2">
+                            <p className="text-muted-foreground">Created By</p>
+                            <p className="font-medium">{payable.user_name || "—"}</p>
+                          </div>
                         </div>
                       </CardContent>
                     </Card>

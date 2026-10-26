@@ -33,6 +33,7 @@ interface Payable {
   description?: string | null;
   due_date?: string | null;
   purchase_invoice_number?: string | null;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountPayable?: {
@@ -156,6 +157,7 @@ export default function DailyBookClientDispatch() {
           },
           type: tx.type,
           account_receivable_name: tx.account_receivable_name,
+          user_name: tx.user_name ?? null,
         })),
       };
     },

@@ -42,11 +42,14 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
   const [pageSize, setPageSize] = useState(10);
 
   const filteredTransactions = transactions.filter((transaction) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch = 
-      transaction.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaction.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaction.source_account_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaction.destination_account_name?.toLowerCase().includes(searchTerm.toLowerCase());
+      transaction.id.toLowerCase().includes(q) ||
+      transaction.txn_uid?.toLowerCase().includes(q) ||
+      transaction.user_name?.toLowerCase().includes(q) ||
+      transaction.description?.toLowerCase().includes(q) ||
+      transaction.source_account_name?.toLowerCase().includes(q) ||
+      transaction.destination_account_name?.toLowerCase().includes(q);
     
     const matchesType = !typeFilter || typeFilter === 'all_types' || transaction.type === typeFilter;
     const matchesMode = !modeFilter || modeFilter === 'all_modes' || transaction.mode_of_payment === modeFilter;
@@ -321,7 +324,7 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
               <Input
                 id="search"
                 type="text"
-                placeholder="Search by ID, description, or account..."
+                placeholder="Search by UID, creator, description, or account..."
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
@@ -438,8 +441,11 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
+                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[160px]">
+                        UID
+                      </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[120px]">
-                        ID
+                        Created By
                       </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[120px]">
                         Invoice Number
@@ -490,7 +496,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                         data-testid={`row-transaction-${transaction.id}`}
                       >
                         <TableCell className="whitespace-nowrap text-sm">
-                          <CopyableId id={transaction.id} />
+                          <CopyableId id={transaction.txn_uid || transaction.id} displayLength={0} />
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm text-foreground">
+                          {transaction.user_name || "—"}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {(transaction.type === 'sale' || transaction.type === 'advance_sale_inventory' || transaction.type === 'dispatch_sale' || transaction.type === 'advance_sale_payment') && (
@@ -621,8 +630,12 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                     </div>
 
                     <div className="flex items-center justify-between pt-2 border-t">
-                      <span className="text-xs text-muted-foreground">Transaction ID</span>
-                      <CopyableId id={transaction.id} />
+                      <span className="text-xs text-muted-foreground">UID</span>
+                      <CopyableId id={transaction.txn_uid || transaction.id} displayLength={0} />
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <span className="text-xs text-muted-foreground">Created By</span>
+                      <span className="text-sm text-foreground">{transaction.user_name || "—"}</span>
                     </div>
 
                     {transaction.description && (

@@ -54,6 +54,7 @@ interface Receivable {
   sale_invoice_number?: string | null;
   receipt_invoice_number?: string | null;
   type?: string;
+  user_name?: string | null;
   created_at: string;
   updated_at: string;
   accountReceivable?: {
@@ -502,6 +503,9 @@ export function ReceivablesTable({
                           </TableHead>
                         )}
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
+                          Created By
+                        </TableHead>
+                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[130px] min-w-[130px]">
                           Transaction Date
                         </TableHead>
                       </TableRow>
@@ -510,7 +514,7 @@ export function ReceivablesTable({
                       {isLoading ? (
                         Array.from({ length: 5 }).map((_, i) => (
                           <TableRow key={i}>
-                            <TableCell colSpan={showFreightPayerColumn ? 8 : 7}>
+                            <TableCell colSpan={showFreightPayerColumn ? 9 : 8}>
                               <Skeleton className="h-10 w-full" />
                             </TableCell>
                           </TableRow>
@@ -650,6 +654,9 @@ export function ReceivablesTable({
                                 </TableCell>
                               )}
                               <TableCell className="whitespace-nowrap text-sm">
+                                {receivable.user_name || "—"}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-sm">
                                 {formatDate(receivable.transaction?.date || receivable.created_at)}
                               </TableCell>
                             </TableRow>
@@ -768,6 +775,10 @@ export function ReceivablesTable({
                               {freightAmount > 0 && (
                                 <p className="text-xs text-muted-foreground">Freight: {formatCurrency(freightRemainingAmount)}</p>
                               )}
+                            </div>
+                            <div>
+                              <p className="text-muted-foreground">Created By</p>
+                              <p className="font-medium">{receivable.user_name || "—"}</p>
                             </div>
                             <div>
                               <p className="text-muted-foreground">Transaction Date</p>

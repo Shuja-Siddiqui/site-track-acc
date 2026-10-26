@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, decimal, timestamp, pgEnum, integer, real, date, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, decimal, timestamp, pgEnum, integer, real, date, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -372,6 +372,8 @@ export const purchaserAccountPayableJunction = pgTable("purchaser_account_payabl
 // Transactions Table
 export const transactions = pgTable("transactions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  /** Human-readable UID: txn-26oct2026-000000 (date rolls daily; seq per day). Filled by DB trigger. */
+  txn_uid: varchar("txn_uid", { length: 32 }).notNull(),
   type: transactionTypeEnum("type").notNull(),
   source_account_id: varchar("source_account_id").references(() => accounts.id),
   destination_account_id: varchar("destination_account_id").references(() => accounts.id),
@@ -400,7 +402,10 @@ export const transactions = pgTable("transactions", {
   user_id: varchar("user_id").references(() => users.id),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  txnUidUnique: uniqueIndex("transactions_txn_uid_unique").on(table.txn_uid),
+  userIdIdx: index("transactions_user_id_idx").on(table.user_id),
+}));
 
 // Payables and Receivables tables removed - functionality moved to transactions table
 
@@ -570,6 +575,7 @@ export const insertPurchaserAccountPayableJunctionSchema = createInsertSchema(pu
 // Validation schemas for transactions
 export const insertTransactionSchema = createInsertSchema(transactions).omit({
   id: true,
+  txn_uid: true,
   created_at: true,
   updated_at: true,
 }).extend({
@@ -846,6 +852,10 @@ export const transactionsRelations = relations(transactions, ({ one, many }) => 
   purchaser: one(purchasers, {
     fields: [transactions.purchaser_id],
     references: [purchasers.id],
+  }),
+  user: one(users, {
+    fields: [transactions.user_id],
+    references: [users.id],
   }),
   transactionProductJunction: many(transactionProductJunction),
 }));
