@@ -25,7 +25,7 @@ export function normalizeLetterheadKey(raw?: string | null): LetterheadKey {
 export function inferLetterheadKeyFromName(name?: string | null): LetterheadKey {
   const n = (name || "").toLowerCase();
   if (n.includes("adil steel")) return "adil-steel";
-  if (n.includes("hafiz daniyal")) return "hafiz-daniyal";
+  if (n.includes("hafiz daniyal") || n.includes("hafiz danial")) return "hafiz-daniyal";
   if (n.includes("maqbool")) return "maqbool";
   if (n.includes("syed sanitary") || n.includes("maknisa")) return "maknisa";
   return DEFAULT_KEY;
@@ -135,6 +135,7 @@ export function getPrintLetterheadHeader(config: LetterheadConfig, baseUrl: stri
         <div class="maknisa-header-content">
           <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="maknisa-logo" onerror="this.style.display='none'">
           <img src="${imageBase}text.png" alt="${escapeHtml(config.name)}" class="maknisa-text" onerror="this.style.display='none'">
+          <div class="maknisa-slogan">Deals in all kind of imported &amp; local sanitary materials</div>
         </div>
       </div>
     `;
@@ -143,12 +144,12 @@ export function getPrintLetterheadHeader(config: LetterheadConfig, baseUrl: stri
       <div class="hafiz-daniyal-header">
         <div class="hafiz-daniyal-header-content">
           <div class="hafiz-daniyal-logo-section">
-            <img src="${imageBase}logo.png" alt="${escapeHtml(config.name)} Logo" class="hafiz-daniyal-logo" onerror="this.style.display='none'">
+            <img src="${imageBase}logo.png" alt="Hafiz Daniyal Hassan Logo" class="hafiz-daniyal-logo" onerror="this.style.display='none'">
           </div>
           <div class="hafiz-daniyal-text-section">
-            <div class="hafiz-daniyal-company-name">${escapeHtml(config.name.toUpperCase())}</div>
-            <div class="hafiz-daniyal-company-subtitle">BUILDING MATERIAL & SUPPLIES</div>
-            <div class="hafiz-daniyal-company-tagline">We Deals All Kind of Building Material</div>
+            <div class="hafiz-daniyal-company-name">HAFIZ DANIYAL HASSAN</div>
+            <div class="hafiz-daniyal-company-subtitle">BUILDING MATERIAL SUPPLIERS</div>
+            <div class="hafiz-daniyal-company-tagline">We Deals In All Kind Of Building Materials</div>
           </div>
         </div>
       </div>
@@ -181,7 +182,8 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
       return `
       <div class="adil-footer">
         <div class="adil-footer-content">
-          ${lineHtml || "<p>Godown: Dera Chahal Opposite Elite Police Academy Bedian Road Lahore,</p><p>Phone: 0333489944 (Jameel Siddique) 03004835067 (Asif Noor)</p>"}
+          ${lineHtml || "<p>Godown: Dera Chahal Opposite Elite Police Academy Bedian Road Lahore,</p>"}
+          <p>Contact: 03334889944 (Jamil Siddiqui) 03004835067 (Asif Noor)</p>
         </div>
       </div>
     `;
@@ -189,7 +191,7 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
       return `
       <div class="hafiz-daniyal-footer">
         <div class="hafiz-daniyal-footer-content">
-          ${lineHtml || "<p>M-16 First Floor 11-12 K1 Commercial Zone Valencia Society, Lahore</p><p>03009504048 / 03034046948</p>"}
+          ${lineHtml || "<p>M-16 First Floor 11-12 K1 Commercial Zone Valencia Society, Lahore</p><p>Contact: 03009504048 / 03034046948</p>"}
         </div>
       </div>
     `;
@@ -197,8 +199,14 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
       return `
       <div class="maqbool-footer">
         <div class="maqbool-footer-content">
-          ${lineHtml || "<p>Phone: 03034046948</p><p>4th Floor Plaza No 1/ 1CCA Commercial</p><p>Near Jalal Sons Phase 5 DHA</p>"}
+          ${lineHtml || "<p>Contact: 03034046948</p><p>4th Floor Plaza No 1/ 1CCA Commercial, Near Jalal Sons Phase 5 DHA, Lahore, 54600, Pakistan</p>"}
         </div>
+      </div>
+    `;
+    case "maknisa":
+      return `
+      <div class="footer">
+        ${lineHtml || "<p>Ahmed Arcade, 1st Floor, Ferozpur Rd, Muslim Town Lahore, 54600, Pakistan</p>"}
       </div>
     `;
     default:
@@ -245,9 +253,9 @@ export function getBrandedLetterheadStyles(): string {
             gap: 10px;
           }
           .maknisa-logo {
-            max-width: 150px;
+            max-width: 220px;
             height: auto;
-            max-height: 100px;
+            max-height: 160px;
             object-fit: contain;
           }
           .maknisa-text {
@@ -256,43 +264,68 @@ export function getBrandedLetterheadStyles(): string {
             max-height: 50px;
             object-fit: contain;
           }
+          .maknisa-slogan {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 13px;
+            font-weight: 400;
+            color: #555;
+            margin-top: 4px;
+            text-align: center;
+          }
           .hafiz-daniyal-header {
             margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #333;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #333;
           }
           .hafiz-daniyal-header-content {
             display: flex;
             align-items: center;
-            gap: 30px;
+            gap: 20px;
           }
-          .hafiz-daniyal-logo-section { width: 30%; }
+          .hafiz-daniyal-logo-section {
+            flex: 0 0 auto;
+            width: 120px;
+          }
           .hafiz-daniyal-logo {
             max-width: 100%;
             height: auto;
-            max-height: 180px;
+            max-height: 120px;
             object-fit: contain;
+            display: block;
           }
           .hafiz-daniyal-text-section {
-            width: 70%;
+            flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 5px;
+            justify-content: center;
+            gap: 2px;
+            text-align: left;
           }
           .hafiz-daniyal-company-name {
-            font-size: 24px;
-            font-weight: bold;
-            color: #333;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 26px;
+            font-weight: 700;
+            color: #1a1a1a;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.5px;
+            line-height: 1.2;
           }
           .hafiz-daniyal-company-subtitle {
-            font-size: 18px;
-            font-weight: bold;
-            color: #333;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            color: #1a1a1a;
             text-transform: uppercase;
+            line-height: 1.3;
           }
-          .hafiz-daniyal-company-tagline { font-size: 14px; color: #555; }
+          .hafiz-daniyal-company-tagline {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 13px;
+            font-weight: 400;
+            color: #666666;
+            line-height: 1.4;
+            margin-top: 2px;
+          }
           .hafiz-daniyal-footer {
             margin-top: 40px;
             padding-top: 20px;
@@ -314,13 +347,25 @@ export function getBrandedLetterheadStyles(): string {
             display: flex;
             justify-content: center;
             align-items: center;
-            gap: 30px;
+            gap: 24px;
+          }
+          .maqbool-logo-section {
+            flex: 0 0 auto;
           }
           .maqbool-logo {
             max-width: 100%;
             height: auto;
             max-height: 150px;
             object-fit: contain;
+            display: block;
+          }
+          .maqbool-text-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 4px;
           }
           .maqbool-company-name {
             font-size: 32px;
@@ -328,6 +373,8 @@ export function getBrandedLetterheadStyles(): string {
             color: #f97316;
             text-transform: uppercase;
             margin: 0;
+            line-height: 1.1;
+            letter-spacing: 1px;
           }
           .maqbool-company-subtitle {
             font-size: 20px;
@@ -335,6 +382,7 @@ export function getBrandedLetterheadStyles(): string {
             color: #333;
             text-transform: uppercase;
             margin: 0;
+            line-height: 1.2;
           }
           .maqbool-footer {
             margin-top: 40px;
