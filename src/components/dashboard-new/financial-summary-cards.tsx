@@ -268,10 +268,11 @@ export function FinancialSummaryCards() {
       freightPaidGross?: number;
       freightRecovered?: number;
       freightPaidTotal?: number;
+      freightBilledIncome?: number;
     };
   }>({
+    // Always fetch — Profit includes freight overcharge income (Recovered − Paid).
     queryKey: ["/api/transactions/stats"],
-    enabled: SHOW_FREIGHT_OVERVIEW_CARD,
     queryFn: async () => {
       const token = localStorage.getItem("accessToken");
       const headers: Record<string, string> = {};
@@ -346,7 +347,7 @@ export function FinancialSummaryCards() {
     roundMoney(Math.max(0, positiveAr - arFreight) + vendorPrepaid)
   );
 
-  const profitLoss = useMemo(() => {
+  const goodsProfitLoss = useMemo(() => {
     if (!transactionsData?.data || transactionsData.data.length === 0) {
       return 0;
     }
@@ -367,12 +368,20 @@ export function FinancialSummaryCards() {
     }, 0);
   }, [transactionsData?.data]);
 
-  const isProfit = profitLoss > 0;
-  const profitLossFormatted = formatCurrency(Math.abs(profitLoss));
-
   const freightPaidGross = Number(txStatsData?.data?.freightPaidGross || 0);
   const freightRecovered = Number(txStatsData?.data?.freightRecovered || 0);
   const freightPaidTotal = Number(txStatsData?.data?.freightPaidTotal || 0);
+  const freightBilledIncome = roundMoney(
+    Number(txStatsData?.data?.freightBilledIncome) >= 0
+      ? Number(txStatsData?.data?.freightBilledIncome)
+      : Math.max(0, freightRecovered - freightPaidGross)
+  );
+
+  // Goods margin (sale PL) + freight overcharge income (bill client > cost)
+  const profitLoss = roundMoney(goodsProfitLoss + freightBilledIncome);
+
+  const isProfit = profitLoss > 0;
+  const profitLossFormatted = formatCurrency(Math.abs(profitLoss));
 
   const payablesCount = payablesData?.data?.length || 0;
   const receivablesCount = receivablesData?.data?.length || 0;
@@ -382,10 +391,22 @@ export function FinancialSummaryCards() {
       <div className="flex-1 min-h-0">
         <StatCard
           title={isProfit ? "Profit" : "Loss"}
+          titleTooltip={
+            freightBilledIncome > 0.005
+              ? `Goods margin ${formatCurrency(goodsProfitLoss)} + freight income ${formatCurrency(freightBilledIncome)} (client billed above freight cost).`
+              : "Sum of sale goods margins and freight settlement P/L. Freight overcharge (bill > cost) adds as freight income."
+          }
           value={profitLossFormatted}
           bgColor=""
           textColor={isProfit ? "text-green-600" : "text-red-600"}
           icon={isProfit ? TrendingUp : TrendingDown}
+          {...(freightBilledIncome > 0.005
+            ? {
+                change: "Incl. freight",
+                secondaryValue: formatCurrency(freightBilledIncome),
+                secondaryLabel: "Freight income",
+              }
+            : {})}
         />
       </div>
 

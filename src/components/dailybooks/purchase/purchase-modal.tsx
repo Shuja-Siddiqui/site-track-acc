@@ -1068,9 +1068,24 @@ export function PurchaseModal({
   const [saleReceivingAccountId, setSaleReceivingAccountId] = useState("");
   const [pendingSalePayload, setPendingSalePayload] = useState<any | null>(null);
   const [freightPayer, setFreightPayer] = useState<FreightPayer>("vendor");
+  /** Client-dispatch: amount billed on AR (may exceed freight cost). Hidden for client payer. */
+  const [clientBillFreight, setClientBillFreight] = useState("0.00");
+  const [clientBillFreightTouched, setClientBillFreightTouched] = useState(false);
   /** Client-dispatch wizard only (1–3). Confirm dialog is step 4 in the stepper. */
   const [dispatchStep, setDispatchStep] = useState<1 | 2 | 3>(1);
   const formScrollRef = useRef<HTMLDivElement>(null);
+
+  const syncClientBillToCost = (costStr: string, force = false) => {
+    const cost = parseFloat(costStr || "0") || 0;
+    setClientBillFreight((prev) => {
+      const billed = parseFloat(prev || "0") || 0;
+      if (force || !clientBillFreightTouched || billed + 0.005 < cost) {
+        return cost > 0 ? cost.toFixed(2) : "0.00";
+      }
+      return prev;
+    });
+    if (force) setClientBillFreightTouched(false);
+  };
 
   const { data: vendorProductsResponse } = useQuery({
     queryKey: ['/api/account-payables', selectedAccountPayableId, 'products'],
@@ -1103,6 +1118,12 @@ export function PurchaseModal({
   // Sale paid stays at 0 unless the user enters it (avoid accidental “paid in full”).
 
   const freightAmtWatch = parseFloat(form.watch("freight_amount") || "0") || 0;
+  const showClientBillFreight =
+    isClientDispatch && shouldBillDispatchFreightToClient(freightPayer);
+  const freightBilledWatch = showClientBillFreight
+    ? parseFloat(clientBillFreight || "0") || 0
+    : freightAmtWatch;
+  const freightProfitWatch = Math.max(0, freightBilledWatch - freightAmtWatch);
 
   /**
    * Client dispatch: warn when sale ≤ goods buy rate (freight is separate — not landed).
@@ -1159,19 +1180,22 @@ export function PurchaseModal({
     if (!isClientDispatch) return null;
 
     const goodsPurchase = calculatedTotal;
-    const freight = freightAmtWatch;
-    const vendorFreightOnAp = freightPayer === "vendor" ? freight : 0;
+    const freightCost = freightAmtWatch;
+    const freightBilled = freightBilledWatch;
+    const vendorFreightOnAp = freightPayer === "vendor" ? freightCost : 0;
     const oweVendor = goodsPurchase + vendorFreightOnAp - paidToVendorWatch;
 
     const billFrtToClient = shouldBillDispatchFreightToClient(freightPayer);
     const goodsSale = computedSaleTotal;
     const salePaid = parseFloat(salePaidAmount || "0") || 0;
-    const clientOwes = goodsSale + (billFrtToClient ? freight : 0) - salePaid;
+    const clientOwes =
+      goodsSale + (billFrtToClient ? freightBilled : 0) - salePaid;
 
     const cashOutNow =
       Math.max(0, paidToVendorWatch) +
-      (freightPayer === "company" && freight > 0 ? freight : 0);
+      (freightPayer === "company" && freightCost > 0 ? freightCost : 0);
     const cashInNow = Math.max(0, salePaid);
+    const freightProfit = Math.max(0, freightBilled - freightCost);
 
     const vendorRow = accountPayables.find((ap: any) => ap.id === selectedVendorIdWatch);
     const clientRow = accountReceivables.find((ar: any) => ar.id === selectedClientIdWatch);
@@ -1190,13 +1214,16 @@ export function PurchaseModal({
       clientNow,
       clientAfter: clientNow != null ? clientNow + clientOwes : null,
       freightPayer,
-      freight,
+      freight: freightCost,
+      freightBilled,
+      freightProfit,
       billFrtToClient,
     };
   }, [
     isClientDispatch,
     calculatedTotal,
     freightAmtWatch,
+    freightBilledWatch,
     freightPayer,
     paidToVendorWatch,
     computedSaleTotal,
@@ -1347,6 +1374,8 @@ export function PurchaseModal({
       setSaleReceivingAccountId("");
       setPendingSalePayload(null);
       setFreightPayer("vendor");
+      setClientBillFreight("0.00");
+      setClientBillFreightTouched(false);
       setDispatchStep(1);
       
       // Close confirmation modal and main modal
@@ -1407,6 +1436,24 @@ export function PurchaseModal({
     }
 
     const freightAmountNum = parseFloat(data.freight_amount || "0") || 0;
+    const billFreightNum =
+      isClientDispatch && shouldBillDispatchFreightToClient(freightPayer)
+        ? parseFloat(clientBillFreight || "0") || 0
+        : freightAmountNum;
+    if (
+      isClientDispatch &&
+      shouldBillDispatchFreightToClient(freightPayer) &&
+      freightAmountNum > 0 &&
+      billFreightNum + 0.005 < freightAmountNum
+    ) {
+      toast({
+        title: "Validation Error",
+        description:
+          "Bill client freight cannot be less than freight cost",
+        variant: "destructive",
+      });
+      return;
+    }
     const companyPaidFreight =
       freightPayer === "company" && freightAmountNum > 0;
     if (companyPaidFreight && !(data as any).freight_source_account_id) {
@@ -1613,11 +1660,15 @@ export function PurchaseModal({
       );
       const salePaid = salePaidAmount?.trim() || "0.00";
       const salePaidNum = parseFloat(salePaid) || 0;
-      // Vendor or company freight is billed unpaid on the sale so client reimburses via AR / receipt
+      // Vendor/company: bill client (may overcharge vs cost). Cost stays on purchase.
       const billFreightToClient =
         shouldBillDispatchFreightToClient(freightPayer) && freightAmtNum > 0;
+      const billedFreightStr = billFreightToClient
+        ? (parseFloat(clientBillFreight || "0") || 0).toFixed(2)
+        : "0.00";
+      const billedFreightNum = parseFloat(billedFreightStr) || 0;
       const saleRemaining =
-        saleTotal - salePaidNum + (billFreightToClient ? freightAmtNum : 0);
+        saleTotal - salePaidNum + (billFreightToClient ? billedFreightNum : 0);
       salePayload = {
         transaction: {
           type: salePaidNum > 0 ? "sale" : "advance_sale_inventory",
@@ -1628,7 +1679,7 @@ export function PurchaseModal({
             salePaidNum > 0 ? saleReceivingAccountId || null : null,
           total_amount: saleTotal.toFixed(2),
           paid_amount: salePaid,
-          freight_amount: billFreightToClient ? freightAmount : "0.00",
+          freight_amount: billedFreightStr,
           freight_paid: false,
           freight_source_account_id: null,
           remaining_payment: saleRemaining.toFixed(2),
@@ -1901,6 +1952,18 @@ export function PurchaseModal({
       });
       return false;
     }
+    if (
+      shouldBillDispatchFreightToClient(freightPayer) &&
+      frt > 0 &&
+      (parseFloat(clientBillFreight || "0") || 0) + 0.005 < frt
+    ) {
+      toast({
+        title: "Bill client too low",
+        description: "Bill client freight cannot be less than freight cost.",
+        variant: "destructive",
+      });
+      return false;
+    }
     return true;
   };
 
@@ -2067,15 +2130,22 @@ export function PurchaseModal({
                     </span>
                     {dispatchStep >= 3 && dispatchMoneyPreview.freight > 0 && (
                       <span className="text-muted-foreground">
-                        Freight ({dispatchMoneyPreview.freightPayer}
+                        Freight cost ({dispatchMoneyPreview.freightPayer}): Rs{" "}
+                        {formatPreviewRs(dispatchMoneyPreview.freight)}
                         {dispatchMoneyPreview.billFrtToClient
-                          ? ", billed to client"
+                          ? ` · bill client Rs ${formatPreviewRs(dispatchMoneyPreview.freightBilled)}`
                           : dispatchMoneyPreview.freightPayer === "client"
-                            ? ", not on your books"
+                            ? " · not on your books"
                             : ""}
-                        ): Rs {formatPreviewRs(dispatchMoneyPreview.freight)}
                       </span>
                     )}
+                    {dispatchStep >= 3 &&
+                      dispatchMoneyPreview.freightProfit > 0.005 && (
+                        <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                          Freight profit: Rs{" "}
+                          {formatPreviewRs(dispatchMoneyPreview.freightProfit)}
+                        </span>
+                      )}
                   </div>
                 </div>
               )}
@@ -2453,9 +2523,13 @@ export function PurchaseModal({
 
             {/* Freight — warehouse always; dispatch step 3 */}
             {showLogisticsStep && (
-            <div className="w-full rounded-md border px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="w-full rounded-md border px-3 py-2 space-y-2">
+              <p className="text-sm font-medium leading-none">Who pays the truck / freight?</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1">
-                <label className="text-sm font-medium leading-none">Freight paid by</label>
+                <label className="text-sm font-medium leading-none text-muted-foreground">
+                  Freight paid by
+                </label>
                 <Select
                   value={freightPayer}
                   onValueChange={(value) => {
@@ -2480,6 +2554,9 @@ export function PurchaseModal({
                     );
                     setRemainingPayment(remaining);
                     form.setValue("remaining_payment", remaining.toFixed(2));
+                    if (shouldBillDispatchFreightToClient(payer)) {
+                      syncClientBillToCost(form.getValues("freight_amount") || "0", true);
+                    }
                   }}
                 >
                   <SelectTrigger data-testid="select-freight-payer">
@@ -2507,12 +2584,17 @@ export function PurchaseModal({
                 name="freight_amount"
                 render={({ field }) => (
                   <FormItem className="space-y-1">
-                    <FormLabel>Freight Amount</FormLabel>
+                    <FormLabel>
+                      {isClientDispatch && showClientBillFreight
+                        ? "Freight cost"
+                        : "Freight Amount"}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="text"
                         inputMode="decimal"
                         placeholder="0.00"
+                        data-testid="input-freight-cost"
                         {...field}
                         onChange={(e) => {
                           let value = e.target.value;
@@ -2536,17 +2618,83 @@ export function PurchaseModal({
                             form.setValue("freight_source_account_id" as any, "");
                             form.clearErrors("freight_source_account_id" as any);
                           }
+                          if (showClientBillFreight) {
+                            syncClientBillToCost(value || "0");
+                          }
                         }}
                       />
                     </FormControl>
+                    {isClientDispatch && showClientBillFreight && (
+                      <p className="text-xs text-muted-foreground">
+                        {freightPayer === "vendor"
+                          ? "Owed to vendor (AP)"
+                          : "Paid from company account"}
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              {freightPayer === "company" &&
+              {showClientBillFreight ? (
+                <div className="space-y-1">
+                  <label className="text-sm font-medium leading-none">
+                    Bill client
+                  </label>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    data-testid="input-freight-bill-client"
+                    value={clientBillFreight}
+                    onChange={(e) => {
+                      let value = e.target.value;
+                      value = value.replace(/[^0-9.]/g, "");
+                      const parts = value.split(".");
+                      if (parts.length > 2) {
+                        value = `${parts[0]}.${parts.slice(1).join("")}`;
+                      }
+                      if (
+                        value.length > 1 &&
+                        value.startsWith("0") &&
+                        !value.startsWith("0.")
+                      ) {
+                        value = value.replace(/^0+/, "");
+                      }
+                      setClientBillFreightTouched(true);
+                      setClientBillFreight(value);
+                    }}
+                    onBlur={() => {
+                      const cost = freightAmtWatch;
+                      const billed = parseFloat(clientBillFreight || "0") || 0;
+                      if (billed + 0.005 < cost) {
+                        setClientBillFreight(cost.toFixed(2));
+                      } else if (clientBillFreight === "" || clientBillFreight === ".") {
+                        setClientBillFreight(cost > 0 ? cost.toFixed(2) : "0.00");
+                      }
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Amount on AR (can be higher than cost)
+                  </p>
+                </div>
+              ) : (
+                freightPayer === "company" &&
                 parseFloat(form.watch("freight_amount") || "0") > 0 && (
                   <SearchableFreightAccountSelect form={form} accounts={accounts} />
+                )
+              )}
+              </div>
+              {showClientBillFreight &&
+                freightPayer === "company" &&
+                freightAmtWatch > 0 && (
+                  <SearchableFreightAccountSelect form={form} accounts={accounts} />
                 )}
+              {showClientBillFreight && freightProfitWatch > 0.005 && (
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  Freight profit: Rs {formatPreviewRs(freightProfitWatch)} (bill
+                  − cost)
+                </p>
+              )}
             </div>
             )}
 
@@ -2664,6 +2812,8 @@ export function PurchaseModal({
                   setCalculatedTotal(0);
                   setRemainingPayment(0);
                   setFreightPayer("vendor");
+                  setClientBillFreight("0.00");
+                  setClientBillFreightTouched(false);
                   setSalePaidAmount("0");
                   setSaleReceivingAccountId("");
                   setRecordSaleNow(isClientDispatch);
@@ -2862,7 +3012,12 @@ export function PurchaseModal({
               </p>
             </div>
             <div>
-              <p className="text-muted-foreground">Freight</p>
+              <p className="text-muted-foreground">
+                {isClientDispatch &&
+                shouldBillDispatchFreightToClient(freightPayer)
+                  ? "Freight cost"
+                  : "Freight"}
+              </p>
               <p className="font-semibold">
                 {pendingTransaction?.freight_amount || '0.00'}
                 {parseFloat(String(pendingTransaction?.freight_amount || 0)) > 0
@@ -2876,6 +3031,39 @@ export function PurchaseModal({
                     {accounts.find(
                       (a: any) => a.id === pendingTransaction.freight_source_account_id
                     )?.name || "selected account"}
+                  </p>
+                )}
+              {isClientDispatch &&
+                pendingSalePayload?.transaction &&
+                parseFloat(
+                  String(pendingSalePayload.transaction.freight_amount || 0)
+                ) > 0 && (
+                  <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
+                    Bill client:{" "}
+                    {pendingSalePayload.transaction.freight_amount}
+                    {parseFloat(
+                      String(pendingSalePayload.transaction.freight_amount || 0)
+                    ) -
+                      parseFloat(
+                        String(pendingTransaction?.freight_amount || 0)
+                      ) >
+                      0.005 && (
+                      <span className="text-emerald-700 dark:text-emerald-400">
+                        {" "}
+                        (profit{" "}
+                        {(
+                          parseFloat(
+                            String(
+                              pendingSalePayload.transaction.freight_amount || 0
+                            )
+                          ) -
+                          parseFloat(
+                            String(pendingTransaction?.freight_amount || 0)
+                          )
+                        ).toFixed(2)}
+                        )
+                      </span>
+                    )}
                   </p>
                 )}
             </div>
