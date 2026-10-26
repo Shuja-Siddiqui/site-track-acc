@@ -2525,11 +2525,13 @@ export function PurchaseModal({
             {showLogisticsStep && (
             <div className="w-full rounded-md border px-3 py-2 space-y-2">
               <p className="text-sm font-medium leading-none">Who pays the truck / freight?</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div className="space-y-1">
-                <label className="text-sm font-medium leading-none text-muted-foreground">
-                  Freight paid by
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <div className="h-5 flex items-center">
+                  <label className="text-sm font-medium leading-none">
+                    Freight paid by
+                  </label>
+                </div>
                 <Select
                   value={freightPayer}
                   onValueChange={(value) => {
@@ -2559,7 +2561,7 @@ export function PurchaseModal({
                     }
                   }}
                 >
-                  <SelectTrigger data-testid="select-freight-payer">
+                  <SelectTrigger className="h-9" data-testid="select-freight-payer">
                     <SelectValue placeholder="Who paid freight?" />
                   </SelectTrigger>
                   <SelectContent>
@@ -2572,7 +2574,7 @@ export function PurchaseModal({
                   </SelectContent>
                 </Select>
                 {isClientDispatch && (
-                  <p className="text-xs text-muted-foreground leading-snug">
+                  <p className="text-xs text-muted-foreground leading-snug min-h-[2.5rem]">
                     {deferredFreightToClient
                       ? "Client will reimburse freight when you sell these goods later"
                       : getFreightPayerDescription(freightPayer)}
@@ -2583,17 +2585,20 @@ export function PurchaseModal({
                 control={form.control}
                 name="freight_amount"
                 render={({ field }) => (
-                  <FormItem className="space-y-1">
-                    <FormLabel>
-                      {isClientDispatch && showClientBillFreight
-                        ? "Freight cost"
-                        : "Freight Amount"}
-                    </FormLabel>
+                  <FormItem className="flex flex-col gap-1.5 space-y-0 min-w-0">
+                    <div className="h-5 flex items-center">
+                      <FormLabel className="text-sm font-medium leading-none">
+                        {isClientDispatch && showClientBillFreight
+                          ? "Freight cost"
+                          : "Freight Amount"}
+                      </FormLabel>
+                    </div>
                     <FormControl>
                       <Input
                         type="text"
                         inputMode="decimal"
                         placeholder="0.00"
+                        className="h-9"
                         data-testid="input-freight-cost"
                         {...field}
                         onChange={(e) => {
@@ -2624,26 +2629,31 @@ export function PurchaseModal({
                         }}
                       />
                     </FormControl>
-                    {isClientDispatch && showClientBillFreight && (
-                      <p className="text-xs text-muted-foreground">
+                    {isClientDispatch && showClientBillFreight ? (
+                      <p className="text-xs text-muted-foreground min-h-[2.5rem]">
                         {freightPayer === "vendor"
                           ? "Owed to vendor (AP)"
                           : "Paid from company account"}
                       </p>
+                    ) : (
+                      <FormMessage />
                     )}
-                    <FormMessage />
+                    {isClientDispatch && showClientBillFreight && <FormMessage />}
                   </FormItem>
                 )}
               />
               {showClientBillFreight ? (
-                <div className="space-y-1">
-                  <label className="text-sm font-medium leading-none">
-                    Bill client
-                  </label>
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <div className="h-5 flex items-center">
+                    <label className="text-sm font-medium leading-none">
+                      Bill client
+                    </label>
+                  </div>
                   <Input
                     type="text"
                     inputMode="decimal"
                     placeholder="0.00"
+                    className="h-9"
                     data-testid="input-freight-bill-client"
                     value={clientBillFreight}
                     onChange={(e) => {
@@ -2673,7 +2683,7 @@ export function PurchaseModal({
                       }
                     }}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground min-h-[2.5rem]">
                     Amount on AR (can be higher than cost)
                   </p>
                 </div>
