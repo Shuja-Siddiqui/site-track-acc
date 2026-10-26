@@ -43,7 +43,7 @@ export function PurchaserDeleteModal({ isOpen, onClose, purchaser, onSuccess }: 
       queryClient.invalidateQueries({ queryKey: ['/api/purchasers/stats'] });
       toast({
         title: "Success",
-        description: "Purchaser deleted successfully",
+        description: "Purchaser and linked login (if any) deleted successfully",
       });
       onSuccess();
     },
@@ -73,7 +73,7 @@ export function PurchaserDeleteModal({ isOpen, onClose, purchaser, onSuccess }: 
             Delete Purchaser
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to delete <strong>{purchaser?.name}</strong>? This action cannot be undone.
+            Are you sure you want to delete <strong>{purchaser?.name}</strong>? This also removes their login user if one was created. This action cannot be undone.
             {purchaser?.city && (
               <span className="block mt-2 text-sm text-muted-foreground">
                 Location: {purchaser.city}

@@ -94,6 +94,8 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   role: userRoleEnum("role").default("accountant").notNull(),
   status: userStatusEnum("status").default("active").notNull(),
+  /** Optional 1:1 link when role=purchaser (FK enforced in DB) */
+  purchaser_id: varchar("purchaser_id").unique(),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -132,6 +134,7 @@ export const insertUserSchema = createInsertSchema(users).omit({
   password: z.string().min(8, "Password must be at least 8 characters"),
   role: z.enum(["admin", "seller", "purchaser", "accountant"]).default("accountant"),
   status: z.enum(["active", "inactive"]).default("active"),
+  purchaser_id: z.string().uuid("Invalid purchaser").optional().nullable().or(z.literal("")),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -527,6 +530,17 @@ export const insertPurchaserSchema = createInsertSchema(purchasers).omit({
   city: z.string().max(100, "City must be 100 characters or less").optional(),
   status: z.enum(["active", "inactive"]).default("active"),
 });
+
+/** Create purchaser + optional linked login user (email not stored on purchasers) */
+export const createPurchaserWithUserSchema = insertPurchaserSchema.extend({
+  email: z
+    .string()
+    .email("Invalid email format")
+    .max(255, "Email must be 255 characters or less")
+    .optional()
+    .or(z.literal("")),
+});
+export type CreatePurchaserWithUser = z.infer<typeof createPurchaserWithUserSchema>;
 
 // Validation schemas for purchasers product junction
 export const insertPurchasersProductJunctionSchema = createInsertSchema(purchasersProductJunction).omit({

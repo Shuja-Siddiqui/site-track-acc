@@ -22,7 +22,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CitySelect } from "@/components/ui/city-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { insertPurchaserSchema, type InsertPurchaser, type Purchaser } from "@shared/schema";
+import {
+  createPurchaserWithUserSchema,
+  insertPurchaserSchema,
+  type CreatePurchaserWithUser,
+  type InsertPurchaser,
+  type Purchaser,
+} from "@shared/schema";
 import { Loader2 } from "lucide-react";
 
 interface PurchaserFormModalProps {
@@ -32,6 +38,15 @@ interface PurchaserFormModalProps {
   purchaser?: Purchaser | null;
   onSuccess: () => void;
 }
+
+const emptyDefaults: CreatePurchaserWithUser = {
+  name: "",
+  number: "",
+  cnic: "",
+  city: "",
+  status: "active",
+  email: "",
+};
 
 export function PurchaserFormModal({
   isOpen,
@@ -43,15 +58,11 @@ export function PurchaserFormModal({
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const form = useForm<InsertPurchaser>({
-    resolver: zodResolver(insertPurchaserSchema),
-    defaultValues: {
-      name: "",
-      number: "",
-      cnic: "",
-      city: "",
-      status: "active",
-    },
+  const form = useForm<CreatePurchaserWithUser>({
+    resolver: zodResolver(
+      mode === "create" ? createPurchaserWithUserSchema : insertPurchaserSchema
+    ),
+    defaultValues: emptyDefaults,
   });
 
   useEffect(() => {
@@ -62,38 +73,32 @@ export function PurchaserFormModal({
         cnic: purchaser.cnic || "",
         city: purchaser.city || "",
         status: purchaser.status,
+        email: "",
       });
     } else if (mode === "create") {
-      form.reset({
-        name: "",
-        number: "",
-        cnic: "",
-        city: "",
-        status: "active",
-      });
+      form.reset(emptyDefaults);
     }
   }, [mode, purchaser, form]);
 
   useEffect(() => {
     if (!isOpen) {
-      form.reset({
-        name: "",
-        number: "",
-        cnic: "",
-        city: "",
-        status: "active",
-      });
+      form.reset(emptyDefaults);
     }
   }, [isOpen, form]);
 
   const createMutation = useMutation({
-    mutationFn: (data: InsertPurchaser) => apiRequest("POST", "/api/purchasers", data),
-    onSuccess: () => {
+    mutationFn: (data: CreatePurchaserWithUser) =>
+      apiRequest("POST", "/api/purchasers", data),
+    onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/purchasers"] });
       queryClient.invalidateQueries({ queryKey: ["/api/purchasers/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      const userCreated = response?.userCreated === true;
       toast({
         title: "Success",
-        description: "Purchaser created successfully",
+        description: userCreated
+          ? "Purchaser created. Login user created — set password in User Management."
+          : response?.message || "Purchaser created successfully",
       });
       onSuccess();
     },
@@ -127,11 +132,15 @@ export function PurchaserFormModal({
     },
   });
 
-  const onSubmit = (data: InsertPurchaser) => {
+  const onSubmit = (data: CreatePurchaserWithUser) => {
     if (mode === "create") {
-      createMutation.mutate(data);
+      createMutation.mutate({
+        ...data,
+        email: data.email?.trim() || "",
+      });
     } else {
-      updateMutation.mutate(data);
+      const { email: _email, ...purchaserFields } = data;
+      updateMutation.mutate(purchaserFields);
     }
   };
 
@@ -211,6 +220,28 @@ export function PurchaserFormModal({
                 )}
               />
 
+              {mode === "create" && (
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Email</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          placeholder="Optional — creates login user"
+                          {...field}
+                          value={field.value || ""}
+                          data-testid="input-purchaser-email"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
               <FormField
                 control={form.control}
                 name="city"
@@ -250,18 +281,18 @@ export function PurchaserFormModal({
               />
             </div>
 
+            {mode === "create" && (
+              <p className="text-xs text-muted-foreground">
+                If you enter an email, a user with role Purchaser is created. Set their password later in User Management.
+              </p>
+            )}
+
             <div className="flex justify-end space-x-3 pt-3 border-t border-border">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  form.reset({
-                    name: "",
-                    number: "",
-                    cnic: "",
-                    city: "",
-                    status: "active",
-                  });
+                  form.reset(emptyDefaults);
                   onClose();
                 }}
                 disabled={isPending}

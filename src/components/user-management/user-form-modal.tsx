@@ -225,34 +225,42 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
                         {...field}
                         value={field.value || ''}
                       />
-                    </FormControl>
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              {mode === 'create' && (
-                <FormField
-                  control={form.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        Password <span className="text-destructive">*</span>
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          type="password"
-                          placeholder="Enter password"
-                          {...field}
-                          value={field.value || ''}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
+              <FormField
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      Password
+                      {mode === "create" ? (
+                        <span className="text-destructive"> *</span>
+                      ) : (
+                        <span className="text-muted-foreground font-normal"> (optional)</span>
+                      )}
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        placeholder={
+                          mode === "create"
+                            ? "Enter password"
+                            : "Leave blank to keep current password"
+                        }
+                        {...field}
+                        value={field.value || ""}
+                        autoComplete={mode === "create" ? "new-password" : "new-password"}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}
@@ -272,7 +280,7 @@ export function UserFormModal({ isOpen, onClose, mode, user, onSuccess }: UserFo
                         <SelectItem value="purchaser">Purchaser</SelectItem>
                         <SelectItem value="accountant">Accountant</SelectItem>
                       </SelectContent>
-                    </Select>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
