@@ -37,6 +37,8 @@ interface Purchaser {
   status: 'active' | 'inactive';
   company_id?: string | null;
   company_name?: string | null;
+  company_ids?: string[];
+  company_names?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -325,15 +327,31 @@ export default function PurchaserDetailPage() {
                 <p className="text-lg font-semibold">{purchaser.name}</p>
               </div>
 
-              {isAdmin && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">Company</label>
-                  <p className="text-lg flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-muted-foreground" />
-                    {purchaser.company_name || "—"}
-                  </p>
-                </div>
-              )}
+              {isAdmin && (() => {
+                const companies =
+                  purchaser.company_names?.length
+                    ? purchaser.company_names
+                    : purchaser.company_name
+                      ? purchaser.company_name.split(',').map((s) => s.trim()).filter(Boolean)
+                      : [];
+                return (
+                  <div>
+                    <label className="text-sm font-medium text-muted-foreground">Companies</label>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                      {companies.length > 0 ? (
+                        companies.map((name) => (
+                          <Badge key={name} variant="secondary" className="font-normal text-white bg-slate-700 hover:bg-slate-700">
+                            {name}
+                          </Badge>
+                        ))
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div>
                 <label className="text-sm font-medium text-muted-foreground">Status</label>

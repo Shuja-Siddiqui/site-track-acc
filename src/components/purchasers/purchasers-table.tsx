@@ -30,6 +30,8 @@ interface Purchaser {
   status: 'active' | 'inactive';
   company_id?: string | null;
   company_name?: string | null;
+  company_ids?: string[];
+  company_names?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +42,35 @@ interface PurchasersTableProps {
   onView?: (purchaser: Purchaser) => void;
   onEdit: (purchaser: Purchaser) => void;
   onDelete: (purchaser: Purchaser) => void;
+}
+
+function companyNamesFor(purchaser: Purchaser): string[] {
+  if (Array.isArray(purchaser.company_names) && purchaser.company_names.length > 0) {
+    return purchaser.company_names;
+  }
+  if (purchaser.company_name?.trim()) {
+    return purchaser.company_name.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function CompaniesCell({ purchaser }: { purchaser: Purchaser }) {
+  const names = companyNamesFor(purchaser);
+  if (names.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 max-w-[280px]">
+      <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
+      <div className="flex flex-wrap gap-1">
+        {names.map((name) => (
+          <Badge key={name} variant="secondary" className="font-normal text-xs text-white bg-slate-700 hover:bg-slate-700">
+            {name}
+          </Badge>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelete }: PurchasersTableProps) {
@@ -117,7 +148,7 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
                 <TableHead>
                   <div className="flex items-center gap-2">
                     <Building2 className="h-4 w-4" />
-                    Company
+                    Companies
                   </div>
                 </TableHead>
               )}
@@ -167,14 +198,7 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
                 </TableCell>
                 {isAdmin && (
                   <TableCell>
-                    {purchaser.company_name ? (
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">{purchaser.company_name}</span>
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                    <CompaniesCell purchaser={purchaser} />
                   </TableCell>
                 )}
                 <TableCell>
@@ -283,16 +307,9 @@ export function PurchasersTable({ purchasers, isLoading, onView, onEdit, onDelet
               </div>
               {isAdmin && (
                 <div className="col-span-2">
-                  <span className="text-xs text-muted-foreground">Company</span>
-                  <div className="text-xs mt-0.5">
-                    {purchaser.company_name ? (
-                      <div className="flex items-center gap-1">
-                        <Building2 className="h-3 w-3" />
-                        {purchaser.company_name}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                  <span className="text-xs text-muted-foreground">Companies</span>
+                  <div className="text-xs mt-1">
+                    <CompaniesCell purchaser={purchaser} />
                   </div>
                 </div>
               )}
