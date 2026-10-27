@@ -16,7 +16,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getApiUrl } from "@/lib/queryClient";
 
@@ -32,6 +31,7 @@ export interface SelectablePurchaser {
 }
 
 interface PurchaserSelectionProps {
+  /** Kept as array for API sync; UI enforces at most one. */
   selectedPurchasers: SelectablePurchaser[];
   onPurchasersChange: (purchasers: SelectablePurchaser[]) => void;
   /** Only show purchasers linked to this company (companies.purchaser_id). */
@@ -74,21 +74,26 @@ export function PurchaserSelection({
     return p.company_id === companyId;
   });
 
-  // Drop selections that don't belong to the current company
+  // Keep selection in company + enforce UI 1:1 (at most one purchaser)
   useEffect(() => {
     if (!companyId) {
       if (selectedPurchasers.length > 0) onPurchasersChange([]);
       return;
     }
-    const allowed = new Set(companyPurchasers.map((p) => p.id));
-    // While loading, don't wipe — wait for data
     if (isLoading || !purchasersData) return;
-    const next = selectedPurchasers.filter((p) => allowed.has(p.id));
-    if (next.length !== selectedPurchasers.length) {
+    const allowed = new Set(companyPurchasers.map((p) => p.id));
+    const inCompany = selectedPurchasers.filter((p) => allowed.has(p.id));
+    const next = inCompany.slice(0, 1);
+    const same =
+      next.length === selectedPurchasers.length &&
+      next.every((p, i) => p.id === selectedPurchasers[i]?.id);
+    if (!same) {
       onPurchasersChange(next);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId, purchasersData, isLoading]);
+
+  const selected = selectedPurchasers[0] ?? null;
 
   const filtered = companyPurchasers.filter(
     (p) =>
@@ -97,26 +102,26 @@ export function PurchaserSelection({
       p.city?.toLowerCase().includes(searchValue.toLowerCase())
   );
 
-  const isSelected = (purchaser: SelectablePurchaser) =>
-    selectedPurchasers.some((p) => p.id === purchaser.id);
-
   const handleSelect = (purchaser: SelectablePurchaser) => {
-    if (isSelected(purchaser)) {
-      onPurchasersChange(selectedPurchasers.filter((p) => p.id !== purchaser.id));
+    if (selected?.id === purchaser.id) {
+      onPurchasersChange([]);
     } else {
-      onPurchasersChange([...selectedPurchasers, purchaser]);
+      onPurchasersChange([purchaser]);
     }
+    setOpen(false);
+    setSearchValue("");
   };
 
-  const handleRemove = (purchaserId: string) => {
-    onPurchasersChange(selectedPurchasers.filter((p) => p.id !== purchaserId));
+  const handleClear = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onPurchasersChange([]);
   };
 
   if (isLoading) {
     return (
       <div className="space-y-1">
         <label className="text-sm font-medium leading-none">
-          Purchasers{required ? <span className="text-destructive"> *</span> : null}
+          Purchaser{required ? <span className="text-destructive"> *</span> : null}
         </label>
         <Skeleton className="h-9 w-full" />
       </div>
@@ -126,7 +131,7 @@ export function PurchaserSelection({
   return (
     <div className="space-y-1.5">
       <label className="text-sm font-medium leading-none">
-        Purchasers{required ? <span className="text-destructive"> *</span> : null}
+        Purchaser{required ? <span className="text-destructive"> *</span> : null}
       </label>
       <Popover
         open={open && companyReady && !disabled}
@@ -140,27 +145,51 @@ export function PurchaserSelection({
             aria-expanded={open}
             className="w-full justify-between h-9"
             disabled={disabled || !companyReady}
-            data-testid="select-product-purchasers"
+            data-testid="select-product-purchaser"
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate text-sm">
+              <span
+                className={cn(
+                  "truncate text-sm text-left",
+                  !selected && "text-muted-foreground"
+                )}
+              >
                 {!companyReady
                   ? "Select company first…"
-                  : selectedPurchasers.length > 0
-                    ? `${selectedPurchasers.length} selected`
+                  : selected
+                    ? selected.name
                     : companyPurchasers.length === 0
                       ? "No purchaser linked to this company"
-                      : "Select purchasers…"}
+                      : "Select purchaser…"}
               </span>
             </div>
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            <div className="flex items-center gap-1 shrink-0">
+              {selected && !disabled && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleClear}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleClear(e as unknown as React.MouseEvent);
+                    }
+                  }}
+                  className="rounded-sm p-0.5 hover:bg-muted"
+                  aria-label="Clear purchaser"
+                >
+                  <X className="h-3.5 w-3.5 opacity-60" />
+                </span>
+              )}
+              <ChevronsUpDown className="h-4 w-4 opacity-50" />
+            </div>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
           <Command>
             <CommandInput
-              placeholder="Search purchasers…"
+              placeholder="Search purchaser…"
               value={searchValue}
               onValueChange={setSearchValue}
             />
@@ -177,7 +206,7 @@ export function PurchaserSelection({
                     <Check
                       className={cn(
                         "h-4 w-4",
-                        isSelected(purchaser) ? "opacity-100" : "opacity-0"
+                        selected?.id === purchaser.id ? "opacity-100" : "opacity-0"
                       )}
                     />
                     <div className="flex flex-col min-w-0">
@@ -193,29 +222,6 @@ export function PurchaserSelection({
           </Command>
         </PopoverContent>
       </Popover>
-
-      {selectedPurchasers.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {selectedPurchasers.map((purchaser) => (
-            <Badge
-              key={purchaser.id}
-              variant="secondary"
-              className="gap-1 pr-1 font-normal"
-            >
-              <span className="truncate max-w-[140px]">{purchaser.name}</span>
-              <button
-                type="button"
-                onClick={() => handleRemove(purchaser.id)}
-                disabled={disabled}
-                className="rounded-sm p-0.5 hover:bg-muted"
-                aria-label={`Remove ${purchaser.name}`}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

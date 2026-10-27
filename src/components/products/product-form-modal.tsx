@@ -181,7 +181,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         title: "Success",
         description:
           selectedPurchasers.length > 0
-            ? `Product created and linked to ${selectedPurchasers.length} purchaser(s)`
+            ? `Product created and linked to purchaser ${selectedPurchasers[0].name}`
             : "Product created successfully",
       });
       form.reset({
