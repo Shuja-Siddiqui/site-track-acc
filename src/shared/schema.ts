@@ -117,8 +117,8 @@ export const companies = pgTable("companies", {
   tax_number: varchar("tax_number", { length: 50 }),
   /** Optional folder key under /images/{letterhead_key}/ for print letterheads */
   letterhead_key: varchar("letterhead_key", { length: 100 }),
-  /** Strict 1:1 with purchasers — unique when set */
-  purchaser_id: varchar("purchaser_id").unique(),
+  /** Optional link: many companies may share one purchaser; each company has at most one */
+  purchaser_id: varchar("purchaser_id"),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });

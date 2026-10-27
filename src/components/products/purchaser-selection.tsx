@@ -28,6 +28,7 @@ export interface SelectablePurchaser {
   status?: "active" | "inactive";
   company_id?: string | null;
   company_name?: string | null;
+  company_ids?: string[];
 }
 
 interface PurchaserSelectionProps {
@@ -67,6 +68,9 @@ export function PurchaserSelection({
   const companyPurchasers = (purchasersData?.data || []).filter((p) => {
     if (p.status && p.status !== "active") return false;
     if (!companyId) return false;
+    if (Array.isArray(p.company_ids) && p.company_ids.length > 0) {
+      return p.company_ids.includes(companyId);
+    }
     return p.company_id === companyId;
   });
 

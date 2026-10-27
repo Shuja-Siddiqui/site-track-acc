@@ -105,17 +105,15 @@ export default function PurchaserSiteLedgerPage() {
   const [trigger, setTrigger] = useState(0);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
 
-  const { data: companyRes } = useQuery({
-    queryKey: ["/api/companies", "by-purchaser", filters?.purchaser_id],
+  const { data: companiesForPurchaser } = useQuery({
+    queryKey: ["/api/companies", "by-purchaser-all", filters?.purchaser_id],
     queryFn: async () => {
-      if (!filters?.purchaser_id) return null;
+      if (!filters?.purchaser_id) return [] as { company_name: string }[];
       const res = await fetch(getApiUrl("/api/companies"), { credentials: "include" });
       if (!res.ok) throw new Error("Failed to load companies");
       const json = await res.json();
-      return (
-        (json.data || []).find(
-          (c: { purchaser_id?: string }) => c.purchaser_id === filters.purchaser_id
-        ) || null
+      return (json.data || []).filter(
+        (c: { purchaser_id?: string }) => c.purchaser_id === filters.purchaser_id
       );
     },
     enabled: !!filters?.purchaser_id,
@@ -198,7 +196,10 @@ export default function PurchaserSiteLedgerPage() {
   };
 
   const purchaserName = purchaserRes?.data?.name;
-  const companyName = companyRes?.company_name;
+  const companyName =
+    purchaserRes?.data?.company_name ||
+    (companiesForPurchaser || []).map((c: { company_name: string }) => c.company_name).join(", ") ||
+    undefined;
 
   return (
     <>

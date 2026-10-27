@@ -68,21 +68,9 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
     enabled: isOpen,
   });
 
-  const { data: companiesData } = useQuery<{ success: boolean; data: Company[] }>({
-    queryKey: ["/api/companies"],
-    enabled: isOpen,
-  });
-
   const purchasers = purchasersData?.data || [];
-  const allCompanies = companiesData?.data || [];
-
-  // Purchasers already linked to another company are unavailable
-  const availablePurchasers = purchasers.filter((p) => {
-    const linked = allCompanies.find((c) => c.purchaser_id === p.id);
-    if (!linked) return true;
-    if (mode === "edit" && company && linked.id === company.id) return true;
-    return false;
-  });
+  // One purchaser may cover many companies; each company still picks at most one
+  const availablePurchasers = purchasers;
 
   useEffect(() => {
     if (mode === "edit" && company) {
@@ -239,7 +227,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                       placeholder="e.g. adil-steel"
                       data-testid="input-company-letterhead"
                     />
-                  </FormControl>
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -268,7 +256,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                         </SelectItem>
                       ))}
                     </SelectContent>
-                  </Select>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}
