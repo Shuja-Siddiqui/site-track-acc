@@ -1,6 +1,11 @@
 import type { Company } from "@shared/schema";
 
-export type LetterheadKey = "adil-steel" | "maknisa" | "hafiz-daniyal" | "maqbool";
+export type LetterheadKey =
+  | "adil-steel"
+  | "maknisa"
+  | "hafiz-daniyal"
+  | "maqbool"
+  | "proguard";
 
 export interface LetterheadConfig {
   key: LetterheadKey;
@@ -13,10 +18,18 @@ export interface LetterheadConfig {
 
 const DEFAULT_KEY: LetterheadKey = "maknisa";
 
+const LETTERHEAD_KEYS: LetterheadKey[] = [
+  "adil-steel",
+  "maknisa",
+  "hafiz-daniyal",
+  "maqbool",
+  "proguard",
+];
+
 export function normalizeLetterheadKey(raw?: string | null): LetterheadKey {
   const k = (raw || "").trim().toLowerCase();
-  if (k === "adil-steel" || k === "maknisa" || k === "hafiz-daniyal" || k === "maqbool") {
-    return k;
+  if ((LETTERHEAD_KEYS as string[]).includes(k)) {
+    return k as LetterheadKey;
   }
   return DEFAULT_KEY;
 }
@@ -27,6 +40,7 @@ export function inferLetterheadKeyFromName(name?: string | null): LetterheadKey 
   if (n.includes("adil steel")) return "adil-steel";
   if (n.includes("hafiz daniyal") || n.includes("hafiz danial")) return "hafiz-daniyal";
   if (n.includes("maqbool")) return "maqbool";
+  if (n.includes("proguard") || n.includes("pro guard")) return "proguard";
   if (n.includes("syed sanitary") || n.includes("maknisa")) return "maknisa";
   return DEFAULT_KEY;
 }
@@ -168,6 +182,14 @@ export function getPrintLetterheadHeader(config: LetterheadConfig, baseUrl: stri
         </div>
       </div>
     `;
+    case "proguard":
+      return `
+      <div class="proguard-header">
+        <div class="proguard-header-content">
+          <img src="${imageBase}logo.png" alt="ProGuard Logo" class="proguard-logo" onerror="this.style.display='none'">
+        </div>
+      </div>
+    `;
     default:
       return getTextLetterheadHeader(config);
   }
@@ -207,6 +229,14 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
       return `
       <div class="footer">
         ${lineHtml || "<p>Ahmed Arcade, 1st Floor, Ferozpur Rd, Muslim Town Lahore, 54600, Pakistan</p>"}
+      </div>
+    `;
+    case "proguard":
+      return `
+      <div class="proguard-footer">
+        <div class="proguard-footer-content">
+          ${lineHtml || "<p>Office 4th Floor, Plaza 1/1-CCA Commercial, Phase 5 DHA, Lahore, Pakistan</p>"}
+        </div>
       </div>
     `;
     default:
@@ -396,6 +426,38 @@ export function getBrandedLetterheadStyles(): string {
             line-height: 1.6;
           }
           .maqbool-footer-content p { margin: 4px 0; }
+          .proguard-header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid #333;
+          }
+          .proguard-header-content {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 8px;
+          }
+          .proguard-logo {
+            max-width: 320px;
+            height: auto;
+            max-height: 110px;
+            object-fit: contain;
+            display: block;
+          }
+          .proguard-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+          }
+          .proguard-footer-content {
+            text-align: center;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+          }
+          .proguard-footer-content p { margin: 4px 0; }
           .adil-header {
             margin-bottom: 30px;
             padding-bottom: 20px;
