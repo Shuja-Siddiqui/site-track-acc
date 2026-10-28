@@ -154,9 +154,16 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
     if (mode === 'edit' && accountPayableProductsData?.data) {
       const products = accountPayableProductsData.data;
       setSelectedProducts(products);
-      const companyIds = Array.from(new Set(products.map((p) => p.company_id).filter(Boolean)));
-      if (companyIds.length === 1) {
-        setCompanyFilterId(companyIds[0] as string);
+      // Prefill company filter from linked products (most common if mixed)
+      const counts = new Map<string, number>();
+      for (const p of products) {
+        if (p.company_id) {
+          counts.set(p.company_id, (counts.get(p.company_id) || 0) + 1);
+        }
+      }
+      if (counts.size > 0) {
+        const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        setCompanyFilterId(best);
       }
     } else if (mode === 'create') {
       setSelectedProducts([]);
@@ -176,12 +183,11 @@ export function AccountPayableFormModal({ isOpen, onClose, mode, accountPayable,
   }, [mode, accountPayablePurchasersData]);
 
   const handleCompanyFilterChange = (value: string) => {
+    // Filter only narrows the product picker catalog — never drop existing
+    // selections (edit: switching away and back was wiping DB-linked products).
     const next = value === "all" ? "" : value;
     setCompanyFilterId(next);
     setRelationError(null);
-    if (next) {
-      setSelectedProducts((prev) => prev.filter((p) => p.company_id === next));
-    }
   };
 
   const handleProductsChange = (products: Product[]) => {
