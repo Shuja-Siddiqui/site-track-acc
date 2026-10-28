@@ -281,7 +281,7 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
-                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      <TableHead className="sticky left-0 z-20 min-w-[180px] bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
                         Product Name
                       </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -321,10 +321,10 @@ export function ProductsTable({ products, isLoading, onEdit, onDelete, onView, f
                     {filteredProducts.map((product) => (
                       <TableRow 
                         key={product.id}
-                        className="hover:bg-muted/30 transition-colors"
+                        className="group hover:bg-muted/30 transition-colors"
                         data-testid={`row-product-${product.id}`}
                       >
-                        <TableCell className="whitespace-nowrap text-sm text-foreground">
+                        <TableCell className="sticky left-0 z-10 min-w-[180px] whitespace-nowrap bg-background text-sm text-foreground shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] group-hover:bg-muted/30">
                           <div>
                             <div className="font-medium">{product.name}</div>
                             {product.construction_category && (
