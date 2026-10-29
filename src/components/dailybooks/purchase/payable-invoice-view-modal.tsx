@@ -20,6 +20,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Printer } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
 import { decodeFreightPayer } from "@/lib/freight-payer";
+import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
+import {
+  companyToLetterhead,
+  inferLetterheadKeyFromName,
+  type LetterheadConfig,
+  type LetterheadKey,
+} from "@/lib/letterhead";
 
 interface PayableProduct {
   id: string;
@@ -36,6 +43,7 @@ interface PayableProduct {
     brand?: string | null;
     unit?: string | null;
     current_price?: number | null;
+    company_id?: string | null;
     company_name?: string | null;
   };
 }
@@ -76,6 +84,7 @@ interface Payable {
     remaining_payment?: string | number | null;
     purchase_invoice_number?: string | null;
     stock_destination?: string | null;
+    company_id?: string | null;
     purchaser?: {
       id: string;
       name: string;
@@ -236,6 +245,7 @@ export function PayableInvoiceViewModal({
             brand: junction.product_brand || junction.product?.brand || null,
             unit: junction.product_unit || junction.product?.unit || junction.unit || null,
             current_price: junction.product_current_price || junction.product?.current_price || null,
+            company_id: junction.company_id || junction.product?.company_id || null,
             company_name: junction.product_company_name || junction.product?.company_name || null,
           },
         })),
@@ -246,6 +256,7 @@ export function PayableInvoiceViewModal({
   });
 
   const payable: Payable | null = payableResponse?.data || null;
+  const { allCompanies } = useLetterheadCompanies(isOpen);
 
   const formatCurrency = (amount: string | number | null) => {
     if (amount === null || amount === undefined || amount === "") return "₨0";
@@ -344,20 +355,54 @@ export function PayableInvoiceViewModal({
     );
   };
 
-  const detectedCompany = useMemo(() => {
-    if (!payable?.products || payable.products.length === 0) return "maknisa";
-    const companyName = payable.products[0]?.product?.company_name?.toLowerCase() || "";
-    if (companyName.includes("adil steel")) return "adil-steel";
-    if (companyName.includes("hafiz daniyal") || companyName.includes("hafiz daniyal hassan"))
-      return "hafiz-daniyal";
-    if (companyName.includes("maqbool") || companyName.includes("maqbool building material"))
-      return "maqbool";
-    return "maknisa";
-  }, [payable]);
+  /** Prefer txn.company_id (new purchases); fall back to product company for legacy rows. */
+  const letterheadConfig: LetterheadConfig = useMemo(() => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const txnCompanyId = payable?.transaction?.company_id;
+    if (txnCompanyId) {
+      const byTxn = allCompanies.find((c) => c.id === txnCompanyId);
+      if (byTxn) return companyToLetterhead(byTxn, origin);
+    }
 
+    const firstProduct = payable?.products?.[0]?.product;
+    if (firstProduct?.company_id) {
+      const byProductId = allCompanies.find((c) => c.id === firstProduct.company_id);
+      if (byProductId) return companyToLetterhead(byProductId, origin);
+    }
+    if (firstProduct?.company_name) {
+      const byName = allCompanies.find(
+        (c) => c.company_name.toLowerCase() === firstProduct.company_name!.toLowerCase(),
+      );
+      if (byName) return companyToLetterhead(byName, origin);
+      const key = inferLetterheadKeyFromName(firstProduct.company_name);
+      return {
+        key,
+        name: firstProduct.company_name,
+        address: null,
+        city: null,
+        taxNumber: null,
+        imageBase: `${origin}/images/${key}/`,
+      };
+    }
+
+    const fallbackKey: LetterheadKey = "maknisa";
+    return {
+      key: fallbackKey,
+      name: "Maknisa",
+      address: null,
+      city: null,
+      taxNumber: null,
+      imageBase: `${origin}/images/${fallbackKey}/`,
+    };
+  }, [payable, allCompanies]);
+
+  const detectedCompany = letterheadConfig.key;
   const isAdilSteel = detectedCompany === "adil-steel";
   const isHafizDaniyal = detectedCompany === "hafiz-daniyal";
   const isMaqbool = detectedCompany === "maqbool";
+  const isMaknisa = detectedCompany === "maknisa";
+  const isProguard = detectedCompany === "proguard";
+  const isMaazHassan = detectedCompany === "maaz-hassan";
 
   const showUnitPlusFreight = !isClientDispatchDoc(payable);
 
@@ -518,6 +563,48 @@ export function PayableInvoiceViewModal({
                       <h3 className="text-sm font-bold uppercase text-stone-800">Building Material</h3>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {isMaknisa && (
+                <div className="border-b border-stone-400 pb-3 mb-4 text-center space-y-2">
+                  <img
+                    src="/images/maknisa/logo.png"
+                    alt={letterheadConfig.name}
+                    className="mx-auto max-h-28 object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                  <div className="text-xs text-stone-600">
+                    Deals in all kind of imported &amp; local sanitary materials
+                  </div>
+                </div>
+              )}
+
+              {isProguard && (
+                <div className="border-b border-stone-400 pb-3 mb-4 flex justify-center">
+                  <img
+                    src="/images/proguard/logo.png"
+                    alt={letterheadConfig.name}
+                    className="max-h-24 object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+
+              {isMaazHassan && (
+                <div className="border-b border-stone-400 pb-3 mb-4 flex justify-center">
+                  <img
+                    src="/images/maaz-hassan/header.png"
+                    alt={letterheadConfig.name}
+                    className="w-full max-h-28 object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
                 </div>
               )}
 
@@ -830,7 +917,19 @@ export function PayableInvoiceViewModal({
               </div>
 
               <div className="mt-6 pt-3 border-t border-stone-300 text-center text-[11px] text-stone-600 space-y-0.5">
-                {isAdilSteel ? (
+                {letterheadConfig.address || letterheadConfig.city || letterheadConfig.taxNumber ? (
+                  <>
+                    {letterheadConfig.address ? <p>{letterheadConfig.address}</p> : null}
+                    {letterheadConfig.city ? <p>{letterheadConfig.city}</p> : null}
+                    {letterheadConfig.taxNumber ? <p>NTN: {letterheadConfig.taxNumber}</p> : null}
+                    {isMaazHassan ? (
+                      <>
+                        <p>Contact: +923234198771</p>
+                        <p>Email: Info.mazzhassanc&amp;s@gmail.com</p>
+                      </>
+                    ) : null}
+                  </>
+                ) : isAdilSteel ? (
                   <>
                     <p>Godown: Dera Chahal Opposite Elite Police Academy Bedian Road Lahore</p>
                     <p>Phone: 0333489944 (Jameel Siddique) · 03004835067 (Asif Noor)</p>
@@ -844,6 +943,11 @@ export function PayableInvoiceViewModal({
                   <>
                     <p>Phone: 03034046948</p>
                     <p>4th Floor Plaza No 1/1CCA Commercial · Near Jalal Sons Phase 5 DHA</p>
+                  </>
+                ) : isMaazHassan ? (
+                  <>
+                    <p>Contact: +923234198771</p>
+                    <p>Email: Info.mazzhassanc&amp;s@gmail.com</p>
                   </>
                 ) : (
                   <p>Thank you for your business</p>

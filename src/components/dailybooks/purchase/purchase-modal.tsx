@@ -1058,10 +1058,14 @@ export function PurchaseModal({
       purchase_invoice_number: "",
       stock_destination: fixedDestination,
       account_receivable_id: "",
+      purchaser_id: "",
+      company_id: "",
     },
   });
 
   const selectedAccountPayableId = form.watch('account_payable_id');
+  const selectedPurchaserId = form.watch('purchaser_id');
+  const selectedCompanyId = form.watch('company_id');
   const stockDestination = fixedDestination;
   const [recordSaleNow, setRecordSaleNow] = useState(isClientDispatch);
   const [salePaidAmount, setSalePaidAmount] = useState("0");
@@ -1087,19 +1091,37 @@ export function PurchaseModal({
     if (force) setClientBillFreightTouched(false);
   };
 
-  const { data: vendorProductsResponse } = useQuery({
-    queryKey: ['/api/account-payables', selectedAccountPayableId, 'products'],
-    queryFn: () => apiRequest('GET', `/api/account-payables/${selectedAccountPayableId}/products`),
-    enabled: !!selectedAccountPayableId,
-  });
-  const products = vendorProductsResponse?.data || [];
-
   const { data: vendorPurchasersResponse } = useQuery({
     queryKey: ['/api/account-payables', selectedAccountPayableId, 'purchasers'],
     queryFn: () => apiRequest('GET', `/api/account-payables/${selectedAccountPayableId}/purchasers`),
     enabled: !!selectedAccountPayableId,
   });
   const purchasers = vendorPurchasersResponse?.data || [];
+
+  const { data: purchaserCompaniesResponse, isFetching: purchaserCompaniesLoading } = useQuery({
+    queryKey: ['/api/companies', { purchaser_id: selectedPurchaserId }],
+    queryFn: () =>
+      apiRequest('GET', `/api/companies?purchaser_id=${encodeURIComponent(String(selectedPurchaserId))}`),
+    enabled: !!selectedPurchaserId,
+  });
+  const purchaserCompanies: Array<{ id: string; company_name: string }> =
+    purchaserCompaniesResponse?.data || [];
+
+  const { data: vendorProductsResponse } = useQuery({
+    queryKey: [
+      '/api/account-payables',
+      selectedAccountPayableId,
+      'products',
+      selectedCompanyId,
+    ],
+    queryFn: () =>
+      apiRequest(
+        'GET',
+        `/api/account-payables/${selectedAccountPayableId}/products?company_id=${encodeURIComponent(String(selectedCompanyId))}`,
+      ),
+    enabled: !!selectedAccountPayableId && !!selectedCompanyId,
+  });
+  const products = vendorProductsResponse?.data || [];
 
   // Purchase items state
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
@@ -1254,8 +1276,38 @@ export function PurchaseModal({
     setPurchaseItems([]);
     setCalculatedTotal(0);
     setRemainingPayment(0);
-      form.setValue('purchaser_id', '' as any);
+    form.setValue('purchaser_id', '' as any);
+    form.setValue('company_id', '' as any);
   }, [selectedAccountPayableId]);
+
+  // Clear company + lines when purchaser changes; auto-pick when only one company
+  useEffect(() => {
+    setPurchaseItems([]);
+    setCalculatedTotal(0);
+    setRemainingPayment(0);
+    form.setValue('company_id', '' as any);
+  }, [selectedPurchaserId]);
+
+  useEffect(() => {
+    if (!selectedPurchaserId || purchaserCompaniesLoading) return;
+    if (purchaserCompanies.length === 1) {
+      form.setValue('company_id', purchaserCompanies[0].id as any);
+    } else if (purchaserCompanies.length === 0) {
+      form.setValue('company_id', '' as any);
+    } else {
+      const current = form.getValues('company_id');
+      if (current && !purchaserCompanies.some((c) => c.id === current)) {
+        form.setValue('company_id', '' as any);
+      }
+    }
+  }, [selectedPurchaserId, purchaserCompanies, purchaserCompaniesLoading]);
+
+  // Clear product lines when company changes (product list is company-scoped)
+  useEffect(() => {
+    setPurchaseItems([]);
+    setCalculatedTotal(0);
+    setRemainingPayment(0);
+  }, [selectedCompanyId]);
 
   const createPurchaseWithProductsMutation = useMutation({
     mutationFn: (data: { transaction: InsertTransaction; products: any[]; sale?: any }) => 
@@ -1364,6 +1416,7 @@ export function PurchaseModal({
         account_payable_id: "",
         account_receivable_id: "",
         purchaser_id: "",
+        company_id: "",
         stock_destination: fixedDestination,
       });
       setPurchaseItems([]);
@@ -1535,6 +1588,22 @@ export function PurchaseModal({
       return;
     }
 
+    if (!data.company_id) {
+      toast({
+        title: "Validation Error",
+        description:
+          purchaserCompanies.length === 0
+            ? "This purchaser has no company assigned"
+            : "Select which company this purchase is for",
+        variant: "destructive",
+      });
+      form.setError('company_id' as any, {
+        type: 'manual',
+        message: 'Company is required',
+      });
+      return;
+    }
+
     const destination = fixedDestination;
     if (destination === 'client' && !data.account_receivable_id) {
       toast({
@@ -1605,7 +1674,7 @@ export function PurchaseModal({
     
     // Convert empty strings to null for foreign key fields
     const foreignKeyFields = [
-      'account_payable_id', 'account_receivable_id', 'purchaser_id', 
+      'account_payable_id', 'account_receivable_id', 'purchaser_id', 'company_id',
       'source_account_id', 'destination_account_id', 'freight_source_account_id'
     ];
     
@@ -1864,6 +1933,12 @@ export function PurchaseModal({
     [purchasers, pendingTransaction?.purchaser_id],
   );
 
+  const selectedCompanyName = useMemo(() => {
+    const id = pendingTransaction?.company_id || selectedCompanyId;
+    return purchaserCompanies.find((c) => c.id === id)?.company_name || null;
+  }, [pendingTransaction?.company_id, selectedCompanyId, purchaserCompanies]);
+
+
   const DISPATCH_STEPS = [
     { n: 1, label: "Purchaser" },
     { n: 2, label: "Receiver" },
@@ -1883,6 +1958,17 @@ export function PurchaseModal({
       }
       if (!form.getValues("purchaser_id")) {
         toast({ title: "Purchaser required", description: "Select the purchaser.", variant: "destructive" });
+        return false;
+      }
+      if (!form.getValues("company_id")) {
+        toast({
+          title: "Company required",
+          description:
+            purchaserCompanies.length === 0
+              ? "Assign a company to this purchaser first."
+              : "Select which company this purchase is for.",
+          variant: "destructive",
+        });
         return false;
       }
       if (purchaseItems.length === 0) {
@@ -2220,6 +2306,52 @@ export function PurchaseModal({
               selectedAccountPayableId={selectedAccountPayableId || undefined}
             />
           </div>
+
+          {selectedPurchaserId ? (
+            <FormField
+              control={form.control}
+              name="company_id"
+              render={({ field }) => (
+                <FormItem className="space-y-1">
+                  <FormLabel>
+                    Company{purchaserCompanies.length > 1 ? " (required)" : ""}
+                  </FormLabel>
+                  {purchaserCompanies.length === 0 && !purchaserCompaniesLoading ? (
+                    <p className="text-sm text-destructive">
+                      This purchaser has no company assigned. Assign a company on the Companies page first.
+                    </p>
+                  ) : purchaserCompanies.length === 1 ? (
+                    <Input
+                      value={purchaserCompanies[0]?.company_name || ""}
+                      readOnly
+                      className="bg-muted"
+                      data-testid="input-company-readonly"
+                    />
+                  ) : (
+                    <Select
+                      value={field.value || undefined}
+                      onValueChange={(value) => field.onChange(value)}
+                      disabled={purchaserCompaniesLoading || !selectedPurchaserId}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-purchase-company">
+                          <SelectValue placeholder="Which company is this purchase for?" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {purchaserCompanies.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.company_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ) : null}
             </>
             )}
 
@@ -2268,6 +2400,7 @@ export function PurchaseModal({
                     variant="outline"
                     size="sm"
                     onClick={addPurchaseItem}
+                    disabled={!selectedCompanyId || products.length === 0}
                     className="flex items-center space-x-2"
                   >
                     <Plus className="h-4 w-4" />
@@ -2277,9 +2410,17 @@ export function PurchaseModal({
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                {purchaseItems.length === 0 ? (
+                {!selectedCompanyId ? (
                   <div className="text-center py-4 text-muted-foreground px-4">
-                    <p className="text-sm">No products yet. Click "Add Product".</p>
+                    <p className="text-sm">Select a company to load products for this vendor.</p>
+                  </div>
+                ) : purchaseItems.length === 0 ? (
+                  <div className="text-center py-4 text-muted-foreground px-4">
+                    <p className="text-sm">
+                      {products.length === 0
+                        ? "No products for this vendor under the selected company."
+                        : 'No products yet. Click "Add Product".'}
+                    </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto -mx-4 sm:mx-0">
@@ -2816,7 +2957,10 @@ export function PurchaseModal({
                     date: new Date().toISOString().split('T')[0],
                     source_account_id: "",
                     account_payable_id: "",
+                    account_receivable_id: "",
                     purchaser_id: "",
+                    company_id: "",
+                    stock_destination: fixedDestination,
                   });
                   setPurchaseItems([]);
                   setCalculatedTotal(0);
@@ -2885,7 +3029,11 @@ export function PurchaseModal({
               ) : (
               <Button
                 type="submit"
-                disabled={createPurchaseWithProductsMutation.isPending || purchaseItems.length === 0}
+                disabled={
+                  createPurchaseWithProductsMutation.isPending ||
+                  purchaseItems.length === 0 ||
+                  !selectedCompanyId
+                }
                 className="flex items-center justify-center space-x-2 w-full sm:w-auto"
                 data-testid="button-submit-purchase"
               >
@@ -2934,6 +3082,10 @@ export function PurchaseModal({
             <p>
               <span className="font-medium">Purchaser:</span>{' '}
               {selectedPurchaser?.name || '-'}
+            </p>
+            <p>
+              <span className="font-medium">Company:</span>{' '}
+              {selectedCompanyName || '-'}
             </p>
             <p>
               <span className="font-medium">Date:</span>{' '}

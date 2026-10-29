@@ -400,6 +400,8 @@ export const transactions = pgTable("transactions", {
   account_payable_id: varchar("account_payable_id").references(() => accountPayables.id),
   account_receivable_id: varchar("account_receivable_id").references(() => accountReceivables.id),
   purchaser_id: varchar("purchaser_id").references(() => purchasers.id),
+  /** Company scope for purchases (purchaser may cover many companies) */
+  company_id: varchar("company_id").references(() => companies.id),
   stock_destination: stockDestinationEnum("stock_destination").notNull().default("warehouse"),
   profit_loss: decimal("profit_loss", { precision: 15, scale: 2 }),
   user_id: varchar("user_id").references(() => users.id),
@@ -408,6 +410,7 @@ export const transactions = pgTable("transactions", {
 }, (table) => ({
   txnUidUnique: uniqueIndex("transactions_txn_uid_unique").on(table.txn_uid),
   userIdIdx: index("transactions_user_id_idx").on(table.user_id),
+  companyIdIdx: index("transactions_company_id_idx").on(table.company_id),
 }));
 
 // Payables and Receivables tables removed - functionality moved to transactions table
@@ -631,6 +634,7 @@ export const insertTransactionSchema = createInsertSchema(transactions).omit({
   account_payable_id: z.string().nullable().optional(),
   account_receivable_id: z.string().nullable().optional(),
   purchaser_id: z.string().nullable().optional(),
+  company_id: z.string().nullable().optional(),
   stock_destination: z.enum(["warehouse", "client"]).optional(),
   profit_loss: z.string().regex(/^-?\d+(\.\d{1,2})?$/, "Invalid profit/loss format").optional(),
   user_id: z.string().nullable().optional(),
@@ -866,6 +870,10 @@ export const transactionsRelations = relations(transactions, ({ one, many }) => 
   purchaser: one(purchasers, {
     fields: [transactions.purchaser_id],
     references: [purchasers.id],
+  }),
+  company: one(companies, {
+    fields: [transactions.company_id],
+    references: [companies.id],
   }),
   user: one(users, {
     fields: [transactions.user_id],

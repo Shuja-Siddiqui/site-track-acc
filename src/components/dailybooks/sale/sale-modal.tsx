@@ -1158,9 +1158,22 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       date: data.date ? new Date(data.date).toISOString() : undefined,
     };
     
+    // Validate company selection
+    if (!selectedCompanyId) {
+      toast({
+        title: "Validation Error",
+        description: "Please select a company first",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Persist company on the transaction (same column used by purchases / letterhead)
+    processedData.company_id = selectedCompanyId;
+
     // Convert empty strings to null for foreign key fields
     const foreignKeyFields = [
-      'account_payable_id', 'account_receivable_id', 'purchaser_id', 
+      'account_payable_id', 'account_receivable_id', 'purchaser_id', 'company_id',
       'source_account_id', 'destination_account_id', 'freight_source_account_id'
     ];
     
@@ -1196,16 +1209,6 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     // Add user_id (NEW)
     if (user?.id) {
       (processedData as any).user_id = user.id;
-    }
-
-    // Validate company selection
-    if (!selectedCompanyId) {
-      toast({
-        title: "Validation Error",
-        description: "Please select a company first",
-        variant: "destructive",
-      });
-      return;
     }
 
     // Validate batch quantities
