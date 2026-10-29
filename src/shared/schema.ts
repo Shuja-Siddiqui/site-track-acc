@@ -320,6 +320,32 @@ export const accountReceivables = pgTable("account_receivables", {
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
 
+/** Per-company AR opening/current balances; AR aggregate = sum of these rows */
+export const accountReceivableCompanyBalances = pgTable(
+  "account_receivable_company_balances",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    account_receivable_id: varchar("account_receivable_id")
+      .notNull()
+      .references(() => accountReceivables.id, { onDelete: "cascade" }),
+    company_id: varchar("company_id")
+      .notNull()
+      .references(() => companies.id),
+    initial_balance: decimal("initial_balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+    balance: decimal("balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    arCompanyUnique: uniqueIndex("ar_company_balances_ar_company_uidx").on(
+      table.account_receivable_id,
+      table.company_id
+    ),
+    arIdIdx: index("ar_company_balances_ar_id_idx").on(table.account_receivable_id),
+    companyIdIdx: index("ar_company_balances_company_id_idx").on(table.company_id),
+  })
+);
+
 // Purchasers Table
 export const purchasers = pgTable("purchasers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -498,6 +524,14 @@ export const transactionProductSaleJunction = pgTable("transaction_product_sale_
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
 
+const arCompanyBalanceEntrySchema = z.object({
+  company_id: z.string().min(1, "Company is required"),
+  initial_balance: z.union([z.string(), z.number()]).transform((val) => {
+    if (val === undefined || val === null || val === "") return "0.00";
+    return typeof val === "string" ? val : val.toString();
+  }),
+});
+
 // Validation schemas for account receivables
 export const insertAccountReceivableSchema = createInsertSchema(accountReceivables).omit({
   id: true,
@@ -514,11 +548,13 @@ export const insertAccountReceivableSchema = createInsertSchema(accountReceivabl
   address: z.string().optional(),
   status: z.enum(["active", "inactive"]).default("active"),
   construction_category: z.enum(["grey", "finishing", "both"]).optional(),
+  /** Derived server-side from company_balances on create; kept for edit / legacy payloads */
   initial_balance: z.union([z.string(), z.number()]).optional().transform((val) => {
     if (val === undefined || val === null || val === "") return undefined;
     return typeof val === "string" ? val : val.toString();
   }),
   agency_id: z.string().uuid("Invalid agency").optional().nullable().or(z.literal("")),
+  company_balances: z.array(arCompanyBalanceEntrySchema).optional(),
 });
 
 // Validation schemas for purchasers
@@ -765,6 +801,7 @@ export const insertTransactionProductSaleJunctionSchema = createInsertSchema(tra
 // Type exports for new tables
 export type InsertAccountReceivable = z.infer<typeof insertAccountReceivableSchema>;
 export type AccountReceivable = typeof accountReceivables.$inferSelect;
+export type AccountReceivableCompanyBalance = typeof accountReceivableCompanyBalances.$inferSelect;
 export type InsertPurchaser = z.infer<typeof insertPurchaserSchema>;
 export type Purchaser = typeof purchasers.$inferSelect;
 export type InsertPurchasersProductJunction = z.infer<typeof insertPurchasersProductJunctionSchema>;
@@ -799,7 +836,22 @@ export const accountReceivablesRelations = relations(accountReceivables, ({ one,
   }),
   invoices: many(invoices),
   transactions: many(transactions),
+  companyBalances: many(accountReceivableCompanyBalances),
 }));
+
+export const accountReceivableCompanyBalancesRelations = relations(
+  accountReceivableCompanyBalances,
+  ({ one }) => ({
+    accountReceivable: one(accountReceivables, {
+      fields: [accountReceivableCompanyBalances.account_receivable_id],
+      references: [accountReceivables.id],
+    }),
+    company: one(companies, {
+      fields: [accountReceivableCompanyBalances.company_id],
+      references: [companies.id],
+    }),
+  })
+);
 
 export const purchasersRelations = relations(purchasers, ({ many }) => ({
   purchasersProductJunction: many(purchasersProductJunction),

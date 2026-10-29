@@ -68,6 +68,29 @@ export default function AccountReceivableDetailPage() {
 
   const accountReceivable = accountReceivableData?.data;
 
+  const { data: companyBalancesResponse, isLoading: companyBalancesLoading } = useQuery<{
+    success: boolean;
+    data: { company_id: string; company_name?: string | null; initial_balance?: string | number | null }[];
+  }>({
+    queryKey: ['/api/account-receivables', accountReceivableId, 'company-balances'],
+    queryFn: async () => {
+      const response = await fetch(
+        getApiUrl(`/api/account-receivables/${accountReceivableId}/company-balances`),
+        { credentials: 'include' }
+      );
+      if (!response.ok) {
+        throw new Error('Failed to fetch company opening balances');
+      }
+      return await response.json();
+    },
+    enabled: !!accountReceivableId,
+  });
+  const companyOpenings = companyBalancesResponse?.data || [];
+  const totalOpening = companyOpenings.reduce((sum, row) => {
+    const n = parseFloat(String(row.initial_balance ?? 0));
+    return sum + (Number.isFinite(n) ? n : 0);
+  }, 0);
+
   // Stock in/out at this AR site (mirrors product detail inventory history)
   const { data: inventoryHistoryResponse, isLoading: inventoryHistoryLoading } = useQuery<{
     success: boolean;
@@ -585,6 +608,61 @@ export default function AccountReceivableDetailPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Opening balances fed at AR create (company-wise) */}
+        <Card data-testid="ar-opening-balances-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5" />
+              Opening balances (at create)
+            </CardTitle>
+            <CardDescription>
+              Amounts entered for each company when this account receivable was created
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {companyBalancesLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : companyOpenings.length === 0 ? (
+              <p className="text-sm text-muted-foreground italic">
+                No company opening balances recorded for this client
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Company</TableHead>
+                        <TableHead className="text-right">Opening</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {companyOpenings.map((row) => (
+                        <TableRow key={row.company_id}>
+                          <TableCell className="font-medium">
+                            {row.company_name || row.company_id}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatCurrency(row.initial_balance ?? 0)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <div className="flex justify-end border-t border-border pt-2 text-sm font-semibold">
+                  <span className="tabular-nums" data-testid="ar-opening-balances-total">
+                    Total opening: {formatCurrency(totalOpening)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Transaction Summary */}
         {/* {(receivablesStatsData?.data || receivables.length > 0) && (

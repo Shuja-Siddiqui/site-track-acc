@@ -23,12 +23,18 @@ interface Product {
   name: string;
 }
 
+interface Company {
+  id: string;
+  company_name: string;
+}
+
 export type ArReportMode = "site" | "agency" | "agency_site";
 
 export interface LedgerFilterValues {
   report_mode: ArReportMode;
   agency_id?: string;
   account_receivable_id?: string;
+  company_id?: string;
   product_id?: string;
   date_from: string;
   date_to: string;
@@ -52,6 +58,7 @@ export function AccountReceivableLedgerFilters({
   const [reportMode, setReportMode] = useState<ArReportMode>("site");
   const [agencyId, setAgencyId] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [companyId, setCompanyId] = useState("");
   const [productId, setProductId] = useState("");
   const [dateFrom, setDateFrom] = useState(defaultFrom);
   const [dateTo, setDateTo] = useState(today);
@@ -91,9 +98,19 @@ export function AccountReceivableLedgerFilters({
     },
   });
 
+  const { data: companiesResponse, isLoading: isCompaniesLoading } = useQuery({
+    queryKey: ["/api/companies", "ledger-dropdown"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/companies"), { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch companies");
+      return res.json();
+    },
+  });
+
   const agencies: Agency[] = agenciesResponse?.data ?? [];
   const accounts: AccountReceivable[] = accountsResponse?.data ?? [];
   const products: Product[] = productsResponse?.data ?? [];
+  const companies: Company[] = companiesResponse?.data ?? companiesResponse ?? [];
 
   const filteredAccounts = useMemo(() => {
     if (reportMode === "site") return accounts;
@@ -116,6 +133,7 @@ export function AccountReceivableLedgerFilters({
       report_mode: reportMode,
       agency_id: agencyId || undefined,
       account_receivable_id: accountId || undefined,
+      company_id: companyId || undefined,
       product_id: productId || undefined,
       date_from: dateFrom,
       date_to: dateTo,
@@ -126,6 +144,7 @@ export function AccountReceivableLedgerFilters({
     setReportMode("site");
     setAgencyId("");
     setAccountId("");
+    setCompanyId("");
     setProductId("");
     setDateFrom(defaultFrom);
     setDateTo(today);
@@ -191,6 +210,24 @@ export function AccountReceivableLedgerFilters({
               </SelectContent>
             </Select>
           )}
+
+          <Select
+            value={companyId || "all"}
+            onValueChange={(v) => setCompanyId(v === "all" ? "" : v)}
+            disabled={isCompaniesLoading}
+          >
+            <SelectTrigger aria-label="Company" className="w-full sm:w-[180px]">
+              <SelectValue placeholder="All companies" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All companies</SelectItem>
+              {companies.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.company_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           <Select
             value={productId || "all"}

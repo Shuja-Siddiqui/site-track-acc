@@ -282,6 +282,7 @@ export function buildArLedgerTransactionParams(
     report_mode: string;
     agency_id?: string;
     account_receivable_id?: string;
+    company_id?: string;
     product_id?: string;
     date_from?: string;
     date_to?: string;
@@ -293,6 +294,9 @@ export function buildArLedgerTransactionParams(
     if (filters.agency_id) params.set("agency_id", filters.agency_id);
   } else if (filters.account_receivable_id) {
     params.set("account_receivable_id", filters.account_receivable_id);
+  }
+  if (filters.company_id) {
+    params.set("company_id", filters.company_id);
   }
   if (withDates && filters.date_from && filters.date_to) {
     params.set("date_from", filters.date_from);

@@ -130,7 +130,40 @@ export default function AccountReceivableLedger() {
       });
 
       let initialBalance = 0;
-      if (filters.report_mode === "agency" && filters.agency_id) {
+      if (filters.company_id && filters.account_receivable_id) {
+        const resCompany = await fetch(
+          getApiUrl(
+            `/api/account-receivables/${filters.account_receivable_id}/company-balances?company_id=${encodeURIComponent(filters.company_id)}`
+          ),
+          { credentials: "include" }
+        );
+        if (resCompany.ok) {
+          const companyJson = await resCompany.json();
+          initialBalance =
+            parseFloat(String(companyJson.data?.initial_balance ?? 0)) || 0;
+        }
+      } else if (filters.company_id && filters.report_mode === "agency" && filters.agency_id) {
+        const resSites = await fetch(
+          getApiUrl(`/api/account-receivables?agency_id=${filters.agency_id}`),
+          { credentials: "include" }
+        );
+        if (resSites.ok) {
+          const sitesJson = await resSites.json();
+          for (const ar of sitesJson.data || []) {
+            const resCompany = await fetch(
+              getApiUrl(
+                `/api/account-receivables/${ar.id}/company-balances?company_id=${encodeURIComponent(filters.company_id)}`
+              ),
+              { credentials: "include" }
+            );
+            if (resCompany.ok) {
+              const companyJson = await resCompany.json();
+              initialBalance +=
+                parseFloat(String(companyJson.data?.initial_balance ?? 0)) || 0;
+            }
+          }
+        }
+      } else if (filters.report_mode === "agency" && filters.agency_id) {
         const resSites = await fetch(
           getApiUrl(`/api/account-receivables?agency_id=${filters.agency_id}`),
           { credentials: "include" }

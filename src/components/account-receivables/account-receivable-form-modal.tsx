@@ -1,5 +1,5 @@
 import {
-  useEffect } from "react";
+  useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation,
@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertAccountReceivableSchema, type InsertAccountReceivable, type AccountReceivable } from "@shared/schema";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 
 interface AccountReceivableFormModalProps {
   isOpen: boolean;
@@ -38,9 +38,24 @@ interface AccountReceivableFormModalProps {
   onSuccess: () => void;
 }
 
+type CompanyBalanceRow = {
+  key: string;
+  company_id: string;
+  initial_balance: string;
+};
+
+function newCompanyRow(): CompanyBalanceRow {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    company_id: "",
+    initial_balance: "",
+  };
+}
+
 export function AccountReceivableFormModal({ isOpen, onClose, mode, accountReceivable, onSuccess }: AccountReceivableFormModalProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [companyRows, setCompanyRows] = useState<CompanyBalanceRow[]>([newCompanyRow()]);
 
   const form = useForm<InsertAccountReceivable>({
     resolver: zodResolver(insertAccountReceivableSchema),
@@ -67,6 +82,21 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
   });
   const agencies = agenciesData?.data || [];
 
+  const { data: companiesResponse } = useQuery({
+    queryKey: ["/api/companies", "ar-form"],
+    queryFn: () => apiRequest("GET", "/api/companies"),
+    enabled: isOpen && mode === "create",
+  });
+  const companies: { id: string; company_name: string }[] =
+    companiesResponse?.data || companiesResponse || [];
+
+  const totalOpening = useMemo(() => {
+    return companyRows.reduce((sum, row) => {
+      const n = parseFloat(row.initial_balance);
+      return sum + (Number.isFinite(n) ? n : 0);
+    }, 0);
+  }, [companyRows]);
+
   useEffect(() => {
     if (mode === 'edit' && accountReceivable) {
       form.reset({
@@ -89,6 +119,7 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
         initial_balance: undefined,
         agency_id: "",
       });
+      setCompanyRows([newCompanyRow()]);
     }
   }, [mode, accountReceivable, form]);
 
@@ -150,17 +181,45 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
       return;
     }
 
+    if (mode === "create") {
+      const filled = companyRows.filter((r) => r.company_id);
+      if (filled.length === 0) {
+        toast({
+          title: "Company balances required",
+          description: "Add at least one company with an initial balance.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const ids = filled.map((r) => r.company_id);
+      if (new Set(ids).size !== ids.length) {
+        toast({
+          title: "Duplicate company",
+          description: "Each company can only appear once.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const processedData = {
+        ...data,
+        construction_category: category,
+        agency_id: data.agency_id || null,
+        company_balances: filled.map((r) => ({
+          company_id: r.company_id,
+          initial_balance: r.initial_balance === "" ? "0.00" : r.initial_balance,
+        })),
+      };
+      createMutation.mutate(processedData);
+      return;
+    }
+
     const processedData = {
       ...data,
       construction_category: category,
       agency_id: data.agency_id || null,
     };
-
-    if (mode === "create") {
-      createMutation.mutate(processedData);
-    } else {
-      updateMutation.mutate(processedData);
-    }
+    updateMutation.mutate(processedData);
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
@@ -177,9 +236,13 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
         status: "active",
         construction_category: undefined,
         initial_balance: undefined,
+        agency_id: "",
       });
+      setCompanyRows([newCompanyRow()]);
     }
   }, [isOpen, form]);
+
+  const usedCompanyIds = new Set(companyRows.map((r) => r.company_id).filter(Boolean));
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -325,34 +388,105 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                   </FormItem>
                 )}
               />
+            </div>
 
-              {mode === 'create' && (
-                <FormField
-                  control={form.control}
-                  name="initial_balance"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Initial Balance</FormLabel>
-                      <FormControl>
+            {mode === "create" && (
+              <div className="space-y-2 rounded-md border border-border p-3" data-testid="company-balances-section">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">
+                      Company opening balances <span className="text-destructive">*</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      AR total opening = sum of company amounts
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCompanyRows((rows) => [...rows, newCompanyRow()])}
+                    data-testid="button-add-company-balance"
+                  >
+                    <Plus className="w-4 h-4 mr-1" />
+                    Add company
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  {companyRows.map((row, index) => (
+                    <div
+                      key={row.key}
+                      className="grid grid-cols-1 md:grid-cols-[1fr_140px_auto] gap-2 items-end"
+                    >
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1 block">Company</label>
+                        <Select
+                          value={row.company_id || undefined}
+                          onValueChange={(v) =>
+                            setCompanyRows((rows) =>
+                              rows.map((r) =>
+                                r.key === row.key ? { ...r, company_id: v } : r
+                              )
+                            )
+                          }
+                        >
+                          <SelectTrigger data-testid={`select-company-balance-${index}`}>
+                            <SelectValue placeholder="Select company" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {companies.map((c) => (
+                              <SelectItem
+                                key={c.id}
+                                value={c.id}
+                                disabled={usedCompanyIds.has(c.id) && row.company_id !== c.id}
+                              >
+                                {c.company_name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1 block">Initial balance</label>
                         <Input
                           type="number"
                           step="0.01"
-                          placeholder="0.00 (can be negative, e.g., -100)"
-                          {...field}
-                          value={field.value || ""}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            field.onChange(value === "" ? undefined : value);
-                          }}
-                          data-testid="input-account-receivable-initial-balance"
+                          placeholder="0.00"
+                          value={row.initial_balance}
+                          onChange={(e) =>
+                            setCompanyRows((rows) =>
+                              rows.map((r) =>
+                                r.key === row.key
+                                  ? { ...r, initial_balance: e.target.value }
+                                  : r
+                              )
+                            )
+                          }
+                          data-testid={`input-company-balance-${index}`}
                         />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-            </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={companyRows.length <= 1}
+                        onClick={() =>
+                          setCompanyRows((rows) => rows.filter((r) => r.key !== row.key))
+                        }
+                        data-testid={`button-remove-company-balance-${index}`}
+                      >
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-end pt-1 text-sm font-medium" data-testid="total-opening-balance">
+                  Total opening: {totalOpening.toFixed(2)}
+                </div>
+              </div>
+            )}
 
             <FormField
               control={form.control}
@@ -386,7 +520,9 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
                     status: "active",
                     construction_category: undefined,
                     initial_balance: undefined,
+                    agency_id: "",
                   });
+                  setCompanyRows([newCompanyRow()]);
                   onClose();
                 }}
                 disabled={isPending}
@@ -410,4 +546,3 @@ export function AccountReceivableFormModal({ isOpen, onClose, mode, accountRecei
     </Dialog>
   );
 }
-

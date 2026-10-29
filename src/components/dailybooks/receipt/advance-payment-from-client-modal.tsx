@@ -51,6 +51,13 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
   });
   const accountReceivables = accountReceivablesResponse?.data || [];
 
+  const { data: companiesResponse } = useQuery({
+    queryKey: ['/api/companies', 'advance-from-client'],
+    queryFn: () => apiRequest('GET', '/api/companies'),
+  });
+  const companies: { id: string; company_name: string }[] =
+    companiesResponse?.data || companiesResponse || [];
+
   // Get today's date in YYYY-MM-DD format for max date validation
   const today = new Date().toISOString().split('T')[0];
 
@@ -68,6 +75,7 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
       paid_amount: "",
       remaining_payment: "0.00",
       date: new Date().toISOString().split('T')[0],
+      company_id: "",
     },
   });
 
@@ -106,6 +114,7 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
         account_receivable_id: "",
+        company_id: "",
       });
       setIsConfirmOpen(false);
       setPendingTransaction(null);
@@ -133,6 +142,14 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
       });
       return;
     }
+    if (!data.company_id) {
+      toast({
+        title: "Validation Error",
+        description: "Please select a company",
+        variant: "destructive",
+      });
+      return;
+    }
     if (!data.destination_account_id) {
       toast({
         title: "Validation Error",
@@ -155,6 +172,7 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
       type: 'advance_sale_payment',
       account_receivable_id: data.account_receivable_id,
       destination_account_id: data.destination_account_id,
+      company_id: data.company_id,
       paid_amount: data.paid_amount,
       total_amount: data.paid_amount,
       remaining_payment: "0.00",
@@ -213,6 +231,7 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
         date: new Date().toISOString().split('T')[0],
         destination_account_id: "",
         account_receivable_id: "",
+        company_id: "",
       });
     }
   }, [isOpen, form]);
@@ -275,35 +294,67 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
               />
             </div>
 
-            <FormField
-              control={form.control}
-              name="account_receivable_id"
-              render={({ field }) => (
-                <FormItem className="space-y-1">
-                  <FormLabel>
-                    Client <span className="text-destructive">*</span>
-                  </FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value || undefined}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select client" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accountReceivables.map((ar: any) => (
-                        <SelectItem key={ar.id} value={ar.id}>
-                          {ar.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="account_receivable_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Client <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || undefined}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select client" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {accountReceivables.map((ar: any) => (
+                          <SelectItem key={ar.id} value={ar.id}>
+                            {ar.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="company_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Company <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || undefined}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-advance-company">
+                          <SelectValue placeholder="Select company" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {companies.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.company_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField

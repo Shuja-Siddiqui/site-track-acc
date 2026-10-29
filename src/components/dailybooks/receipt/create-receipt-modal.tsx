@@ -103,6 +103,13 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
   });
   const agencies = agenciesResponse?.data || [];
 
+  const { data: companiesResponse } = useQuery({
+    queryKey: ['/api/companies', 'receipt'],
+    queryFn: () => apiRequest('GET', '/api/companies'),
+  });
+  const companies: { id: string; company_name: string }[] =
+    companiesResponse?.data || companiesResponse || [];
+
   const {
     data: accountPayablesResponse,
     isLoading: apLoading,
@@ -169,6 +176,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       account_receivable_id: "",
       account_payable_id: "",
       destination_account_id: "",
+      company_id: "",
     },
   });
 
@@ -188,7 +196,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       
       const foreignKeyFields = [
         'account_payable_id', 'account_receivable_id', 'purchaser_id', 
-        'source_account_id', 'destination_account_id'
+        'source_account_id', 'destination_account_id', 'company_id'
       ];
       
       foreignKeyFields.forEach(field => {
@@ -219,6 +227,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
         account_receivable_id: "",
         account_payable_id: "",
         destination_account_id: "",
+        company_id: "",
       });
       setClearFreightFirst(false);
       setIsConfirmOpen(false);
@@ -269,6 +278,15 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       toast({
         title: "Validation Error",
         description: "Please select a destination account",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectionType === 'client' && !data.company_id) {
+      toast({
+        title: "Validation Error",
+        description: "Please select a company for this client receipt",
         variant: "destructive",
       });
       return;
@@ -335,6 +353,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       // Set the appropriate ID based on selection type
       account_receivable_id: selectionType === 'client' ? data.account_receivable_id : null,
       account_payable_id: selectionType === 'vendor' ? data.account_payable_id : null,
+      company_id: selectionType === 'client' ? data.company_id : null,
     };
 
     const destinationAccount = accounts.find((acc: any) => acc.id === data.destination_account_id);
@@ -370,6 +389,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
       form.setValue('account_payable_id', entity.id);
       form.setValue('account_receivable_id', '');
       form.setValue('type', 'receive_able_vendor');
+      form.setValue('company_id', '');
     }
   };
 
@@ -698,6 +718,38 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                   </FormItem>
                 )}
               />
+
+              {selectionType === "client" && (
+                <FormField
+                  control={form.control}
+                  name="company_id"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel>
+                        Company <span className="text-destructive">*</span>
+                      </FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value || undefined}
+                      >
+                        <FormControl>
+                          <SelectTrigger data-testid="select-receipt-company">
+                            <SelectValue placeholder="Select company" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {companies.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.company_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
             </div>
 
             {selectionType === "client" && selectedClientId && unpaidFreightFromSales > 0 && (
@@ -825,6 +877,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
           account_receivable_id: "",
           account_payable_id: "",
           destination_account_id: "",
+          company_id: "",
         });
       }
     }}>
@@ -936,6 +989,7 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                   account_receivable_id: "",
                   account_payable_id: "",
                   destination_account_id: "",
+                  company_id: "",
                 });
               }}
               disabled={createReceiptMutation.isPending}
