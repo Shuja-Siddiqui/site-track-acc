@@ -96,10 +96,19 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
 
   const createMutation = useMutation({
     mutationFn: (data: InsertCompany) => apiRequest("POST", "/api/companies", data),
-    onSuccess: () => {
+    onSuccess: (res: { message?: string; linkedProducts?: number }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
       queryClient.invalidateQueries({ queryKey: ["/api/companies/stats"] });
-      toast({ title: "Success", description: "Company created successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchaser-products"] });
+      toast({
+        title: "Success",
+        description:
+          res?.message ||
+          (res?.linkedProducts
+            ? `Company created. Linked ${res.linkedProducts} product(s) to purchaser.`
+            : "Company created successfully"),
+      });
       onSuccess();
     },
     onError: (error: any) => {
@@ -113,11 +122,19 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
 
   const updateMutation = useMutation({
     mutationFn: (data: InsertCompany) => apiRequest("PUT", `/api/companies/${company?.id}`, data),
-    onSuccess: () => {
+    onSuccess: (res: { message?: string; linkedProducts?: number }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
       queryClient.invalidateQueries({ queryKey: ["/api/companies/stats"] });
       queryClient.invalidateQueries({ queryKey: ["/api/products"] });
-      toast({ title: "Success", description: "Company updated successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchaser-products"] });
+      toast({
+        title: "Success",
+        description:
+          res?.message ||
+          (res?.linkedProducts
+            ? `Company updated. Linked ${res.linkedProducts} product(s) to purchaser.`
+            : "Company updated successfully"),
+      });
       onSuccess();
     },
     onError: (error: any) => {
