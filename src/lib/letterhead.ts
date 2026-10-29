@@ -5,7 +5,8 @@ export type LetterheadKey =
   | "maknisa"
   | "hafiz-daniyal"
   | "maqbool"
-  | "proguard";
+  | "proguard"
+  | "maaz-hassan";
 
 export interface LetterheadConfig {
   key: LetterheadKey;
@@ -24,6 +25,7 @@ const LETTERHEAD_KEYS: LetterheadKey[] = [
   "hafiz-daniyal",
   "maqbool",
   "proguard",
+  "maaz-hassan",
 ];
 
 export function normalizeLetterheadKey(raw?: string | null): LetterheadKey {
@@ -41,6 +43,9 @@ export function inferLetterheadKeyFromName(name?: string | null): LetterheadKey 
   if (n.includes("hafiz daniyal") || n.includes("hafiz danial")) return "hafiz-daniyal";
   if (n.includes("maqbool")) return "maqbool";
   if (n.includes("proguard") || n.includes("pro guard")) return "proguard";
+  if (n.includes("maaz hassan") || n.includes("mazz hassan") || n.includes("maaz-hassan")) {
+    return "maaz-hassan";
+  }
   if (n.includes("syed sanitary") || n.includes("maknisa")) return "maknisa";
   return DEFAULT_KEY;
 }
@@ -190,6 +195,14 @@ export function getPrintLetterheadHeader(config: LetterheadConfig, baseUrl: stri
         </div>
       </div>
     `;
+    case "maaz-hassan":
+      return `
+      <div class="maaz-hassan-header">
+        <div class="maaz-hassan-header-content">
+          <img src="${imageBase}header.png" alt="${escapeHtml(config.name)}" class="maaz-hassan-header-image" onerror="this.style.display='none'">
+        </div>
+      </div>
+    `;
     default:
       return getTextLetterheadHeader(config);
   }
@@ -236,6 +249,16 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
       <div class="proguard-footer">
         <div class="proguard-footer-content">
           ${lineHtml || "<p>Office 4th Floor, Plaza 1/1-CCA Commercial, Phase 5 DHA, Lahore, Pakistan</p>"}
+        </div>
+      </div>
+    `;
+    case "maaz-hassan":
+      return `
+      <div class="maaz-hassan-footer">
+        <div class="maaz-hassan-footer-content">
+          ${lineHtml}
+          <p>Contact: +923234198771</p>
+          <p>Email: Info.mazzhassanc&amp;s@gmail.com</p>
         </div>
       </div>
     `;
@@ -498,6 +521,36 @@ export function getBrandedLetterheadStyles(): string {
             line-height: 1.6;
           }
           .adil-footer-content p { margin: 4px 0; }
+          .maaz-hassan-header {
+            margin-bottom: 30px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid #333;
+          }
+          .maaz-hassan-header-content {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .maaz-hassan-header-image {
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            max-height: 140px;
+            object-fit: contain;
+            display: block;
+          }
+          .maaz-hassan-footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+          }
+          .maaz-hassan-footer-content {
+            text-align: center;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.6;
+          }
+          .maaz-hassan-footer-content p { margin: 4px 0; }
           .footer {
             margin-top: 40px;
             text-align: center;
