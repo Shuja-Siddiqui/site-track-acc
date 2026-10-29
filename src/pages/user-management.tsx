@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
@@ -6,7 +6,7 @@ import { UsersTable } from "@/components/user-management/users-table";
 import { UserFormModal } from "@/components/user-management/user-form-modal";
 import { UserViewModal } from "@/components/user-management/user-view-modal";
 import { UserDeleteModal } from "@/components/user-management/user-delete-modal";
-import { getApiUrl } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
 
 interface User {
   id: string;
@@ -26,35 +26,36 @@ export default function UserManagement() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [roleFilter, setRoleFilter] = useState<string>("all");
 
-  const { data: usersResponse, isLoading, refetch } = useQuery<{
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  const { data: usersResponse, isLoading, isFetching, isError, refetch } = useQuery<{
     success: boolean;
     data: User[];
     count: number;
   }>({
-    queryKey: ['/api/users', searchTerm, statusFilter, roleFilter],
+    queryKey: ['/api/users', debouncedSearch, statusFilter, roleFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (searchTerm) params.append('search', searchTerm);
+      if (debouncedSearch) params.append('search', debouncedSearch);
       if (statusFilter !== 'all') params.append('status', statusFilter);
       if (roleFilter !== 'all') params.append('role', roleFilter);
-
-      const response = await fetch(getApiUrl(`/api/users?${params.toString()}`), { 
-        credentials: 'include',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
-        },
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return await response.json();
+      const qs = params.toString();
+      // Use apiRequest so expired access tokens refresh+retry (raw fetch caused intermittent empty list)
+      return apiRequest('GET', qs ? `/api/users?${qs}` : '/api/users');
     },
+    retry: 1,
   });
 
-  const users = usersResponse?.data || [];
+  const users = Array.isArray(usersResponse?.data) ? usersResponse.data : [];
+  // Don't flash a false "0 users" empty state while the first fetch is in flight or failed with no data
+  const showLoading = isLoading || (isFetching && !usersResponse);
 
   const handleEdit = (user: User) => {
     setSelectedUser(user);
@@ -104,19 +105,28 @@ export default function UserManagement() {
         </Button>
       </div>
 
-      <UsersTable
-        users={users}
-        isLoading={isLoading}
-        searchTerm={searchTerm}
-        statusFilter={statusFilter}
-        roleFilter={roleFilter}
-        onSearchChange={setSearchTerm}
-        onStatusFilterChange={setStatusFilter}
-        onRoleFilterChange={setRoleFilter}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-        onView={handleView}
-      />
+      {isError && !usersResponse && !showLoading ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center space-y-3">
+          <p className="text-sm text-muted-foreground">Could not load users. Please try again.</p>
+          <Button variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <UsersTable
+          users={users}
+          isLoading={showLoading}
+          searchTerm={searchTerm}
+          statusFilter={statusFilter}
+          roleFilter={roleFilter}
+          onSearchChange={setSearchTerm}
+          onStatusFilterChange={setStatusFilter}
+          onRoleFilterChange={setRoleFilter}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onView={handleView}
+        />
+      )}
 
       <UserFormModal
         isOpen={isCreateModalOpen}
