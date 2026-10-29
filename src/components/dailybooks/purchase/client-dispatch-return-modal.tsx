@@ -662,8 +662,23 @@ export function ClientDispatchReturnModal({
       }
     }
 
+    const dispatchCompanyId =
+      typeof saleSummary?.company_id === "string"
+        ? String(saleSummary.company_id).trim()
+        : "";
+    if (!dispatchCompanyId) {
+      toast({
+        title: "Error",
+        description:
+          "This dispatch sale has no company. Company is required for returns.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     mutation.mutate({
       account_receivable_id: clientId,
+      company_id: dispatchCompanyId,
       date,
       destination: "vendor",
       description: description || undefined,
@@ -674,6 +689,7 @@ export function ClientDispatchReturnModal({
         paid_amount: salePaidAmount || "0.00",
         total_amount: clientGoods.toFixed(2),
         mode_of_payment: modeOfPayment,
+        company_id: dispatchCompanyId,
         returns: saleReturns,
       },
       purchase_return: {

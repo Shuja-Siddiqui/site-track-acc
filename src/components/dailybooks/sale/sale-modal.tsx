@@ -916,18 +916,21 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   }, [sellableQtyResponse]);
   
   // Filter products based on selected company; Available = warehouse + at_client for AR
+  // Only show products with sellable qty > 0 (hide zero stock from Create Sale UX)
   const products = useMemo(() => {
     const companyProducts = selectedCompanyId
       ? allProducts.filter((p: any) => p.company_id === selectedCompanyId)
       : [];
-    // Until sellable qty loads, keep warehouse product.quantity
+    // Until sellable qty loads, hide list (avoid flashing all zeros as selectable)
     if (sellableQtyResponse === undefined) {
-      return companyProducts;
+      return [];
     }
-    return companyProducts.map((p: any) => ({
-      ...p,
-      quantity: String(sellableQtyByProduct.get(p.id) ?? 0),
-    }));
+    return companyProducts
+      .map((p: any) => ({
+        ...p,
+        quantity: String(sellableQtyByProduct.get(p.id) ?? 0),
+      }))
+      .filter((p: any) => (parseFloat(p.quantity) || 0) > 0);
   }, [allProducts, selectedCompanyId, sellableQtyByProduct, sellableQtyResponse]);
 
 

@@ -485,6 +485,20 @@ export function SaleReturnModal({ isOpen, onClose, onSuccess }: SaleReturnModalP
       })
       .filter(Boolean);
 
+    const saleCompanyId =
+      typeof (saleData.transaction as any)?.company_id === "string"
+        ? String((saleData.transaction as any).company_id).trim()
+        : "";
+    if (!saleCompanyId) {
+      toast({
+        title: "Validation Error",
+        description:
+          "This sale has no company. Company is required for returns (use a sale created with a company).",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const notesParts = returnItems.map((item: any) => {
       return `Sale return of ${saleData.batches.find((b) => b.batch_id === item.batch_id)?.product_name || "product"} | ${item.quantity} | ${item.price_per_unit}/unit | ${item.total_amount}`;
     });
@@ -506,6 +520,7 @@ export function SaleReturnModal({ isOpen, onClose, onSuccess }: SaleReturnModalP
     const payload = {
       ...data,
       user_id: user?.id,
+      company_id: saleCompanyId,
       description: finalNote,
       freight_amount: freightAmt > 0 ? freightAmt.toFixed(2) : "0.00",
       freight_paid: freightEncoded.freight_paid,
