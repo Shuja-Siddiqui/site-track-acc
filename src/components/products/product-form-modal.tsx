@@ -28,6 +28,7 @@ import {
   PurchaserSelection,
   type SelectablePurchaser,
 } from "@/components/products/purchaser-selection";
+import { useAuth } from "@/contexts/auth-context";
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -38,8 +39,11 @@ interface ProductFormModalProps {
 
 export function ProductFormModal({ isOpen, onClose, mode, product }: ProductFormModalProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedPurchasers, setSelectedPurchasers] = useState<SelectablePurchaser[]>([]);
+  const isPurchaserUser = user?.role === "purchaser";
+  const lockedPurchaserId = isPurchaserUser ? user?.purchaser_id || null : null;
 
   const { data: companiesResponse } = useQuery<{
     success: boolean;
@@ -117,10 +121,44 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   }, [mode, product, form, isOpen]);
 
   useEffect(() => {
-    if (mode === "edit" && existingPurchasersData?.data) {
+    if (mode === "edit" && existingPurchasersData?.data && !isPurchaserUser) {
       setSelectedPurchasers(existingPurchasersData.data);
     }
-  }, [mode, existingPurchasersData]);
+  }, [mode, existingPurchasersData, isPurchaserUser]);
+
+  // Purchaser login: force self as the only product purchaser
+  useEffect(() => {
+    if (!isOpen || !isPurchaserUser || !lockedPurchaserId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(getApiUrl(`/api/purchasers/${lockedPurchaserId}`), {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to load purchaser");
+        const json = await res.json();
+        const p = json?.data;
+        if (!cancelled && p?.id) {
+          setSelectedPurchasers([
+            {
+              id: p.id,
+              name: p.name,
+              number: p.number,
+              city: p.city,
+              status: p.status,
+            },
+          ]);
+        }
+      } catch {
+        if (!cancelled) {
+          setSelectedPurchasers([{ id: lockedPurchaserId, name: "My purchaser" }]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isPurchaserUser, lockedPurchaserId]);
 
   const invalidateProductQueries = (productId?: string) => {
     queryClient.invalidateQueries({ queryKey: ["/api/products"] });
@@ -483,7 +521,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
               selectedPurchasers={selectedPurchasers}
               onPurchasersChange={setSelectedPurchasers}
               companyId={companyId || null}
-              disabled={isPending}
+              disabled={isPending || isPurchaserUser}
             />
 
             <div className="flex justify-end gap-2 pt-3 border-t border-border">

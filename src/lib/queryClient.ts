@@ -47,7 +47,8 @@ async function throwIfResNotOk(res: Response) {
 /** Single-flight: parallel 401s must share one refresh (token rotation invalidates the old RT). */
 let refreshInFlight: Promise<string | null> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+/** Exported for global fetch wrapper (main.tsx) so expired JWT refreshes instead of leaking unscoped data. */
+export async function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {

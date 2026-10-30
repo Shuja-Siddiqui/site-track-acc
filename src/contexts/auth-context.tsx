@@ -9,6 +9,8 @@ interface User {
   phone: string | null;
   role: 'admin' | 'seller' | 'purchaser' | 'accountant';
   status: 'active' | 'inactive';
+  /** Linked purchaser master when role=purchaser */
+  purchaser_id?: string | null;
   created_at: string;
   updated_at: string;
 }

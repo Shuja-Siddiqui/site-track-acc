@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/auth-context";
 
 export interface PurchaserSiteLedgerFilterValues {
   purchaser_id: string;
@@ -22,16 +23,24 @@ export function PurchaserSiteLedgerFilters({
   onApply,
   isLoadingLedger,
 }: FiltersProps) {
+  const { user } = useAuth();
+  const isPurchaserUser = user?.role === "purchaser";
+  const lockedPurchaserId = isPurchaserUser ? user?.purchaser_id || "" : "";
+
   const today = new Date().toISOString().split("T")[0];
   const defaultFrom = (() => {
     const d = new Date();
     d.setDate(d.getDate() - 6);
     return d.toISOString().split("T")[0];
   })();
-  const [purchaserId, setPurchaserId] = useState("");
+  const [purchaserId, setPurchaserId] = useState(lockedPurchaserId);
   const [siteId, setSiteId] = useState("");
   const [dateFrom, setDateFrom] = useState(defaultFrom);
   const [dateTo, setDateTo] = useState(today);
+
+  useEffect(() => {
+    if (lockedPurchaserId) setPurchaserId(lockedPurchaserId);
+  }, [lockedPurchaserId]);
 
   const { data: purchasersRes, isLoading: isPurchasersLoading } = useQuery({
     queryKey: ["/api/purchasers", "site-ledger"],
@@ -42,6 +51,19 @@ export function PurchaserSiteLedgerFilters({
       if (!res.ok) throw new Error("Failed to load purchasers");
       return res.json();
     },
+    enabled: !isPurchaserUser,
+  });
+
+  const { data: selfPurchaserRes } = useQuery({
+    queryKey: ["/api/purchasers", lockedPurchaserId, "self"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl(`/api/purchasers/${lockedPurchaserId}`), {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to load purchaser");
+      return res.json();
+    },
+    enabled: isPurchaserUser && !!lockedPurchaserId,
   });
 
   const { data: sitesRes, isLoading: isSitesLoading } = useQuery({
@@ -55,7 +77,13 @@ export function PurchaserSiteLedgerFilters({
     },
   });
 
-  const purchasers = purchasersRes?.data || [];
+  const purchasers = isPurchaserUser
+    ? selfPurchaserRes?.data
+      ? [selfPurchaserRes.data]
+      : lockedPurchaserId
+        ? [{ id: lockedPurchaserId, name: "My purchaser" }]
+        : []
+    : purchasersRes?.data || [];
   const sites = sitesRes?.data || [];
   const canApply = !!purchaserId && !!dateFrom && !!dateTo;
 
@@ -70,7 +98,7 @@ export function PurchaserSiteLedgerFilters({
   };
 
   const handleReset = () => {
-    setPurchaserId("");
+    setPurchaserId(lockedPurchaserId || "");
     setSiteId("");
     setDateFrom(defaultFrom);
     setDateTo(today);
@@ -86,7 +114,7 @@ export function PurchaserSiteLedgerFilters({
               setPurchaserId(v);
               setSiteId("");
             }}
-            disabled={isPurchasersLoading}
+            disabled={isPurchasersLoading || isPurchaserUser}
           >
             <SelectTrigger aria-label="Purchaser" className="w-full sm:w-[200px]">
               <SelectValue placeholder="Select purchaser" />
