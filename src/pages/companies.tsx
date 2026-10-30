@@ -13,10 +13,16 @@ import type { Company } from "@shared/schema";
 interface CompanyStats {
   totalCompanies: number;
   withPurchaser: number;
+  withAccountant?: number;
   cityBreakdown: Array<{ city: string; count: number }>;
 }
 
 interface Purchaser {
+  id: string;
+  name: string;
+}
+
+interface AccountantUser {
   id: string;
   name: string;
 }
@@ -62,8 +68,22 @@ export default function CompaniesPage() {
     },
   });
 
+  const { data: accountantsData } = useQuery<{ success: boolean; data: AccountantUser[] }>({
+    queryKey: ["/api/users/accountants"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/users/accountants"), {
+        credentials: "include",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
+        },
+      });
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      return response.json();
+    },
+  });
+
   const companies = companiesData?.data || [];
-  const stats = statsData?.data || { totalCompanies: 0, withPurchaser: 0, cityBreakdown: [] };
+  const stats = statsData?.data || { totalCompanies: 0, withPurchaser: 0, withAccountant: 0, cityBreakdown: [] };
   const purchaserNames = useMemo(() => {
     const map: Record<string, string> = {};
     for (const p of purchasersData?.data || []) {
@@ -71,6 +91,13 @@ export default function CompaniesPage() {
     }
     return map;
   }, [purchasersData]);
+  const accountantNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const u of accountantsData?.data || []) {
+      map[u.id] = u.name;
+    }
+    return map;
+  }, [accountantsData]);
 
   const handleModalClose = () => {
     setIsCreateModalOpen(false);
@@ -91,7 +118,7 @@ export default function CompaniesPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Companies</h1>
             <p className="text-sm sm:text-base text-muted-foreground">
-              Manage companies, purchaser links, and letterheads
+              Manage companies, purchaser/accountant links, and letterheads
             </p>
           </div>
           <Button
@@ -107,7 +134,7 @@ export default function CompaniesPage() {
           </Button>
         </div>
 
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Total Companies</CardTitle>
@@ -124,6 +151,15 @@ export default function CompaniesPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats.withPurchaser}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Linked Accountants</CardTitle>
+              <UserCheck className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{stats.withAccountant ?? 0}</div>
             </CardContent>
           </Card>
         </div>
@@ -145,6 +181,7 @@ export default function CompaniesPage() {
             <CompaniesTable
               companies={companies}
               purchaserNames={purchaserNames}
+              accountantNames={accountantNames}
               isLoading={isLoading}
               onEdit={(c) => {
                 setSelectedCompany(c);

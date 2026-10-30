@@ -119,6 +119,8 @@ export const companies = pgTable("companies", {
   letterhead_key: varchar("letterhead_key", { length: 100 }),
   /** Optional link: many companies may share one purchaser; each company has at most one */
   purchaser_id: varchar("purchaser_id"),
+  /** Optional link: many companies may share one accountant; each company has at most one */
+  accountant_id: varchar("accountant_id"),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -153,6 +155,7 @@ export const insertCompanySchema = createInsertSchema(companies).omit({
   tax_number: z.string().max(50).optional().nullable().or(z.literal("")),
   letterhead_key: z.string().max(100).optional().nullable().or(z.literal("")),
   purchaser_id: z.string().uuid("Invalid purchaser").optional().nullable().or(z.literal("")),
+  accountant_id: z.string().uuid("Invalid accountant").optional().nullable().or(z.literal("")),
 });
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
 

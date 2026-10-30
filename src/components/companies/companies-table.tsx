@@ -20,6 +20,7 @@ import type { Company } from "@shared/schema";
 interface CompaniesTableProps {
   companies: Company[];
   purchaserNames: Record<string, string>;
+  accountantNames: Record<string, string>;
   isLoading: boolean;
   onEdit: (company: Company) => void;
   onDelete: (company: Company) => void;
@@ -28,6 +29,7 @@ interface CompaniesTableProps {
 export function CompaniesTable({
   companies,
   purchaserNames,
+  accountantNames,
   isLoading,
   onEdit,
   onDelete,
@@ -70,6 +72,7 @@ export function CompaniesTable({
             <TableHead>Tax Number</TableHead>
             <TableHead>Letterhead</TableHead>
             <TableHead>Purchaser</TableHead>
+            <TableHead>Accountant</TableHead>
             <TableHead className="w-[70px]" />
           </TableRow>
         </TableHeader>
@@ -90,6 +93,11 @@ export function CompaniesTable({
               <TableCell>
                 {company.purchaser_id
                   ? purchaserNames[company.purchaser_id] || "Linked"
+                  : "—"}
+              </TableCell>
+              <TableCell>
+                {company.accountant_id
+                  ? accountantNames[company.accountant_id] || "Linked"
                   : "—"}
               </TableCell>
               <TableCell>

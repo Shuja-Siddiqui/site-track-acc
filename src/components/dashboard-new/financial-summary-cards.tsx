@@ -16,6 +16,7 @@ import {
   isDispatchFreightSettlementType,
 } from "@/lib/dispatch-freight-settlement-ledger";
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
+import { useAuth } from "@/contexts/auth-context";
 
 /** Set false to hide the Freight overview card on the dashboard. */
 const SHOW_FREIGHT_OVERVIEW_CARD = false;
@@ -25,9 +26,11 @@ const SUMMARY_TX_KEYS = [
   ["/api/transactions/stats"],
   ["/api/account-payables"],
   ["/api/account-receivables"],
+  ["/api/dashboard/company-party-balances"],
 ] as const;
 const SUMMARY_AP_KEYS = [["/api/account-payables"]] as const;
 const SUMMARY_AR_KEYS = [["/api/account-receivables"]] as const;
+const SUMMARY_PARTY_KEYS = [["/api/dashboard/company-party-balances"]] as const;
 
 interface AccountPayable {
   id: string;
@@ -37,6 +40,23 @@ interface AccountPayable {
 interface AccountReceivable {
   id: string;
   balance: string;
+}
+
+interface CompanyPartyBalanceRow {
+  company_id: string;
+  company_name: string;
+  ar_balance: number;
+  ap_balance: number;
+}
+
+interface CompanyPartyBalancesPayload {
+  byCompany: CompanyPartyBalanceRow[];
+  arPositive: number;
+  arCredit: number;
+  apPositive: number;
+  apPrepaid: number;
+  arCount: number;
+  apCount: number;
 }
 
 interface Transaction {
@@ -213,19 +233,32 @@ export function computeOpenArFreight(txs: Transaction[]): number {
 }
 
 export function FinancialSummaryCards() {
-  // Payables/Receivables cards need AP/AR balance + tx freight — refetch on those table changes.
+  const { user } = useAuth();
+  // Admin (and non-accountant): unchanged global AP/AR masters.
+  // Accountant: company-scoped party balances + per-company breakdown.
+  const useCompanyPartyScope = user?.role === "accountant";
+
   useRealtimeInvalidation("transactions", SUMMARY_TX_KEYS);
-  useRealtimeInvalidation("account_payables", SUMMARY_AP_KEYS);
-  useRealtimeInvalidation("account_receivables", SUMMARY_AR_KEYS);
+  useRealtimeInvalidation(
+    "account_payables",
+    useCompanyPartyScope ? SUMMARY_PARTY_KEYS : SUMMARY_AP_KEYS
+  );
+  useRealtimeInvalidation(
+    "account_receivables",
+    useCompanyPartyScope ? SUMMARY_PARTY_KEYS : SUMMARY_AR_KEYS
+  );
 
   const { data: payablesData } = useQuery<{
     success: boolean;
     data: AccountPayable[];
   }>({
-    queryKey: ['/api/account-payables'],
+    queryKey: ["/api/account-payables"],
+    enabled: !useCompanyPartyScope,
     queryFn: async () => {
-      const response = await fetch(getApiUrl('/api/account-payables'), { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch payables');
+      const response = await fetch(getApiUrl("/api/account-payables"), {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch payables");
       return response.json();
     },
   });
@@ -234,10 +267,33 @@ export function FinancialSummaryCards() {
     success: boolean;
     data: AccountReceivable[];
   }>({
-    queryKey: ['/api/account-receivables'],
+    queryKey: ["/api/account-receivables"],
+    enabled: !useCompanyPartyScope,
     queryFn: async () => {
-      const response = await fetch(getApiUrl('/api/account-receivables'), { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch receivables');
+      const response = await fetch(getApiUrl("/api/account-receivables"), {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch receivables");
+      return response.json();
+    },
+  });
+
+  const { data: partyBalancesRes } = useQuery<{
+    success: boolean;
+    data: CompanyPartyBalancesPayload;
+    scoped?: boolean;
+  }>({
+    queryKey: ["/api/dashboard/company-party-balances"],
+    enabled: useCompanyPartyScope,
+    queryFn: async () => {
+      const token = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const response = await fetch(getApiUrl("/api/dashboard/company-party-balances"), {
+        headers,
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch company party balances");
       return response.json();
     },
   });
@@ -306,26 +362,31 @@ export function FinancialSummaryCards() {
     }).format(numAmount);
   };
 
-  // Split: freight only applies to positive AP/AR books.
-  // Cross-credits (negative AP = vendor prepaid, negative AR = client credit)
-  // inflate the card total but must NOT be mixed into Freight.
-  const positiveAp = payablesData?.data?.reduce((sum, payable) => {
-    const balance = parseFloat(payable.balance || "0");
-    return sum + (balance > 0 ? balance : 0);
-  }, 0) || 0;
-  const vendorPrepaid = payablesData?.data?.reduce((sum, payable) => {
-    const balance = parseFloat(payable.balance || "0");
-    return sum + (balance < 0 ? Math.abs(balance) : 0);
-  }, 0) || 0;
-  const positiveAr = receivablesData?.data?.reduce((sum, receivable) => {
-    const balance = parseFloat(receivable.balance || "0");
-    return sum + (balance > 0 ? balance : 0);
-  }, 0) || 0;
-  const clientCredit = receivablesData?.data?.reduce((sum, receivable) => {
-    const balance = parseFloat(receivable.balance || "0");
-    return sum + (balance < 0 ? Math.abs(balance) : 0);
-  }, 0) || 0;
-
+  const party = partyBalancesRes?.data;
+  const positiveAp = useCompanyPartyScope
+    ? party?.apPositive ?? 0
+    : payablesData?.data?.reduce((sum, payable) => {
+        const balance = parseFloat(payable.balance || "0");
+        return sum + (balance > 0 ? balance : 0);
+      }, 0) || 0;
+  const vendorPrepaid = useCompanyPartyScope
+    ? party?.apPrepaid ?? 0
+    : payablesData?.data?.reduce((sum, payable) => {
+        const balance = parseFloat(payable.balance || "0");
+        return sum + (balance < 0 ? Math.abs(balance) : 0);
+      }, 0) || 0;
+  const positiveAr = useCompanyPartyScope
+    ? party?.arPositive ?? 0
+    : receivablesData?.data?.reduce((sum, receivable) => {
+        const balance = parseFloat(receivable.balance || "0");
+        return sum + (balance > 0 ? balance : 0);
+      }, 0) || 0;
+  const clientCredit = useCompanyPartyScope
+    ? party?.arCredit ?? 0
+    : receivablesData?.data?.reduce((sum, receivable) => {
+        const balance = parseFloat(receivable.balance || "0");
+        return sum + (balance < 0 ? Math.abs(balance) : 0);
+      }, 0) || 0;
   // Unpaid freight (UI only): cap by positive AP/AR only — never by vendor/client credits
   const { apFreight, arFreight } = useMemo(() => {
     const txs = transactionsData?.data || [];
@@ -383,8 +444,12 @@ export function FinancialSummaryCards() {
   const isProfit = profitLoss > 0;
   const profitLossFormatted = formatCurrency(Math.abs(profitLoss));
 
-  const payablesCount = payablesData?.data?.length || 0;
-  const receivablesCount = receivablesData?.data?.length || 0;
+  const payablesCount = useCompanyPartyScope
+    ? party?.apCount ?? 0
+    : payablesData?.data?.length || 0;
+  const receivablesCount = useCompanyPartyScope
+    ? party?.arCount ?? 0
+    : receivablesData?.data?.length || 0;
 
   return (
     <div className="h-full flex flex-col gap-2">

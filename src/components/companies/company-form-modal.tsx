@@ -34,6 +34,14 @@ interface Purchaser {
   status: string;
 }
 
+interface AccountantUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+}
+
 interface CompanyFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -55,6 +63,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
       tax_number: "",
       letterhead_key: "",
       purchaser_id: "",
+      accountant_id: "",
     },
   });
 
@@ -68,9 +77,27 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
     enabled: isOpen,
   });
 
+  const { data: accountantsData } = useQuery<{ success: boolean; data: AccountantUser[] }>({
+    queryKey: ["/api/users/accountants"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/users/accountants"), {
+        credentials: "include",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
+        },
+      });
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      return response.json();
+    },
+    enabled: isOpen,
+  });
+
   const purchasers = purchasersData?.data || [];
   // One purchaser may cover many companies; each company still picks at most one
   const availablePurchasers = purchasers;
+  const availableAccountants = (accountantsData?.data || []).filter(
+    (u) => u.status === "active" || !u.status
+  );
 
   useEffect(() => {
     if (mode === "edit" && company) {
@@ -81,6 +108,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
         tax_number: company.tax_number || "",
         letterhead_key: company.letterhead_key || "",
         purchaser_id: company.purchaser_id || "",
+        accountant_id: company.accountant_id || "",
       });
     } else if (mode === "create") {
       form.reset({
@@ -90,6 +118,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
         tax_number: "",
         letterhead_key: "",
         purchaser_id: "",
+        accountant_id: "",
       });
     }
   }, [mode, company, form, isOpen]);
@@ -150,6 +179,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
     const payload = {
       ...data,
       purchaser_id: data.purchaser_id || null,
+      accountant_id: data.accountant_id || null,
       letterhead_key: data.letterhead_key || null,
       company_address: data.company_address || null,
       city: data.city || null,
@@ -255,7 +285,7 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
               name="purchaser_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Purchaser (1:1)</FormLabel>
+                  <FormLabel>Purchaser</FormLabel>
                   <Select
                     value={field.value || "none"}
                     onValueChange={(value) => field.onChange(value === "none" ? "" : value)}
@@ -270,6 +300,35 @@ export function CompanyFormModal({ isOpen, onClose, mode, company, onSuccess }: 
                       {availablePurchasers.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="accountant_id"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Accountant</FormLabel>
+                  <Select
+                    value={field.value || "none"}
+                    onValueChange={(value) => field.onChange(value === "none" ? "" : value)}
+                  >
+                    <FormControl>
+                      <SelectTrigger data-testid="select-company-accountant">
+                        <SelectValue placeholder="Select accountant for this company" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      {availableAccountants.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
