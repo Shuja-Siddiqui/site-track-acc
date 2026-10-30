@@ -9,7 +9,7 @@ import {
   AccountPayableLedgerTable,
   LedgerTransaction,
 } from "@/components/account-reports/accountspayableledger/ledger-table";
-import { TransactionBookModal } from "@/components/account-reports/accountspayableledger/transaction-book-modal";
+import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payable-invoice-view-modal";
 import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
 import { getDispatchFreightSettlementApDebitCredit } from "@/lib/dispatch-freight-settlement-ledger";
@@ -265,9 +265,9 @@ export default function PurchaserSiteLedgerPage() {
             onViewBook={(id: string) => setSelectedTxId(id)}
           />
 
-          <TransactionBookModal
+          <PayableInvoiceViewModal
             isOpen={!!selectedTxId}
-            transactionId={selectedTxId}
+            payableId={selectedTxId}
             onClose={() => setSelectedTxId(null)}
           />
         </div>

@@ -5,7 +5,7 @@ import {
   AccountReceivableLedgerTable,
   LedgerTransaction,
 } from "@/components/account-reports/accountreceavbleledger/ledger-table";
-import { TransactionBookModal } from "@/components/account-reports/accountreceavbleledger/transaction-book-modal";
+import { ReceivableInvoiceViewModal } from "@/components/dailybooks/sale/receivable-invoice-view-modal";
 import { getApiUrl } from "@/lib/queryClient";
 import {
   buildArLedgerTransactionParams,
@@ -131,9 +131,9 @@ export default function AgencyLedgerPage() {
           onViewBook={(id) => setSelectedTxId(id)}
         />
 
-        <TransactionBookModal
+        <ReceivableInvoiceViewModal
           isOpen={!!selectedTxId}
-          transactionId={selectedTxId}
+          receivableId={selectedTxId}
           onClose={() => setSelectedTxId(null)}
         />
       </div>

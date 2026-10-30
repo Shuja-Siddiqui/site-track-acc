@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
 import { AccountPayableLedgerFilters, LedgerFilterValues } from "../components/account-reports/accountspayableledger/filters";
 import { AccountPayableLedgerTable, LedgerTransaction } from "../components/account-reports/accountspayableledger/ledger-table";
-import { TransactionBookModal } from "../components/account-reports/accountspayableledger/transaction-book-modal";
+import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payable-invoice-view-modal";
 import { getApiUrl } from "@/lib/queryClient";
 import {
   getDispatchFreightSettlementApDebitCredit,
@@ -687,9 +687,9 @@ export default function AccountPayableLedger() {
             onViewBook={(id: string) => setSelectedTxId(id)}
           />
 
-          <TransactionBookModal
+          <PayableInvoiceViewModal
             isOpen={!!selectedTxId}
-            transactionId={selectedTxId}
+            payableId={selectedTxId}
             onClose={() => setSelectedTxId(null)}
           />
         </div>

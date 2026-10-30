@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
 import { AccountReceivableLedgerFilters, LedgerFilterValues } from "../components/account-reports/accountreceavbleledger/filters";
 import { AccountReceivableLedgerTable, LedgerTransaction } from "../components/account-reports/accountreceavbleledger/ledger-table";
-import { TransactionBookModal } from "../components/account-reports/accountreceavbleledger/transaction-book-modal";
+import { ReceivableInvoiceViewModal } from "@/components/dailybooks/sale/receivable-invoice-view-modal";
 import { getApiUrl } from "@/lib/queryClient";
 import {
   attachDispatchPurchaseFreightToSales,
@@ -574,9 +574,9 @@ export default function AccountReceivableLedger() {
             onViewBook={(id: string) => setSelectedTxId(id)}
           />
 
-          <TransactionBookModal
+          <ReceivableInvoiceViewModal
             isOpen={!!selectedTxId}
-            transactionId={selectedTxId}
+            receivableId={selectedTxId}
             onClose={() => setSelectedTxId(null)}
           />
         </div>
