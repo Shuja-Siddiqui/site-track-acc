@@ -697,6 +697,7 @@ export function ClientDispatchReturnModal({
         paid_amount: purchasePaidAmount || "0.00",
         total_amount: vendorGoods.toFixed(2),
         mode_of_payment: modeOfPayment,
+        company_id: dispatchCompanyId,
         returns: purchaseReturns,
       },
       outbound_freight:

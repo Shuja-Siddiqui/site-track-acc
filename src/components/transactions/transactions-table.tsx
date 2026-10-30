@@ -441,10 +441,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
-                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[160px]">
+                      <TableHead className="sticky left-0 z-20 min-w-[160px] bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider">
                         UID
                       </TableHead>
-                      <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[120px]">
+                      <TableHead className="sticky left-[160px] z-20 min-w-[120px] bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
                         Created By
                       </TableHead>
                       <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider min-w-[120px]">
@@ -495,10 +495,10 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
                         className={`${getTransactionTypeColor(transaction.type)} transition-colors`}
                         data-testid={`row-transaction-${transaction.id}`}
                       >
-                        <TableCell className="whitespace-nowrap text-sm">
+                        <TableCell className={`sticky left-0 z-10 min-w-[160px] whitespace-nowrap text-sm ${getTransactionTypeColor(transaction.type)}`}>
                           <CopyableId id={transaction.txn_uid || transaction.id} displayLength={0} />
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm text-foreground">
+                        <TableCell className={`sticky left-[160px] z-10 min-w-[120px] whitespace-nowrap text-sm text-foreground shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] ${getTransactionTypeColor(transaction.type)}`}>
                           {transaction.user_name || "—"}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">

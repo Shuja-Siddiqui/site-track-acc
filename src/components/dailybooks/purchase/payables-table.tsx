@@ -483,14 +483,14 @@ export function PayablesTable({
             <>
               {/* Desktop Table View */}
               <div className="hidden lg:block w-full">
-                <div className="w-full overflow-hidden">
-                  <Table className="table-fixed w-full">
+                <div className="w-full overflow-x-auto">
+                  <Table className="w-full min-w-[1470px]">
                     <TableHeader>
                       <TableRow className="bg-muted/50">
-                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[220px] min-w-[220px]">
+                        <TableHead className="sticky left-0 z-20 bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider w-[220px] min-w-[220px]">
                           Type
                         </TableHead>
-                        <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[150px] min-w-[150px]">
+                        <TableHead className="sticky left-[220px] z-20 bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider w-[150px] min-w-[150px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
                           Invoice Number
                         </TableHead>
                         <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider w-[180px] min-w-[180px]">
@@ -546,10 +546,10 @@ export function PayablesTable({
                           return (
                             <TableRow 
                               key={payable.id}
-                              className="hover:bg-muted/50 cursor-pointer"
+                              className="group hover:bg-muted/50 cursor-pointer"
                               onClick={() => onView(payable)}
                             >
-                              <TableCell className="whitespace-nowrap">
+                              <TableCell className="sticky left-0 z-10 min-w-[220px] whitespace-nowrap bg-background group-hover:bg-muted/50">
                                 <Badge 
                                   variant={
                                     payable.type === 'purchase' || payable.type === 'dispatch_purchase' ? 'default' :
@@ -577,19 +577,19 @@ export function PayablesTable({
                                    payable.type || 'N/A'}
                                 </Badge>
                               </TableCell>
-                              <TableCell className="whitespace-nowrap overflow-hidden text-ellipsis">
+                              <TableCell className="sticky left-[220px] z-10 min-w-[150px] whitespace-nowrap overflow-hidden text-ellipsis bg-background group-hover:bg-muted/50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
                                 {invoiceNumber !== '-' ? (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
                                       <button
                                         onClick={(e) => handleCopyInvoiceNumber(invoiceNumber, e)}
-                                        className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors group"
+                                        className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors group/copy"
                                       >
                                         <span className="truncate max-w-[120px]">{invoiceNumber}</span>
                                         {isCopied ? (
                                           <Check className="h-3 w-3 text-green-600 flex-shrink-0" />
                                         ) : (
-                                          <Copy className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                                          <Copy className="h-3 w-3 opacity-0 group-hover/copy:opacity-100 transition-opacity flex-shrink-0" />
                                         )}
                                       </button>
                                     </TooltipTrigger>

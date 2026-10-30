@@ -84,6 +84,7 @@ interface BatchWithDetails {
   product_brand?: string;
   product_unit?: string;
   purchase_invoice_number?: string;
+  company_id?: string | null;
   purchase_freight_amount?: string | number | null;
   purchase_freight_paid?: boolean | null;
   vendor_id?: string;
@@ -558,9 +559,25 @@ export function PurchaseReturnModal({ isOpen, onClose, onSuccess }: PurchaseRetu
           )
         : { freight_paid: false as const, freight_source_account_id: null as string | null };
 
+    const selectedBatch = batches.find((b) => b.id === selectedBatchId);
+    const purchaseCompanyId =
+      typeof selectedBatch?.company_id === "string"
+        ? String(selectedBatch.company_id).trim()
+        : "";
+    if (!purchaseCompanyId) {
+      toast({
+        title: "Validation Error",
+        description:
+          "This purchase has no company. Company is required for returns (use a purchase created with a company).",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const payload = {
       ...data,
       user_id: user?.id,
+      company_id: purchaseCompanyId,
       description: finalNote,
       freight_amount: freightAmt > 0 ? freightAmt.toFixed(2) : "0.00",
       freight_paid: freightEncoded.freight_paid,
