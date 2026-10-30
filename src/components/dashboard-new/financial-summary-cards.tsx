@@ -237,6 +237,8 @@ export function FinancialSummaryCards() {
   // Admin (and non-accountant): unchanged global AP/AR masters.
   // Accountant: company-scoped party balances + per-company breakdown.
   const useCompanyPartyScope = user?.role === "accountant";
+  /** Profit / Loss card — admin only (hidden from accountant and all other roles). */
+  const showProfitLoss = user?.role === "admin";
 
   useRealtimeInvalidation("transactions", SUMMARY_TX_KEYS);
   useRealtimeInvalidation(
@@ -327,8 +329,9 @@ export function FinancialSummaryCards() {
       freightBilledIncome?: number;
     };
   }>({
-    // Always fetch — Profit includes freight overcharge income (Recovered − Paid).
+    // Profit card (admin) + optional freight overview — skip for other roles.
     queryKey: ["/api/transactions/stats"],
+    enabled: showProfitLoss || SHOW_FREIGHT_OVERVIEW_CARD,
     queryFn: async () => {
       const token = localStorage.getItem("accessToken");
       const headers: Record<string, string> = {};
@@ -453,27 +456,29 @@ export function FinancialSummaryCards() {
 
   return (
     <div className="h-full flex flex-col gap-2">
-      <div className="flex-1 min-h-0">
-        <StatCard
-          title={isProfit ? "Profit" : "Loss"}
-          titleTooltip={
-            freightBilledIncome > 0.005
-              ? `Goods margin ${formatCurrency(goodsProfitLoss)} + freight income ${formatCurrency(freightBilledIncome)} (client billed above freight cost).`
-              : "Sum of sale goods margins and freight settlement P/L. Freight overcharge (bill > cost) adds as freight income."
-          }
-          value={profitLossFormatted}
-          bgColor=""
-          textColor={isProfit ? "text-green-600" : "text-red-600"}
-          icon={isProfit ? TrendingUp : TrendingDown}
-          {...(freightBilledIncome > 0.005
-            ? {
-                change: "Incl. freight",
-                secondaryValue: formatCurrency(freightBilledIncome),
-                secondaryLabel: "Freight income",
-              }
-            : {})}
-        />
-      </div>
+      {showProfitLoss && (
+        <div className="flex-1 min-h-0">
+          <StatCard
+            title={isProfit ? "Profit" : "Loss"}
+            titleTooltip={
+              freightBilledIncome > 0.005
+                ? `Goods margin ${formatCurrency(goodsProfitLoss)} + freight income ${formatCurrency(freightBilledIncome)} (client billed above freight cost).`
+                : "Sum of sale goods margins and freight settlement P/L. Freight overcharge (bill > cost) adds as freight income."
+            }
+            value={profitLossFormatted}
+            bgColor=""
+            textColor={isProfit ? "text-green-600" : "text-red-600"}
+            icon={isProfit ? TrendingUp : TrendingDown}
+            {...(freightBilledIncome > 0.005
+              ? {
+                  change: "Incl. freight",
+                  secondaryValue: formatCurrency(freightBilledIncome),
+                  secondaryLabel: "Freight income",
+                }
+              : {})}
+          />
+        </div>
+      )}
 
       {SHOW_FREIGHT_OVERVIEW_CARD && (
         <div className="flex-1 min-h-0">
