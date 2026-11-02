@@ -24,6 +24,31 @@ interface AccountPayable {
   initial_balance?: string | number | null;
 }
 
+/**
+ * Soft client match for AP ledger:
+ * - exact account_receivable_id, OR
+ * - description / AR name contains the client name (covers PROD rows with null AR id)
+ */
+function matchesApLedgerClient(
+  tx: {
+    account_receivable_id?: string | null;
+    account_receivable_name?: string | null;
+    description?: string | null;
+  },
+  clientId: string,
+  clientName: string
+): boolean {
+  if (tx.account_receivable_id && tx.account_receivable_id === clientId) {
+    return true;
+  }
+  const needle = clientName.trim().toLowerCase();
+  if (!needle) return false;
+  const haystacks = [tx.description, tx.account_receivable_name]
+    .map((s) => String(s || "").toLowerCase())
+    .filter(Boolean);
+  return haystacks.some((h) => h.includes(needle));
+}
+
 export default function AccountPayableLedger() {
   const [filters, setFilters] = useState<LedgerFilterValues | null>(null);
   const [trigger, setTrigger] = useState(0);
@@ -57,14 +82,25 @@ export default function AccountPayableLedger() {
         return null;
       }
 
+      // Soft client filter: do not pass account_receivable_id to API (that drops
+      // historical rows with null AR id). Match client-side by id or description.
+      let clientName = "";
+      if (filters.account_receivable_id) {
+        const resClient = await fetch(
+          getApiUrl(`/api/account-receivables/${filters.account_receivable_id}`),
+          { credentials: "include" }
+        );
+        if (resClient.ok) {
+          const clientJson = await resClient.json();
+          clientName = String(clientJson?.data?.name || "").trim();
+        }
+      }
+
       const params = new URLSearchParams({
         account_payable_id: filters.account_payable_id,
         date_from: filters.date_from,
         date_to: filters.date_to,
       });
-      if (filters.account_receivable_id) {
-        params.set("account_receivable_id", filters.account_receivable_id);
-      }
       if (filters.report_mode === "purchase") {
         params.set("type", "purchase,purchase_return");
       } else if (filters.report_mode === "product" && filters.product_id) {
@@ -80,6 +116,16 @@ export default function AccountPayableLedger() {
       }
       const mainJson = await resMain.json();
       let mainTx: LedgerTransaction[] = mainJson.data ?? [];
+
+      if (filters.account_receivable_id) {
+        mainTx = mainTx.filter((tx) =>
+          matchesApLedgerClient(
+            tx as any,
+            filters.account_receivable_id!,
+            clientName
+          )
+        );
+      }
 
       // Sort transactions by date and created_at to ensure chronological order
       mainTx = mainTx.sort((a, b) => {
@@ -99,9 +145,6 @@ export default function AccountPayableLedger() {
       const paramsAll = new URLSearchParams({
         account_payable_id: filters.account_payable_id,
       });
-      if (filters.account_receivable_id) {
-        paramsAll.set("account_receivable_id", filters.account_receivable_id);
-      }
       if (filters.report_mode === "purchase") {
         paramsAll.set("type", "purchase,purchase_return");
       } else if (filters.report_mode === "product" && filters.product_id) {
@@ -116,7 +159,12 @@ export default function AccountPayableLedger() {
         throw new Error("Failed to fetch all transactions");
       }
       const allJson = await resAll.json();
-      const allTx: any[] = allJson.data ?? [];
+      let allTx: any[] = allJson.data ?? [];
+      if (filters.account_receivable_id) {
+        allTx = allTx.filter((tx) =>
+          matchesApLedgerClient(tx, filters.account_receivable_id!, clientName)
+        );
+      }
 
       // Filter to only transactions before date_from
       const dateFrom = new Date(filters.date_from);
