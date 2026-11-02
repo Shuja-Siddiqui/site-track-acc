@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -50,7 +61,9 @@ export function AccountPayableLedgerFilters({
     return d.toISOString().split("T")[0];
   })();
   const [accountId, setAccountId] = useState("");
+  const [vendorOpen, setVendorOpen] = useState(false);
   const [clientId, setClientId] = useState("");
+  const [clientOpen, setClientOpen] = useState(false);
   const [reportMode, setReportMode] = useState<ApReportMode>("general");
   const [productId, setProductId] = useState("");
   const [dateFrom, setDateFrom] = useState(defaultFrom);
@@ -96,6 +109,8 @@ export function AccountPayableLedgerFilters({
     (c: AccountReceivable & { status?: string }) => c.status !== "inactive"
   );
   const products: Product[] = productsResponse?.data ?? [];
+  const selectedVendor = accounts.find((a) => a.id === accountId);
+  const selectedClient = clients.find((c) => c.id === clientId);
 
   const canApply = !!accountId && !!dateFrom && !!dateTo;
 
@@ -124,42 +139,142 @@ export function AccountPayableLedgerFilters({
     <Card>
       <CardContent className="p-3 sm:p-4">
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
-          <Select
-            value={accountId}
-            onValueChange={setAccountId}
-            disabled={isAccountsLoading}
-          >
-            <SelectTrigger aria-label="Vendor" className="w-full sm:w-[200px]">
-              <SelectValue placeholder="Select vendor" />
-            </SelectTrigger>
-            <SelectContent>
-              {accounts.map((acct) => (
-                <SelectItem key={acct.id} value={acct.id}>
-                  {acct.name}
-                  {acct.number ? ` (${acct.number})` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover open={vendorOpen} onOpenChange={setVendorOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={vendorOpen}
+                aria-label="Vendor"
+                disabled={isAccountsLoading}
+                className={cn(
+                  "w-full sm:w-[220px] justify-between h-9 font-normal",
+                  !accountId && "text-muted-foreground"
+                )}
+              >
+                <span className="truncate">
+                  {isAccountsLoading
+                    ? "Loading vendors..."
+                    : selectedVendor
+                      ? `${selectedVendor.name}${
+                          selectedVendor.number ? ` (${selectedVendor.number})` : ""
+                        }`
+                      : "Select vendor"}
+                </span>
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+              <Command>
+                <CommandInput placeholder="Search vendors..." />
+                <CommandList>
+                  <CommandEmpty>No vendors found.</CommandEmpty>
+                  <CommandGroup>
+                    {accounts.map((acct) => {
+                      const label = `${acct.name}${
+                        acct.number ? ` (${acct.number})` : ""
+                      }`;
+                      return (
+                        <CommandItem
+                          key={acct.id}
+                          value={`${label} ${acct.id}`}
+                          onSelect={() => {
+                            setAccountId(acct.id);
+                            setVendorOpen(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              accountId === acct.id ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span className="truncate">{label}</span>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
 
-          <Select
-            value={clientId || "all"}
-            onValueChange={(v) => setClientId(v === "all" ? "" : v)}
-            disabled={isClientsLoading}
-          >
-            <SelectTrigger aria-label="Client" className="w-full sm:w-[200px]">
-              <SelectValue placeholder="All clients" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All clients</SelectItem>
-              {clients.map((client) => (
-                <SelectItem key={client.id} value={client.id}>
-                  {client.name}
-                  {client.number ? ` (${client.number})` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover open={clientOpen} onOpenChange={setClientOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={clientOpen}
+                aria-label="Client"
+                disabled={isClientsLoading}
+                className={cn(
+                  "w-full sm:w-[220px] justify-between h-9 font-normal",
+                  !clientId && "text-muted-foreground"
+                )}
+              >
+                <span className="truncate">
+                  {isClientsLoading
+                    ? "Loading clients..."
+                    : selectedClient
+                      ? `${selectedClient.name}${
+                          selectedClient.number ? ` (${selectedClient.number})` : ""
+                        }`
+                      : "All clients"}
+                </span>
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+              <Command>
+                <CommandInput placeholder="Search clients..." />
+                <CommandList>
+                  <CommandEmpty>No clients found.</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem
+                      value="all-clients"
+                      onSelect={() => {
+                        setClientId("");
+                        setClientOpen(false);
+                      }}
+                    >
+                      <Check
+                        className={cn(
+                          "mr-2 h-4 w-4",
+                          !clientId ? "opacity-100" : "opacity-0"
+                        )}
+                      />
+                      All clients
+                    </CommandItem>
+                    {clients.map((client) => {
+                      const label = `${client.name}${
+                        client.number ? ` (${client.number})` : ""
+                      }`;
+                      return (
+                        <CommandItem
+                          key={client.id}
+                          value={`${label} ${client.id}`}
+                          onSelect={() => {
+                            setClientId(client.id);
+                            setClientOpen(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              clientId === client.id ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span className="truncate">{label}</span>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
 
           <Select
             value={reportMode}
