@@ -41,6 +41,9 @@ import { useState } from "react";
 import { FreightAmountBadge } from "@/components/transactions/freight-amount-badge";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
+/** Hide Outstanding-by-destination card until client is ready to see buckets. */
+const SHOW_AP_DESTINATION_BALANCES = false;
+
 interface AccountPayable {
   id: string;
   ap_id: string;
@@ -256,7 +259,7 @@ export default function AccountPayableDetailPage() {
     queryKey: ['/api/account-payables', accountPayableId, 'payment-buckets'],
     queryFn: () =>
       apiRequest('GET', `/api/account-payables/${accountPayableId}/payment-buckets`),
-    enabled: !!accountPayableId,
+    enabled: SHOW_AP_DESTINATION_BALANCES && !!accountPayableId,
   });
 
   const paymentBuckets = paymentBucketsResponse?.data as
@@ -650,7 +653,8 @@ export default function AccountPayableDetailPage() {
           </Card>
         </div>
 
-        {/* Outstanding by payment destination */}
+        {/* Outstanding by payment destination — gated until client rollout */}
+        {SHOW_AP_DESTINATION_BALANCES && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -719,6 +723,7 @@ export default function AccountPayableDetailPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         {/* Associated Purchasers */}
         <Card>
