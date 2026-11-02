@@ -527,16 +527,13 @@ export function getBrandedLetterheadStyles(): string {
             border-bottom: 2px solid #333;
           }
           .maaz-hassan-header-content {
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            display: block;
+            width: 100%;
           }
           .maaz-hassan-header-image {
             width: 100%;
             max-width: 100%;
             height: auto;
-            max-height: 140px;
-            object-fit: contain;
             display: block;
           }
           .maaz-hassan-footer {

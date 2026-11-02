@@ -3,6 +3,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
+  getBrandedLetterheadStyles,
   getPrintLetterheadFooter,
   getPrintLetterheadHeader,
   letterheadConfigFromKey,
@@ -507,6 +508,7 @@ export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailMo
             border-top: 1px solid #ddd;
             padding-top: 20px;
           }
+          ${getBrandedLetterheadStyles()}
           @media print {
             body { margin: 0; padding: 0; }
             .invoice-container {
@@ -526,6 +528,11 @@ export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailMo
             }
             .maqbool-header-content {
               display: flex !important;
+            }
+            .maaz-hassan-header-image {
+              width: 100% !important;
+              max-width: 100% !important;
+              height: auto !important;
             }
           }
         </style>

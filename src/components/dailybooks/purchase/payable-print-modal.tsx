@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
+  getBrandedLetterheadStyles,
   getPrintLetterheadFooter,
   getPrintLetterheadHeader,
   letterheadConfigFromKey,
@@ -533,6 +534,7 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
             border-top: 1px solid #ddd;
             padding-top: 20px;
           }
+          ${getBrandedLetterheadStyles()}
           @media print {
             body { margin: 0; padding: 0; }
             .invoice-container {
@@ -552,6 +554,11 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
             }
             .maqbool-header-content {
               display: flex !important;
+            }
+            .maaz-hassan-header-image {
+              width: 100% !important;
+              max-width: 100% !important;
+              height: auto !important;
             }
           }
         </style>
