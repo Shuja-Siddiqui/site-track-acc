@@ -503,6 +503,11 @@ export default function AccountReceivableLedger() {
                 </td>
               </tr>
             `).join('')}
+            <tr style="font-weight: 600; background: #f3f4f6;">
+              <td colspan="4">Total received</td>
+              <td class="text-right">${formatCurrency(Math.abs(rows.reduce((s, r) => s + (Number(r.credit) || 0), 0)))}</td>
+              <td class="text-right">-</td>
+            </tr>
           </tbody>
         </table>
       </body>

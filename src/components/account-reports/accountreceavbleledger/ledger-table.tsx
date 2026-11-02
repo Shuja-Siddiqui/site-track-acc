@@ -118,6 +118,12 @@ export function AccountReceivableLedgerTable({
         return displayRows;
     }, [transactions, openingBalance]);
 
+    /** Sum of CREDIT in the current filtered view (receipts reduce what client owes). */
+    const totalReceived = useMemo(
+        () => rows.reduce((sum, row) => sum + (Number(row.credit) || 0), 0),
+        [rows]
+    );
+
     const formatDate = (date: string | null) => {
         if (!date) return "-";
         const d = new Date(date);
@@ -327,6 +333,18 @@ export function AccountReceivableLedgerTable({
                                                 </TableRow>
                                             ))
                                         )}
+                                        {!isLoading && (
+                                            <TableRow className="bg-muted/40 font-semibold border-t-2">
+                                                <TableCell className="text-sm" colSpan={4}>
+                                                    Total received
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm text-green-600 dark:text-green-400">
+                                                    {formatCurrency(Math.abs(totalReceived))}
+                                                    {totalReceived < 0 ? " (net)" : ""}
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm">-</TableCell>
+                                            </TableRow>
+                                        )}
                                     </TableBody>
                                 </Table>
                             </div>
@@ -438,7 +456,31 @@ export function AccountReceivableLedgerTable({
                                         </div>
                                     ))
                                 )}
+                                {!isLoading && (
+                                    <div className="border rounded-lg p-4 space-y-1 bg-muted/30">
+                                        <div className="text-xs text-muted-foreground">Total received</div>
+                                        <div className="text-lg font-semibold text-green-600 dark:text-green-400">
+                                            {formatCurrency(Math.abs(totalReceived))}
+                                            {totalReceived < 0 ? " (net)" : ""}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
+
+                            {/* Summary strip under desktop table */}
+                            {!isLoading && (
+                                <div className="hidden md:block mx-4 mb-4 mt-3 p-3 bg-muted/50 rounded-lg border">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-sm font-medium text-muted-foreground">
+                                            Total received
+                                        </span>
+                                        <span className="text-lg font-semibold text-green-600 dark:text-green-400">
+                                            {formatCurrency(Math.abs(totalReceived))}
+                                            {totalReceived < 0 ? " (net)" : ""}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
                         </>
                     )}
                 </CardContent>
