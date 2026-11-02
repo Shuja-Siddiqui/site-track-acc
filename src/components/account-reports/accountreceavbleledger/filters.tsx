@@ -1,8 +1,19 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { getApiUrl } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -60,6 +71,9 @@ export function AccountReceivableLedgerFilters({
   const [accountId, setAccountId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [productId, setProductId] = useState("");
+  const [clientOpen, setClientOpen] = useState(false);
+  const [companyOpen, setCompanyOpen] = useState(false);
+  const [productOpen, setProductOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState(defaultFrom);
   const [dateTo, setDateTo] = useState(today);
 
@@ -120,6 +134,10 @@ export function AccountReceivableLedgerFilters({
     return accounts;
   }, [accounts, agencyId, reportMode]);
 
+  const selectedClient = filteredAccounts.find((a) => a.id === accountId);
+  const selectedCompany = companies.find((c) => c.id === companyId);
+  const selectedProduct = products.find((p) => p.id === productId);
+
   const canApply =
     !!dateFrom &&
     !!dateTo &&
@@ -146,6 +164,9 @@ export function AccountReceivableLedgerFilters({
     setAccountId("");
     setCompanyId("");
     setProductId("");
+    setClientOpen(false);
+    setCompanyOpen(false);
+    setProductOpen(false);
     setDateFrom(defaultFrom);
     setDateTo(today);
   };
@@ -192,60 +213,212 @@ export function AccountReceivableLedgerFilters({
           )}
 
           {reportMode !== "agency" && (
-            <Select
-              value={accountId}
-              onValueChange={setAccountId}
-              disabled={isAccountsLoading || (reportMode === "agency_site" && !agencyId)}
-            >
-              <SelectTrigger aria-label="Client site" className="w-full sm:w-[200px]">
-                <SelectValue placeholder="Select client site" />
-              </SelectTrigger>
-              <SelectContent>
-                {filteredAccounts.map((acct) => (
-                  <SelectItem key={acct.id} value={acct.id}>
-                    {acct.name}
-                    {acct.number ? ` (${acct.number})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Popover open={clientOpen} onOpenChange={setClientOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={clientOpen}
+                  aria-label="Client site"
+                  disabled={
+                    isAccountsLoading || (reportMode === "agency_site" && !agencyId)
+                  }
+                  className={cn(
+                    "w-full sm:w-[220px] justify-between h-9 font-normal",
+                    !accountId && "text-muted-foreground"
+                  )}
+                >
+                  <span className="truncate">
+                    {isAccountsLoading
+                      ? "Loading clients..."
+                      : selectedClient
+                        ? `${selectedClient.name}${
+                            selectedClient.number ? ` (${selectedClient.number})` : ""
+                          }`
+                        : "Select client site"}
+                  </span>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-[var(--radix-popover-trigger-width)] p-0"
+                align="start"
+              >
+                <Command>
+                  <CommandInput placeholder="Search clients..." />
+                  <CommandList>
+                    <CommandEmpty>No clients found.</CommandEmpty>
+                    <CommandGroup>
+                      {filteredAccounts.map((acct) => {
+                        const label = `${acct.name}${
+                          acct.number ? ` (${acct.number})` : ""
+                        }`;
+                        return (
+                          <CommandItem
+                            key={acct.id}
+                            value={`${label} ${acct.id}`}
+                            onSelect={() => {
+                              setAccountId(acct.id);
+                              setClientOpen(false);
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                accountId === acct.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            <span className="truncate">{label}</span>
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           )}
 
-          <Select
-            value={companyId || "all"}
-            onValueChange={(v) => setCompanyId(v === "all" ? "" : v)}
-            disabled={isCompaniesLoading}
-          >
-            <SelectTrigger aria-label="Company" className="w-full sm:w-[180px]">
-              <SelectValue placeholder="All companies" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All companies</SelectItem>
-              {companies.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.company_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover open={companyOpen} onOpenChange={setCompanyOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={companyOpen}
+                aria-label="Company"
+                disabled={isCompaniesLoading}
+                className={cn(
+                  "w-full sm:w-[200px] justify-between h-9 font-normal",
+                  !companyId && "text-muted-foreground"
+                )}
+              >
+                <span className="truncate">
+                  {isCompaniesLoading
+                    ? "Loading companies..."
+                    : selectedCompany?.company_name || "All companies"}
+                </span>
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              className="w-[var(--radix-popover-trigger-width)] p-0"
+              align="start"
+            >
+              <Command>
+                <CommandInput placeholder="Search companies..." />
+                <CommandList>
+                  <CommandEmpty>No companies found.</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem
+                      value="all-companies"
+                      onSelect={() => {
+                        setCompanyId("");
+                        setCompanyOpen(false);
+                      }}
+                    >
+                      <Check
+                        className={cn(
+                          "mr-2 h-4 w-4",
+                          !companyId ? "opacity-100" : "opacity-0"
+                        )}
+                      />
+                      All companies
+                    </CommandItem>
+                    {companies.map((c) => (
+                      <CommandItem
+                        key={c.id}
+                        value={`${c.company_name} ${c.id}`}
+                        onSelect={() => {
+                          setCompanyId(c.id);
+                          setCompanyOpen(false);
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-4 w-4",
+                            companyId === c.id ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        <span className="truncate">{c.company_name}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
 
-          <Select
-            value={productId || "all"}
-            onValueChange={(v) => setProductId(v === "all" ? "" : v)}
-            disabled={isProductsLoading}
-          >
-            <SelectTrigger aria-label="Product" className="w-full sm:w-[160px]">
-              <SelectValue placeholder="All products" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All products</SelectItem>
-              {products.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover open={productOpen} onOpenChange={setProductOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={productOpen}
+                aria-label="Product"
+                disabled={isProductsLoading}
+                className={cn(
+                  "w-full sm:w-[180px] justify-between h-9 font-normal",
+                  !productId && "text-muted-foreground"
+                )}
+              >
+                <span className="truncate">
+                  {isProductsLoading
+                    ? "Loading products..."
+                    : selectedProduct?.name || "All products"}
+                </span>
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              className="w-[var(--radix-popover-trigger-width)] p-0"
+              align="start"
+            >
+              <Command>
+                <CommandInput placeholder="Search products..." />
+                <CommandList>
+                  <CommandEmpty>No products found.</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem
+                      value="all-products"
+                      onSelect={() => {
+                        setProductId("");
+                        setProductOpen(false);
+                      }}
+                    >
+                      <Check
+                        className={cn(
+                          "mr-2 h-4 w-4",
+                          !productId ? "opacity-100" : "opacity-0"
+                        )}
+                      />
+                      All products
+                    </CommandItem>
+                    {products.map((p) => (
+                      <CommandItem
+                        key={p.id}
+                        value={`${p.name} ${p.id}`}
+                        onSelect={() => {
+                          setProductId(p.id);
+                          setProductOpen(false);
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-4 w-4",
+                            productId === p.id ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        <span className="truncate">{p.name}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
 
           <Input
             type="date"
