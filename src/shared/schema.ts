@@ -349,6 +349,29 @@ export const accountReceivableCompanyBalances = pgTable(
   })
 );
 
+/** Per-vendor payable buckets: warehouse vs each AR site */
+export const accountPayableDestinationBalances = pgTable(
+  "account_payable_destination_balances",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    account_payable_id: varchar("account_payable_id")
+      .notNull()
+      .references(() => accountPayables.id, { onDelete: "cascade" }),
+    destination: varchar("destination", { length: 20 }).notNull(),
+    account_receivable_id: varchar("account_receivable_id").references(
+      () => accountReceivables.id,
+      { onDelete: "cascade" }
+    ),
+    balance: decimal("balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    apIdIdx: index("ap_dest_balances_ap_id_idx").on(table.account_payable_id),
+    arIdIdx: index("ap_dest_balances_ar_id_idx").on(table.account_receivable_id),
+  })
+);
+
 // Purchasers Table
 export const purchasers = pgTable("purchasers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

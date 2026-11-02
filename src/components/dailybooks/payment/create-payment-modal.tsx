@@ -58,6 +58,9 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   const [pendingSourceAccount, setPendingSourceAccount] = useState<any>(null);
   const [selectionType, setSelectionType] = useState<SelectionType>(null);
   const [comboboxOpen, setComboboxOpen] = useState(false);
+  /** Vendor payment destination: warehouse or a specific AR site */
+  const [paymentDestination, setPaymentDestination] = useState<string>("");
+  const [destinationOpen, setDestinationOpen] = useState(false);
   /** When true, vendor payment clears unpaid freight on invoices before goods. */
   const [clearFreightFirst, setClearFreightFirst] = useState(false);
 
@@ -127,6 +130,49 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   const selectedVendorId =
     selectionType === "vendor" ? form.watch("account_payable_id") || "" : "";
 
+  const { data: paymentBucketsResponse } = useQuery({
+    queryKey: ["/api/account-payables", selectedVendorId, "payment-buckets"],
+    queryFn: () =>
+      apiRequest("GET", `/api/account-payables/${selectedVendorId}/payment-buckets`),
+    enabled: !!selectedVendorId && isOpen,
+  });
+
+  const paymentBuckets = paymentBucketsResponse?.data as
+    | {
+        total: number;
+        warehouse: { balance: number };
+        sites: Array<{
+          account_receivable_id: string;
+          name: string;
+          balance: number;
+        }>;
+      }
+    | undefined;
+
+  const destinationOptions = useMemo(() => {
+    if (!paymentBuckets) return [] as Array<{ key: string; label: string; balance: number }>;
+    const opts: Array<{ key: string; label: string; balance: number }> = [];
+    if ((paymentBuckets.warehouse?.balance || 0) > 0.00001) {
+      opts.push({
+        key: "warehouse",
+        label: "Warehouse",
+        balance: paymentBuckets.warehouse.balance,
+      });
+    }
+    for (const site of paymentBuckets.sites || []) {
+      if ((site.balance || 0) > 0.00001) {
+        opts.push({
+          key: `site:${site.account_receivable_id}`,
+          label: site.name,
+          balance: site.balance,
+        });
+      }
+    }
+    return opts;
+  }, [paymentBuckets]);
+
+  const selectedDestination = destinationOptions.find((o) => o.key === paymentDestination);
+
   // Open vendor bills — used to show unpaid freight and allocation choice
   const { data: vendorBillsResponse } = useQuery({
     queryKey: ["/api/transactions", "payment-freight", selectedVendorId],
@@ -139,7 +185,17 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   });
 
   const unpaidFreightOnVendor = useMemo(() => {
-    const rows = vendorBillsResponse?.data || [];
+    if (!paymentDestination) return 0;
+    const rows = (vendorBillsResponse?.data || []).filter((tx: any) => {
+      if (paymentDestination === "warehouse") {
+        return !tx.account_receivable_id && (tx.stock_destination || "warehouse") === "warehouse";
+      }
+      if (paymentDestination.startsWith("site:")) {
+        const arId = paymentDestination.slice("site:".length);
+        return String(tx.account_receivable_id || "") === arId;
+      }
+      return false;
+    });
     return rows.reduce((sum: number, tx: any) => {
       const remaining = Number(tx.remaining_payment ?? 0) || 0;
       if (remaining <= 0) return sum;
@@ -152,7 +208,7 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
       if (freight <= 0) return sum;
       return sum + Math.min(freight, remaining);
     }, 0);
-  }, [vendorBillsResponse]);
+  }, [vendorBillsResponse, paymentDestination]);
 
   const createPaymentMutation = useMutation({
     mutationFn: async (payload: {
@@ -199,8 +255,10 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
         account_payable_id: "",
         account_receivable_id: "",
         source_account_id: "",
+        stock_destination: "warehouse",
       });
       setClearFreightFirst(false);
+      setPaymentDestination("");
       setIsConfirmOpen(false);
       setPendingPaymentData(null);
       setPendingEntity(null);
@@ -240,6 +298,15 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
       toast({
         title: "Validation Error",
         description: "Please select a vendor or client",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectionType === "vendor" && !paymentDestination) {
+      toast({
+        title: "Validation Error",
+        description: "Please select Warehouse or an AR site to pay for",
         variant: "destructive",
       });
       return;
@@ -300,10 +367,34 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
     }
 
     const entityName = selectedEntity.name;
-    const currentBalance = typeof selectedEntity.balance === 'string' 
-      ? parseFloat(selectedEntity.balance) 
-      : (selectedEntity.balance || 0);
     const paymentAmount = parseFloat(data.total_amount);
+
+    const isWarehouseDest = selectionType === "vendor" && paymentDestination === "warehouse";
+    const siteArId =
+      selectionType === "vendor" && paymentDestination.startsWith("site:")
+        ? paymentDestination.slice("site:".length)
+        : "";
+
+    // Vendor payments use destination bucket balance; clients use master AR credit
+    const currentBalance =
+      selectionType === "vendor"
+        ? selectedDestination?.balance ?? 0
+        : typeof selectedEntity.balance === "string"
+          ? parseFloat(selectedEntity.balance)
+          : selectedEntity.balance || 0;
+
+    if (selectionType === "vendor" && paymentAmount - currentBalance > 0.00001) {
+      toast({
+        title: "Validation Error",
+        description: "Payment exceeds the selected destination balance",
+        variant: "destructive",
+      });
+      form.setError("total_amount", {
+        type: "manual",
+        message: "Amount cannot exceed destination balance",
+      });
+      return;
+    }
 
     // Calculate remaining payment after this payment
     let remainingAfterPayment: number;
@@ -316,8 +407,17 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
     }
 
     // Auto-append note to description
+    const destLabel =
+      selectionType === "vendor"
+        ? isWarehouseDest
+          ? "Warehouse"
+          : selectedDestination?.label || "Site"
+        : null;
     const entityTypeLabel = selectionType === 'vendor' ? 'Account Payable' : 'Account Receivable';
-    const noteText = `Note: ${entityName} (${entityTypeLabel}) balance at time of payment is: ${formatCurrency(currentBalance)}`;
+    const noteText =
+      selectionType === "vendor"
+        ? `Note: ${entityName} (${entityTypeLabel} / ${destLabel}) balance at time of payment is: ${formatCurrency(currentBalance)}`
+        : `Note: ${entityName} (${entityTypeLabel}) balance at time of payment is: ${formatCurrency(currentBalance)}`;
     const existingDescription = data.description?.trim() || '';
     const finalDescription = existingDescription 
       ? `${existingDescription}\n${noteText}`
@@ -335,9 +435,17 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
       remaining_payment: remainingAfterPayment.toFixed(2),
       user_id: user?.id || undefined,
       description: finalDescription,
-      // Set the appropriate ID based on selection type
       account_payable_id: selectionType === 'vendor' ? data.account_payable_id : null,
-      account_receivable_id: selectionType === 'client' ? data.account_receivable_id : null,
+      account_receivable_id:
+        selectionType === "client"
+          ? data.account_receivable_id
+          : siteArId || null,
+      stock_destination:
+        selectionType === "vendor"
+          ? isWarehouseDest
+            ? "warehouse"
+            : "client"
+          : undefined,
     };
 
     const sourceAccount = accounts.find((acc: any) => acc.id === data.source_account_id);
@@ -363,10 +471,12 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
     setSelectionType(entity.type);
     setComboboxOpen(false);
     setClearFreightFirst(false);
+    setPaymentDestination("");
     
     if (entity.type === 'vendor') {
       form.setValue('account_payable_id', entity.id);
       form.setValue('account_receivable_id', '');
+      form.setValue('stock_destination', 'warehouse');
       form.setValue('type', 'pay_able');
     } else {
       form.setValue('account_receivable_id', entity.id);
@@ -378,6 +488,13 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
   const selectedEntityBalance = selectedEntity 
     ? (typeof selectedEntity.balance === 'string' ? parseFloat(selectedEntity.balance) : selectedEntity.balance)
     : 0;
+
+  const displayedBalance =
+    selectionType === "vendor"
+      ? selectedDestination
+        ? selectedDestination.balance
+        : selectedEntityBalance
+      : selectedEntityBalance;
 
   return (
     <>
@@ -528,22 +645,26 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
                       </Command>
                     </PopoverContent>
                   </Popover>
-                  {selectedEntity && (
+                  {selectedEntity && selectionType === "client" && (
                     <p className="text-xs text-muted-foreground">
                       Balance:{" "}
                       <span
                         className={cn(
                           "font-semibold",
-                          selectionType === "vendor"
-                            ? selectedEntityBalance > 0
-                              ? "text-orange-600"
-                              : "text-green-600"
-                            : selectedEntityBalance < 0
-                              ? "text-orange-600"
-                              : "text-green-600"
+                          selectedEntityBalance < 0
+                            ? "text-orange-600"
+                            : "text-green-600"
                         )}
                       >
                         {formatCurrency(selectedEntityBalance)}
+                      </span>
+                    </p>
+                  )}
+                  {selectedEntity && selectionType === "vendor" && (
+                    <p className="text-xs text-muted-foreground">
+                      Vendor total:{" "}
+                      <span className="font-semibold text-orange-600">
+                        {formatCurrency(paymentBuckets?.total ?? selectedEntityBalance)}
                       </span>
                     </p>
                   )}
@@ -551,6 +672,91 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
                 </FormItem>
               )}
             />
+
+            {selectionType === "vendor" && selectedVendorId && (
+              <div className="space-y-1">
+                <label className="text-sm font-medium">
+                  Pay for <span className="text-destructive">*</span>
+                </label>
+                <Popover open={destinationOpen} onOpenChange={setDestinationOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      role="combobox"
+                      className={cn(
+                        "w-full justify-between h-9 font-normal",
+                        !paymentDestination && "text-muted-foreground"
+                      )}
+                    >
+                      {selectedDestination
+                        ? `${selectedDestination.label} — ${formatCurrency(selectedDestination.balance)}`
+                        : destinationOptions.length === 0
+                          ? "No open warehouse/site balances"
+                          : "Select warehouse or AR site..."}
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    className="w-[var(--radix-popover-trigger-width)] p-0"
+                    align="start"
+                  >
+                    <Command>
+                      <CommandInput placeholder="Search destination..." />
+                      <CommandList>
+                        <CommandEmpty>No destination found.</CommandEmpty>
+                        <CommandGroup>
+                          {destinationOptions.map((opt) => (
+                            <CommandItem
+                              key={opt.key}
+                              value={`${opt.label} ${opt.key}`}
+                              onSelect={() => {
+                                setPaymentDestination(opt.key);
+                                setClearFreightFirst(false);
+                                setDestinationOpen(false);
+                                if (opt.key === "warehouse") {
+                                  form.setValue("stock_destination", "warehouse");
+                                  form.setValue("account_receivable_id", "");
+                                } else if (opt.key.startsWith("site:")) {
+                                  form.setValue("stock_destination", "client");
+                                  form.setValue(
+                                    "account_receivable_id",
+                                    opt.key.slice("site:".length)
+                                  );
+                                }
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  paymentDestination === opt.key
+                                    ? "opacity-100"
+                                    : "opacity-0"
+                                )}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="font-medium truncate">{opt.label}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {formatCurrency(opt.balance)}
+                                </div>
+                              </div>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                {selectedDestination && (
+                  <p className="text-xs text-muted-foreground">
+                    Destination balance:{" "}
+                    <span className="font-semibold text-orange-600">
+                      {formatCurrency(displayedBalance)}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField
@@ -635,10 +841,13 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
               )}
             />
 
-            {selectionType === "vendor" && selectedVendorId && unpaidFreightOnVendor > 0 && (
+            {selectionType === "vendor" &&
+              selectedVendorId &&
+              paymentDestination &&
+              unpaidFreightOnVendor > 0 && (
               <div className="rounded-md border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-900 px-3 py-2 space-y-2">
                 <div className="flex justify-between gap-2 text-sm text-amber-900 dark:text-amber-100">
-                  <span className="font-medium">Unpaid freight on open bills</span>
+                  <span className="font-medium">Unpaid freight on this destination</span>
                   <span className="font-semibold tabular-nums">
                     {formatCurrency(unpaidFreightOnVendor)}
                   </span>
@@ -652,7 +861,7 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
                   <span>
                     <span className="font-medium">Clear unpaid freight first</span>
                     <span className="block text-xs text-muted-foreground mt-0.5">
-                      On: payment settles freight on oldest bills, then goods.
+                      On: payment settles freight on oldest bills in this destination, then goods.
                       Off: payment goes to goods first (leave freight unpaid).
                     </span>
                   </span>

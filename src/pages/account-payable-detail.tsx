@@ -251,6 +251,26 @@ export default function AccountPayableDetailPage() {
     enabled: !!accountPayableId,
   });
 
+  // Warehouse vs AR-site outstanding (same source as Create Payment destination picker)
+  const { data: paymentBucketsResponse, isLoading: bucketsLoading } = useQuery({
+    queryKey: ['/api/account-payables', accountPayableId, 'payment-buckets'],
+    queryFn: () =>
+      apiRequest('GET', `/api/account-payables/${accountPayableId}/payment-buckets`),
+    enabled: !!accountPayableId,
+  });
+
+  const paymentBuckets = paymentBucketsResponse?.data as
+    | {
+        total: number;
+        warehouse: { balance: number };
+        sites: Array<{
+          account_receivable_id: string;
+          name: string;
+          balance: number;
+        }>;
+      }
+    | undefined;
+
   const accountPayable = accountPayableData?.data;
   const purchasers = purchasersData?.data || [];
   const payables = transactionsData?.data || [];
@@ -630,57 +650,75 @@ export default function AccountPayableDetailPage() {
           </Card>
         </div>
 
-        {/* Transaction Summary */}
-        {/* {(payablesStatsData?.data || payables.length > 0) && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <DollarSign className="h-5 w-5" />
-                Transaction Summary
-              </CardTitle>
-              <CardDescription>
-                Overview of transactions and payments with this vendor
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {payablesStatsLoading ? (
-                <div className="grid gap-4 md:grid-cols-4">
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
+        {/* Outstanding by payment destination */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5" />
+              Outstanding by destination
+            </CardTitle>
+            <CardDescription>
+              Where this vendor balance sits — warehouse stock vs client sites. Payments clear one bucket at a time.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {bucketsLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-3/4" />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between gap-4 rounded-md border px-4 py-3">
+                  <span className="text-sm font-medium text-muted-foreground">Total outstanding</span>
+                  <span className="text-xl font-semibold tabular-nums">
+                    {formatCurrency(
+                      paymentBuckets?.total ?? accountPayable.balance ?? 0
+                    )}
+                  </span>
                 </div>
-              ) : (
-                <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-                  <div className="text-center">
-                    <p className="text-xl sm:text-2xl font-bold text-primary">
-                      {payables.length || 0}
-                    </p>
-                    <p className="text-xs sm:text-sm text-muted-foreground">Total Transactions</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xl sm:text-2xl font-bold text-blue-600">
-                      {formatCurrency(payablesStatsData?.data?.totalAmount || 0)}
-                    </p>
-                    <p className="text-xs sm:text-sm text-muted-foreground">Total Amount</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xl sm:text-2xl font-bold text-green-600">
-                      {formatCurrency(payablesStatsData?.data?.totalPaid || 0)}
-                    </p>
-                    <p className="text-xs sm:text-sm text-muted-foreground">Total Paid</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xl sm:text-2xl font-bold text-orange-600">
-                      {formatCurrency(payablesStatsData?.data?.totalRemaining || accountPayable.balance || 0)}
-                    </p>
-                    <p className="text-xs sm:text-sm text-muted-foreground">Outstanding Balance</p>
-                  </div>
+
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Destination</TableHead>
+                        <TableHead className="text-right">Balance</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Package className="h-4 w-4 text-muted-foreground" />
+                            <span>Warehouse</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">
+                          {formatCurrency(paymentBuckets?.warehouse?.balance ?? 0)}
+                        </TableCell>
+                      </TableRow>
+                      {(paymentBuckets?.sites || []).map((site) => (
+                        <TableRow key={site.account_receivable_id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <MapPin className="h-4 w-4 text-muted-foreground" />
+                              <span>{site.name}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">
+                            {formatCurrency(site.balance)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        )} */}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Associated Purchasers */}
         <Card>
