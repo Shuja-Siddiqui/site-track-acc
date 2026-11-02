@@ -46,6 +46,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
+import { shouldMaskAccountBalances } from "@/lib/role-access";
 import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -806,6 +807,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth(); // Get current user for user_id field
+  const maskAccountBalances = shouldMaskAccountBalances(user?.role);
   const today = new Date().toISOString().split('T')[0];
 
   // Fetch related data for dropdowns
@@ -1103,7 +1105,9 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
       return;
     }
 
+    // Skip when balances are masked for accountants (null ≠ 0). Server still enforces.
     if (
+      !maskAccountBalances &&
       companyPaysFreight &&
       (data as any).freight_source_account_id &&
       !(
@@ -1130,6 +1134,7 @@ export function SaleModal({ isOpen, onClose, onSuccess }: SaleModalProps) {
     }
 
     if (
+      !maskAccountBalances &&
       companyPaysFreight &&
       advancePayment > 0 &&
       data.destination_account_id &&

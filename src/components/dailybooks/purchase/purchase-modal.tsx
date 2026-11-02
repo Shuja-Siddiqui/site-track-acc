@@ -39,6 +39,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
+import { shouldMaskAccountBalances } from "@/lib/role-access";
 import { Loader2, Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { cn, scrollFormToTop } from "@/lib/utils";
 import {
@@ -1016,6 +1017,7 @@ export function PurchaseModal({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth(); // Get current user for user_id field
+  const maskAccountBalances = shouldMaskAccountBalances(user?.role);
   const isClientDispatch = mode === "client-dispatch";
   const fixedDestination: "warehouse" | "client" = isClientDispatch ? "client" : "warehouse";
 
@@ -1522,8 +1524,9 @@ export function PurchaseModal({
       return;
     }
 
-    // Frontend balance check: prevent advance (+ freight if same account) greater than balance
-    if (advancePayment > 0 && data.source_account_id) {
+    // Frontend balance check: prevent advance (+ freight if same account) greater than balance.
+    // Skip when balances are masked for accountants (null ≠ 0). Server still enforces.
+    if (!maskAccountBalances && advancePayment > 0 && data.source_account_id) {
       const sourceAccount = accounts.find((acc: any) => acc.id === data.source_account_id);
       const sourceBalance = sourceAccount ? parseFloat(String(sourceAccount.balance ?? 0)) : 0;
       const sameAccountFreight =
@@ -1549,6 +1552,7 @@ export function PurchaseModal({
     }
 
     if (
+      !maskAccountBalances &&
       companyPaidFreight &&
       (data as any).freight_source_account_id &&
       !(
