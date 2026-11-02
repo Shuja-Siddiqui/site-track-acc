@@ -252,16 +252,22 @@ export function getPrintLetterheadFooter(config: LetterheadConfig): string {
         </div>
       </div>
     `;
-    case "maaz-hassan":
+    case "maaz-hassan": {
+      const addressLine = [config.address, config.city]
+        .map((p) => (p || "").trim())
+        .filter(Boolean)
+        .join(", ");
+      const ntn = (config.taxNumber || "").trim();
       return `
       <div class="maaz-hassan-footer">
         <div class="maaz-hassan-footer-content">
-          ${lineHtml}
-          <p>Contact: +923234198771</p>
-          <p>Email: Info.mazzhassanc&amp;s@gmail.com</p>
+          ${addressLine ? `<p>${escapeHtml(addressLine)}</p>` : lineHtml}
+          ${ntn ? `<p>NTN: ${escapeHtml(ntn)}</p>` : ""}
+          <p>Contact: +923234198771 &nbsp;|&nbsp; Email: Info.mazzhassanc&amp;s@gmail.com</p>
         </div>
       </div>
     `;
+    }
     default:
       return `
       <div class="footer">
