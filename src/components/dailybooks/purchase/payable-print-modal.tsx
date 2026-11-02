@@ -93,25 +93,25 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
     setLetterhead(auto.key);
   }, [isOpen, payable, allCompanies]);
 
+  // Compact "Rs …" keeps multi-column print tables inside A4 width.
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    return new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(numAmount);
+    const n = Number.isFinite(numAmount) ? numAmount : 0;
+    return `Rs ${Math.round(n).toLocaleString('en-PK')}`;
   };
 
   const formatDiscount = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    // Show decimals for discount values (up to 2 decimal places)
-    return new Intl.NumberFormat('en-PK', {
-      style: 'currency',
-      currency: 'PKR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(numAmount);
+    const n = Number.isFinite(numAmount) ? numAmount : 0;
+    const rounded = Math.round(n * 100) / 100;
+    const text =
+      Number.isInteger(rounded)
+        ? rounded.toLocaleString('en-PK')
+        : rounded.toLocaleString('en-PK', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          });
+    return `Rs ${text}`;
   };
 
   const getInvoiceTitle = (transactionType?: string) => {
@@ -221,18 +221,22 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
       <head>
         <title>${invoiceTitle} ${invoiceNumber}</title>
         <style>
+          * { box-sizing: border-box; }
+          @page { size: A4 portrait; margin: 8mm; }
           body {
             font-family: Arial, sans-serif;
             margin: 0;
-            padding: 20px;
+            padding: 12px;
             background: white;
             color: black;
           }
           .invoice-container {
-            max-width: 800px;
+            width: 100%;
+            max-width: 100%;
             margin: 0 auto;
             border: 1px solid #ddd;
-            padding: 30px;
+            padding: 16px;
+            overflow: hidden;
           }
           .header {
             text-align: center;
@@ -459,22 +463,37 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
           }
           .products-table {
             width: 100%;
+            max-width: 100%;
             border-collapse: collapse;
-            margin-bottom: 30px;
+            margin-bottom: 20px;
+            table-layout: fixed;
+            font-size: 10px;
           }
           .products-table th,
           .products-table td {
             border: 1px solid #ddd;
-            padding: 12px;
+            padding: 4px 5px;
             text-align: left;
+            vertical-align: top;
+            overflow-wrap: anywhere;
+            word-break: break-word;
           }
           .products-table th {
             background-color: #f5f5f5;
             font-weight: bold;
+            font-size: 9px;
           }
           .products-table .text-right {
             text-align: right;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
           }
+          .products-table th:nth-child(1),
+          .products-table td:nth-child(1) { width: 18%; }
+          .products-table th:nth-child(2),
+          .products-table td:nth-child(2) { width: 8%; }
+          .products-table th:nth-child(3),
+          .products-table td:nth-child(3) { width: 6%; }
           .payment-summary {
             border-top: 2px solid #333;
             padding-top: 15px;
@@ -515,8 +534,16 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
             padding-top: 20px;
           }
           @media print {
-            body { margin: 0; }
-            .invoice-container { border: none; }
+            body { margin: 0; padding: 0; }
+            .invoice-container {
+              border: none;
+              padding: 0;
+              max-width: 100%;
+            }
+            .products-table { font-size: 9px; }
+            .products-table th { font-size: 8px; }
+            .products-table th,
+            .products-table td { padding: 3px 4px; }
             .adil-header-content {
               display: flex !important;
             }
