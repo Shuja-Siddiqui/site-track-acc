@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
+  getBrandedLetterheadStyles,
   getPrintLetterheadHeader,
   letterheadConfigFromKey,
   normalizeLetterheadKey,
@@ -192,9 +193,11 @@ export function PurchasePrintModal({ isOpen, onClose, purchase }: PurchasePrintM
             border-top: 1px solid #ddd;
             padding-top: 20px;
           }
+          ${getBrandedLetterheadStyles()}
           @media print {
             body { margin: 0; }
             .invoice-container { border: none; }
+            .adil-header-content { display: flex !important; }
           }
         </style>
       </head>
