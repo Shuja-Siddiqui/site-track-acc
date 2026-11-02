@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -19,16 +19,48 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertProductSchema, type InsertProduct, type Product } from "@shared/schema";
-import { Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { Company } from "@shared/schema";
 import {
   PurchaserSelection,
   type SelectablePurchaser,
 } from "@/components/products/purchaser-selection";
 import { useAuth } from "@/contexts/auth-context";
+
+/** Canonical product categories (prod set; Contrector folded into Contractor). */
+const KNOWN_PRODUCT_CATEGORIES = [
+  "Bajjar",
+  "Brick",
+  "Brick Blast",
+  "Brick Tile",
+  "Cement",
+  "Chips",
+  "Contractor",
+  "Crush",
+  "Gassu",
+  "Labour",
+  "MUD",
+  "Powder",
+  "PPR",
+  "PVC",
+  "SAND",
+  "STEEL",
+  "uPVC",
+  "Water Proofing",
+] as const;
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -54,6 +86,26 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   });
 
   const companies = companiesResponse?.data || [];
+  const [categoryOpen, setCategoryOpen] = useState(false);
+
+  const { data: productStats } = useQuery<{
+    success: boolean;
+    data?: {
+      productCategories?: Array<{ product_category: string | null; count?: number }>;
+    };
+  }>({
+    queryKey: ["/api/products/stats"],
+    queryFn: async () => {
+      const response = await fetch(getApiUrl("/api/products/stats"), {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to fetch product categories");
+      }
+      return await response.json();
+    },
+    enabled: isOpen,
+  });
 
   const { data: existingPurchasersData } = useQuery<{
     success: boolean;
@@ -71,6 +123,20 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
     },
     enabled: isOpen && mode === "edit" && !!product?.id,
   });
+
+  const categoryOptions = useMemo(() => {
+    const fromApi = (productStats?.data?.productCategories || [])
+      .map((row) => (row.product_category || "").trim())
+      .filter(Boolean)
+      .map((c) => (c.toLowerCase() === "contrector" ? "Contractor" : c));
+    const current = (product?.product_category || "").trim();
+    const merged = new Set<string>([
+      ...KNOWN_PRODUCT_CATEGORIES,
+      ...fromApi,
+      ...(current ? [current.toLowerCase() === "contrector" ? "Contractor" : current] : []),
+    ]);
+    return Array.from(merged).sort((a, b) => a.localeCompare(b));
+  }, [productStats, product?.product_category]);
 
   const form = useForm<InsertProduct>({
     resolver: zodResolver(insertProductSchema),
@@ -90,6 +156,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   useEffect(() => {
     if (!isOpen) {
       setSelectedPurchasers([]);
+      setCategoryOpen(false);
       return;
     }
     if (mode === "edit" && product) {
@@ -467,13 +534,61 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                 render={({ field }) => (
                   <FormItem className="space-y-1">
                     <FormLabel>Category</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Category"
-                        {...field}
-                        data-testid="input-product-category"
-                      />
-                    </FormControl>
+                    <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={categoryOpen}
+                            className={cn(
+                              "w-full justify-between font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                            data-testid="select-product-category"
+                          >
+                            <span className="truncate">
+                              {field.value || "Select category..."}
+                            </span>
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-[var(--radix-popover-trigger-width)] p-0"
+                        align="start"
+                      >
+                        <Command>
+                          <CommandInput placeholder="Search category..." />
+                          <CommandList>
+                            <CommandEmpty>No category found.</CommandEmpty>
+                            <CommandGroup>
+                              {categoryOptions.map((category) => (
+                                <CommandItem
+                                  key={category}
+                                  value={category}
+                                  onSelect={() => {
+                                    field.onChange(category);
+                                    setCategoryOpen(false);
+                                  }}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "mr-2 h-4 w-4",
+                                      field.value === category
+                                        ? "opacity-100"
+                                        : "opacity-0"
+                                    )}
+                                  />
+                                  {category}
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                     <FormMessage />
                   </FormItem>
                 )}
