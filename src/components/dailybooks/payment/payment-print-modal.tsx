@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
@@ -80,12 +80,18 @@ export function PaymentPrintModal({ isOpen, onClose, payment, keepDetailModalOpe
   const { toast } = useToast();
   const { companies } = useLetterheadCompanies(isOpen);
   const [letterhead, setLetterhead] = useState<LetterheadKey>("maknisa");
+  const seededLetterheadRef = useRef(false);
 
+  // Seed default letterhead once per open — do not overwrite the user's radio choice.
   useEffect(() => {
-    if (companies.length > 0) {
-      setLetterhead(normalizeLetterheadKey(companies[0].letterhead_key));
+    if (!isOpen) {
+      seededLetterheadRef.current = false;
+      return;
     }
-  }, [companies]);
+    if (seededLetterheadRef.current || companies.length === 0) return;
+    setLetterhead(normalizeLetterheadKey(companies[0].letterhead_key));
+    seededLetterheadRef.current = true;
+  }, [isOpen, companies]);
 
   const formatCurrency = (amount: string | number | null) => {
     if (!amount) return '₨0.00';

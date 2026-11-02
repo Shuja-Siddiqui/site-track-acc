@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
@@ -30,12 +30,17 @@ export function PurchasePrintModal({ isOpen, onClose, purchase }: PurchasePrintM
   const { toast } = useToast();
   const { companies } = useLetterheadCompanies(isOpen);
   const [letterhead, setLetterhead] = useState<LetterheadKey>("maknisa");
+  const seededLetterheadRef = useRef(false);
 
   useEffect(() => {
-    if (companies.length > 0) {
-      setLetterhead(normalizeLetterheadKey(companies[0].letterhead_key));
+    if (!isOpen) {
+      seededLetterheadRef.current = false;
+      return;
     }
-  }, [companies]);
+    if (seededLetterheadRef.current || companies.length === 0) return;
+    setLetterhead(normalizeLetterheadKey(companies[0].letterhead_key));
+    seededLetterheadRef.current = true;
+  }, [isOpen, companies]);
 
   if (!purchase) return null;
 

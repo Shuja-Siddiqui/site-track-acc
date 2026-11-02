@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
   type LetterheadKey,
@@ -87,11 +87,25 @@ export function PayablePrintModal({ isOpen, onClose, payable, keepDetailModalOpe
   const { toast } = useToast();
   const { companies, allCompanies } = useLetterheadCompanies(isOpen);
   const [letterhead, setLetterhead] = useState<LetterheadKey>("maknisa");
+  const seededLetterheadRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !payable) return;
-    const auto = resolveLetterheadFromProducts(payable.products || [], allCompanies, window.location.origin);
+    if (!isOpen || !payable) {
+      seededLetterheadRef.current = null;
+      return;
+    }
+    const seedKey = payable.id;
+    if (seededLetterheadRef.current === seedKey) return;
+    const auto = resolveLetterheadFromProducts(
+      payable.products || [],
+      allCompanies,
+      window.location.origin
+    );
     setLetterhead(auto.key);
+    // Wait until companies are loaded so auto-resolve can use real letterheads.
+    if (allCompanies.length > 0) {
+      seededLetterheadRef.current = seedKey;
+    }
   }, [isOpen, payable, allCompanies]);
 
   // Compact "Rs …" keeps multi-column print tables inside A4 width.

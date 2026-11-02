@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useLetterheadCompanies } from "@/hooks/use-letterhead-companies";
 import {
@@ -90,11 +90,24 @@ export function ReceivablePrintModal({ isOpen, onClose, receivable, keepDetailMo
   const { toast } = useToast();
   const { companies, allCompanies } = useLetterheadCompanies(isOpen);
   const [letterhead, setLetterhead] = useState<LetterheadKey>("maknisa");
+  const seededLetterheadRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !receivable) return;
-    const auto = resolveLetterheadFromProducts(receivable.products || [], allCompanies, window.location.origin);
+    if (!isOpen || !receivable) {
+      seededLetterheadRef.current = null;
+      return;
+    }
+    const seedKey = receivable.id;
+    if (seededLetterheadRef.current === seedKey) return;
+    const auto = resolveLetterheadFromProducts(
+      receivable.products || [],
+      allCompanies,
+      window.location.origin
+    );
     setLetterhead(auto.key);
+    if (allCompanies.length > 0) {
+      seededLetterheadRef.current = seedKey;
+    }
   }, [isOpen, receivable, allCompanies]);
 
   // Compact "Rs …" keeps multi-column print tables inside A4 width.
