@@ -49,7 +49,7 @@ export default function AccountPayablesPage() {
     data: AccountPayable[];
     count: number;
   }>({
-    queryKey: ['/api/account-payables'],
+    queryKey: ['/api/account-payables', searchTerm, statusFilter, cityFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (searchTerm) params.append('search', searchTerm);
