@@ -222,7 +222,7 @@ export default function AdminMigrationBalancesPage() {
           Migration balances
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Temporary admin tool for client cutover (AP/AR, cash, stock, company & product walls).
+          Temporary admin tool for client cutover (AP/AR, cash, stock, company assign).
           Remove after migration.
         </p>
       </div>
@@ -235,7 +235,6 @@ export default function AdminMigrationBalancesPage() {
             <TabsTrigger value="cash">Cash / bank</TabsTrigger>
             <TabsTrigger value="stock">Stock</TabsTrigger>
             <TabsTrigger value="assign">Company assign</TabsTrigger>
-            <TabsTrigger value="product-co">Product company</TabsTrigger>
           </TabsList>
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
             <CircleHelp className="h-3.5 w-3.5 shrink-0" />
@@ -247,9 +246,7 @@ export default function AdminMigrationBalancesPage() {
                   ? "Guide below is for cash / bank balances only"
                   : activeTab === "stock"
                     ? "Guide below is for opening stock only"
-                    : activeTab === "assign"
-                      ? "Guide below is for company accountant / purchaser only"
-                      : "Guide below is for product ↔ company only"}
+                    : "Guide below is for company accountant / purchaser only"}
           </p>
         </div>
 

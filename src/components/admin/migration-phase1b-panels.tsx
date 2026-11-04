@@ -1,7 +1,7 @@
 /**
  * Phase 1b cutover panels for Migration balances (admin-only).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -16,10 +16,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CircleHelp, Plus } from "lucide-react";
+import { CircleHelp, Plus, Check, ChevronsUpDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 function moneyStr(v: unknown): string {
   const n = parseFloat(String(v ?? 0));
@@ -37,9 +47,16 @@ export function MigrationPhase1bPanels() {
   );
   const [stockProductId, setStockProductId] = useState("");
   const [batchRows, setBatchRows] = useState<
-    Array<{ id: string | null; batch_number: string; available_quantity: string }>
+    Array<{
+      id: string | null;
+      batch_number: string;
+      available_quantity: string;
+      purchase_price_per_unit: string;
+    }>
   >([]);
   const [openingQty, setOpeningQty] = useState("0.00");
+  const [openingUnitPrice, setOpeningUnitPrice] = useState("0.00");
+  const [stockProductOpen, setStockProductOpen] = useState(false);
   const [companyAssign, setCompanyAssign] = useState<
     Array<{
       id: string;
@@ -48,9 +65,6 @@ export function MigrationPhase1bPanels() {
       purchaser_id: string | null;
     }>
   >([]);
-  const [productSearch, setProductSearch] = useState("");
-  const [productEdits, setProductEdits] = useState<Record<string, string | null>>({});
-
   const { data: accountsRes, isLoading: accountsLoading } = useQuery({
     queryKey: ["/api/admin/migration/accounts"],
     queryFn: () => apiRequest("GET", "/api/admin/migration/accounts"),
@@ -126,6 +140,7 @@ export function MigrationPhase1bPanels() {
         id: b.id,
         batch_number: b.batch_number,
         available_quantity: moneyStr(b.available_quantity),
+        purchase_price_per_unit: moneyStr(b.purchase_price_per_unit),
       }))
     );
   }, [batchesRes]);
@@ -141,18 +156,6 @@ export function MigrationPhase1bPanels() {
       }))
     );
   }, [assignRes]);
-
-  const filteredProducts = useMemo(() => {
-    const q = productSearch.trim().toLowerCase();
-    if (!q) return products.slice(0, 80);
-    return products
-      .filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          (p.company_name || "").toLowerCase().includes(q)
-      )
-      .slice(0, 80);
-  }, [products, productSearch]);
 
   const saveCash = useMutation({
     mutationFn: () =>
@@ -216,33 +219,6 @@ export function MigrationPhase1bPanels() {
       toast({
         title: "Error",
         description: e?.message || "Failed to save company",
-        variant: "destructive",
-      }),
-  });
-
-  const saveProducts = useMutation({
-    mutationFn: () => {
-      const productsPayload = Object.entries(productEdits).map(([id, company_id]) => ({
-        id,
-        company_id,
-      }));
-      if (!productsPayload.length) throw new Error("No product changes to save");
-      return apiRequest("PUT", "/api/admin/migration/products-company", {
-        products: productsPayload,
-      });
-    },
-    onSuccess: () => {
-      toast({ title: "Saved", description: "Product companies updated." });
-      setProductEdits({});
-      queryClient.invalidateQueries({
-        queryKey: ["/api/admin/migration/products-company"],
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
-    },
-    onError: (e: any) =>
-      toast({
-        title: "Error",
-        description: e?.message || "Failed to save products",
         variant: "destructive",
       }),
   });
@@ -321,35 +297,78 @@ export function MigrationPhase1bPanels() {
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground space-y-1">
             <p>
-              Set physical opening qty on batches. If none exist, create an opening batch (stub
-              purchase txn — not a real vendor bill).
+              Set opening <strong>qty</strong> and <strong>Original Price / Unit</strong> (COGS).
+              No freight here. Opening batch uses a stub purchase — not a real vendor bill.
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>Batch stock</CardTitle>
-            <CardDescription>Pick a product, edit available quantity, save.</CardDescription>
+            <CardDescription>
+              Pick a product, edit available qty + original price / unit, save.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2 max-w-lg">
               <Label>Product</Label>
-              <Select
-                value={stockProductId || undefined}
-                onValueChange={setStockProductId}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select product" />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {products.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                      {p.company_name ? ` (${p.company_name})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={stockProductOpen} onOpenChange={setStockProductOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={stockProductOpen}
+                    className="w-full justify-between font-normal"
+                  >
+                    <span className="truncate">
+                      {stockProductId
+                        ? (() => {
+                            const p = products.find((x) => x.id === stockProductId);
+                            if (!p) return "Select product";
+                            return p.company_name
+                              ? `${p.name} (${p.company_name})`
+                              : p.name;
+                          })()
+                        : "Search product…"}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search product or company…" />
+                    <CommandList>
+                      <CommandEmpty>No product found.</CommandEmpty>
+                      <CommandGroup>
+                        {products.map((p) => {
+                          const label = p.company_name
+                            ? `${p.name} (${p.company_name})`
+                            : p.name;
+                          return (
+                            <CommandItem
+                              key={p.id}
+                              value={label}
+                              onSelect={() => {
+                                setStockProductId(p.id);
+                                setStockProductOpen(false);
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  stockProductId === p.id ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              {label}
+                            </CommandItem>
+                          );
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
 
             {!stockProductId ? (
@@ -370,6 +389,16 @@ export function MigrationPhase1bPanels() {
                         onChange={(e) => setOpeningQty(e.target.value)}
                       />
                     </div>
+                    <div className="space-y-1">
+                      <Label>Original Price / Unit</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        className="w-40"
+                        value={openingUnitPrice}
+                        onChange={(e) => setOpeningUnitPrice(e.target.value)}
+                      />
+                    </div>
                     <Button
                       type="button"
                       variant="outline"
@@ -380,6 +409,7 @@ export function MigrationPhase1bPanels() {
                             {
                               product_id: stockProductId,
                               available_quantity: openingQty,
+                              purchase_price_per_unit: openingUnitPrice,
                             },
                           ],
                         })
@@ -395,7 +425,8 @@ export function MigrationPhase1bPanels() {
                       <TableHeader>
                         <TableRow>
                           <TableHead>Batch</TableHead>
-                          <TableHead className="w-48">Available qty</TableHead>
+                          <TableHead className="w-40">Available qty</TableHead>
+                          <TableHead className="w-48">Original Price / Unit</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -419,6 +450,21 @@ export function MigrationPhase1bPanels() {
                                 }}
                               />
                             </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={row.purchase_price_per_unit}
+                                onChange={(e) => {
+                                  const next = [...batchRows];
+                                  next[idx] = {
+                                    ...row,
+                                    purchase_price_per_unit: e.target.value,
+                                  };
+                                  setBatchRows(next);
+                                }}
+                              />
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -431,11 +477,12 @@ export function MigrationPhase1bPanels() {
                             id: r.id,
                             product_id: stockProductId,
                             available_quantity: r.available_quantity,
+                            purchase_price_per_unit: r.purchase_price_per_unit,
                           })),
                         })
                       }
                     >
-                      {saveBatches.isPending ? "Saving…" : "Save stock quantities"}
+                      {saveBatches.isPending ? "Saving…" : "Save stock qty & unit price"}
                     </Button>
                   </>
                 )}
@@ -546,110 +593,6 @@ export function MigrationPhase1bPanels() {
                 </Table>
               </div>
             )}
-          </CardContent>
-        </Card>
-      </TabsContent>
-
-      <TabsContent value="product-co" className="space-y-4 mt-4">
-        <Card className="border-dashed bg-muted/30">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CircleHelp className="h-4 w-4" />
-              Guide — Product company
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Walls and costing follow product company. Wrong company breaks accountant isolation.
-            Change company in the dropdown (dirty rows only), then Save all changes.
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Products</CardTitle>
-            <CardDescription>
-              Search, change company, save. Showing up to 80 matches.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2 max-w-md">
-              <Label>Search</Label>
-              <Input
-                placeholder="Product or company name…"
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-              />
-            </div>
-            <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Company</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredProducts.map((p) => {
-                    const current =
-                      p.id in productEdits ? productEdits[p.id] : p.company_id;
-                    return (
-                      <TableRow key={p.id}>
-                        <TableCell className="font-medium">{p.name}</TableCell>
-                        <TableCell className="min-w-[220px]">
-                          <Select
-                            value={current || NONE}
-                            onValueChange={(v) => {
-                              const nextId = v === NONE ? null : v;
-                              setProductEdits((prev) => {
-                                const copy = { ...prev };
-                                if (nextId === (p.company_id || null)) {
-                                  delete copy[p.id];
-                                } else {
-                                  copy[p.id] = nextId;
-                                }
-                                return copy;
-                              });
-                            }}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="None" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={NONE}>None</SelectItem>
-                              {companiesList.map((c) => (
-                                <SelectItem key={c.id} value={c.id}>
-                                  {c.company_name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-            <div className="flex items-center gap-3">
-              <Button
-                disabled={
-                  saveProducts.isPending || Object.keys(productEdits).length === 0
-                }
-                onClick={() => saveProducts.mutate()}
-              >
-                {saveProducts.isPending
-                  ? "Saving…"
-                  : `Save product companies (${Object.keys(productEdits).length})`}
-              </Button>
-              {Object.keys(productEdits).length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setProductEdits({})}
-                >
-                  Discard changes
-                </Button>
-              )}
-            </div>
           </CardContent>
         </Card>
       </TabsContent>
