@@ -362,6 +362,7 @@ export const accountPayableDestinationBalances = pgTable(
       () => accountReceivables.id,
       { onDelete: "cascade" }
     ),
+    initial_balance: decimal("initial_balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
     balance: decimal("balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),

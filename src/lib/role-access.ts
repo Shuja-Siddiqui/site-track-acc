@@ -22,7 +22,8 @@ export type NavKey =
   | "report-agency-ledger"
   | "report-purchaser-site"
   | "report-trial-balance"
-  | "user-management";
+  | "user-management"
+  | "migration-balances";
 
 const ALL_ROLES: UserRole[] = ["admin", "accountant", "purchaser", "seller"];
 
@@ -56,6 +57,8 @@ export const ROLE_NAV: Record<NavKey, UserRole[]> = {
   /** Trial balance exposes cash/bank figures — admin only */
   "report-trial-balance": ["admin"],
   "user-management": ["admin"],
+  /** Temporary cutover tool — admin only; remove after migration */
+  "migration-balances": ["admin"],
 };
 
 /** Map pathname → nav key for route guards */
@@ -81,6 +84,7 @@ export function pathToNavKey(pathname: string): NavKey | null {
   if (pathname.startsWith("/account-reports/purchaser-site-ledger")) return "report-purchaser-site";
   if (pathname.startsWith("/account-reports/trial-balance")) return "report-trial-balance";
   if (pathname.startsWith("/user-management")) return "user-management";
+  if (pathname.startsWith("/admin/migration-balances")) return "migration-balances";
   return null;
 }
 
