@@ -41,6 +41,9 @@ import TrialBalance from "./pages/trial-balance";
 import AgencyLedger from "./pages/agency-ledger";
 import PurchaserSiteLedger from "./pages/purchaser-site-ledger";
 import UserManagement from "./pages/user-management";
+import AdminMigrationBalancesPage, {
+  SHOW_MIGRATION_BALANCES_PAGE,
+} from "./pages/admin-migration-balances";
 import InternalOperation from "./pages/internal-operation";
 import InternalOperationTransfer from "./pages/internal-operation-transfer";
 import InternalOperationDeposit from "./pages/internal-operation-deposit";
@@ -207,6 +210,13 @@ function Router() {
                     <UserManagement />
                   </ProtectedRoute>
                 </Route>
+                {SHOW_MIGRATION_BALANCES_PAGE && (
+                  <Route path="/admin/migration-balances">
+                    <ProtectedRoute requireAdmin>
+                      <AdminMigrationBalancesPage />
+                    </ProtectedRoute>
+                  </Route>
+                )}
                 <Route path="/internal-operation">
                   <ProtectedRoute>
                     <InternalOperation />

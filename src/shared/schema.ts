@@ -46,7 +46,9 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "dispatch_purchase",
   "dispatch_sale",
   "dispatch_purchase_return",
-  "dispatch_sale_return"
+  "dispatch_sale_return",
+  /** Stub purchase for MIG-OPEN batches — hidden from daily books / purchase lists */
+  "migration_opening",
 ]);
 export const modeOfPaymentEnum = pgEnum("mode_of_payment", ["check", "cash", "bank_transfer", "pay_order"]);
 export const payableStatusEnum = pgEnum("payable_status", ["pending", "partial_pending", "paid"]);
@@ -362,6 +364,7 @@ export const accountPayableDestinationBalances = pgTable(
       () => accountReceivables.id,
       { onDelete: "cascade" }
     ),
+    initial_balance: decimal("initial_balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
     balance: decimal("balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
@@ -664,7 +667,11 @@ export const insertTransactionSchema = createInsertSchema(transactions).omit({
     "advance_sale_inventory", "asset_purchase", "loan", "loan_return",
     "other_expense", "lost_and_damage", "pay_able", "receive_able",
     "payable_advance", "receivable_advance", "pay_able_client", "receive_able_vendor",
-    "payroll", "fixed_utility", "fixed_expense", "miscellaneous"
+    "payroll", "fixed_utility", "fixed_expense", "miscellaneous",
+    "dispatch_freight_settlement", "dispatch_outbound_freight_settlement",
+    "dispatch_return_freight_settlement",
+    "dispatch_purchase", "dispatch_sale", "dispatch_purchase_return", "dispatch_sale_return",
+    "migration_opening",
   ], { required_error: "Transaction type is required" }),
   source_account_id: z.string().nullable().optional(),
   destination_account_id: z.string().nullable().optional(),

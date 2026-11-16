@@ -176,6 +176,7 @@ export function TransactionsTable({ transactions, isLoading, onEdit, onDelete, o
       'dispatch_freight_settlement': 'Dispatch Freight Settlement',
       'dispatch_outbound_freight_settlement': 'Dispatch Outbound Freight',
       'dispatch_return_freight_settlement': 'Dispatch Return Freight',
+      'migration_opening': 'Opening Stock (migration)',
     };
     return typeMap[type] || type;
   };

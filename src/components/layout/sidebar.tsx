@@ -24,11 +24,13 @@ import {
   UserCog,
   LogOut,
   Settings2,
-  Landmark
+  Landmark,
+  Wrench,
 } from "lucide-react";
 import { useSidebarContext } from "@/contexts/sidebar-context";
 import { useAuth } from "@/contexts/auth-context";
 import { canAccessNav, type NavKey } from "@/lib/role-access";
+import { SHOW_MIGRATION_BALANCES_PAGE } from "@/pages/admin-migration-balances";
 
 const navigation: Array<{ name: string; href: string; icon: any; navKey: NavKey }> = [
   { name: 'Dashboard', href: '/', icon: Home, navKey: 'dashboard' },
@@ -369,6 +371,26 @@ export function Sidebar() {
                   >
                     <UserCog className="w-4 h-4 flex-shrink-0" />
                     <span className="font-medium whitespace-nowrap">User Management</span>
+                  </button>
+                </Link>
+              </li>
+            )}
+
+            {/* Temporary migration balances — admin only; hide via SHOW_MIGRATION_BALANCES_PAGE */}
+            {SHOW_MIGRATION_BALANCES_PAGE &&
+              canAccessNav(user?.role, 'migration-balances') && (
+              <li>
+                <Link href="/admin/migration-balances">
+                  <button
+                    className={cn(
+                      "w-full flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors hover:bg-accent",
+                      "md:justify-start",
+                      location === '/admin/migration-balances' && "bg-accent text-accent-foreground"
+                    )}
+                    title="Migration balances"
+                  >
+                    <Wrench className="w-4 h-4 flex-shrink-0" />
+                    <span className="font-medium whitespace-nowrap">Migration balances</span>
                   </button>
                 </Link>
               </li>
