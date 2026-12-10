@@ -18,7 +18,16 @@ interface User {
   name: string;
   email: string;
   phone: string | null;
-  role: 'admin' | 'seller' | 'purchaser' | 'accountant';
+  role:
+    | 'admin'
+    | 'seller'
+    | 'purchaser'
+    | 'accountant'
+    | 'super_admin'
+    | 'director'
+    | 'qa'
+    | 'supervisor'
+    | 'sr_engineer';
   status: 'active' | 'inactive';
   created_at: string;
   updated_at: string;

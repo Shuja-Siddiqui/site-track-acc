@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, decimal, timestamp, pgEnum, integer, real, date, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, decimal, timestamp, pgEnum, integer, serial, real, date, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -53,7 +53,31 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
 export const modeOfPaymentEnum = pgEnum("mode_of_payment", ["check", "cash", "bank_transfer", "pay_order"]);
 export const payableStatusEnum = pgEnum("payable_status", ["pending", "partial_pending", "paid"]);
 export const receivableStatusEnum = pgEnum("receivable_status", ["pending", "partial_pending", "paid"]);
-export const userRoleEnum = pgEnum("user_role", ["admin", "seller", "purchaser", "accountant"]);
+/** Procure finance roles + Site Tracking assignee roles (additive). */
+export const userRoleEnum = pgEnum("user_role", [
+  "admin",
+  "seller",
+  "purchaser",
+  "accountant",
+  "super_admin",
+  "director",
+  "qa",
+  "supervisor",
+  "sr_engineer",
+]);
+
+export const USER_ROLES = [
+  "admin",
+  "seller",
+  "purchaser",
+  "accountant",
+  "super_admin",
+  "director",
+  "qa",
+  "supervisor",
+  "sr_engineer",
+] as const;
+export type UserRoleValue = (typeof USER_ROLES)[number];
 export const userStatusEnum = pgEnum("user_status", ["active", "inactive"]);
 export const stockDestinationEnum = pgEnum("stock_destination", ["warehouse", "client"]);
 export const batchLocationEnum = pgEnum("batch_location", ["warehouse", "at_client"]);
@@ -98,6 +122,12 @@ export const users = pgTable("users", {
   status: userStatusEnum("status").default("active").notNull(),
   /** Optional 1:1 link when role=purchaser (FK enforced in DB) */
   purchaser_id: varchar("purchaser_id").unique(),
+  /** Site Tracking User fields (merged; phone ≈ ST `number`) */
+  cnic: varchar("cnic", { length: 30 }).default("").notNull(),
+  gender: varchar("gender", { length: 20 }).default("").notNull(),
+  purchaser_all_products: boolean("purchaser_all_products").default(false).notNull(),
+  already_assigned: boolean("already_assigned").default(false).notNull(),
+  is_edit: boolean("is_edit").default(false).notNull(),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -127,6 +157,19 @@ export const companies = pgTable("companies", {
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
 
+const normalizeUserRoleInput = (val: unknown) => {
+  const r = String(val ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  if (r === "account") return "accountant";
+  if (r === "qs") return "qa";
+  if (r === "super_admin") return "admin";
+  if (r === "site_supervisor" || r === "site-supervisor") return "supervisor";
+  if (r === "sr.engineer" || r === "srengineer" || r === "senior_engineer") return "sr_engineer";
+  return r;
+};
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   created_at: true,
@@ -136,9 +179,28 @@ export const insertUserSchema = createInsertSchema(users).omit({
   email: z.string().email("Invalid email format").min(1, "Email is required").max(255, "Email must be 255 characters or less"),
   phone: z.string().max(30, "Phone number must be 30 characters or less").optional().or(z.literal("")),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  role: z.enum(["admin", "seller", "purchaser", "accountant"]).default("accountant"),
+  role: z.preprocess(
+    normalizeUserRoleInput,
+    z
+      .enum([
+        "admin",
+        "seller",
+        "purchaser",
+        "accountant",
+        "director",
+        "qa",
+        "supervisor",
+        "sr_engineer",
+      ])
+      .default("accountant")
+  ),
   status: z.enum(["active", "inactive"]).default("active"),
   purchaser_id: z.string().uuid("Invalid purchaser").optional().nullable().or(z.literal("")),
+  cnic: z.string().max(30).optional().or(z.literal("")),
+  gender: z.string().max(20).optional().or(z.literal("")),
+  purchaser_all_products: z.boolean().optional(),
+  already_assigned: z.boolean().optional(),
+  is_edit: z.boolean().optional(),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -188,6 +250,25 @@ export const insertAgencySchema = createInsertSchema(agencies).omit({
 });
 export type InsertAgency = z.infer<typeof insertAgencySchema>;
 
+/**
+ * Generic material kinds for site BOM / MR asks (e.g. Cement).
+ * Company SKUs live in products_inventory and must point here via nominal_id.
+ */
+export const productNominals = pgTable("product_nominals", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  unit: text("unit"),
+  created_at: timestamp("created_at").defaultNow().notNull(),
+  updated_at: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertProductNominalSchema = z.object({
+  name: z.string().min(1, "Name is required").max(150),
+  unit: z.string().max(50).optional().nullable(),
+});
+export type InsertProductNominal = z.infer<typeof insertProductNominalSchema>;
+export type ProductNominal = typeof productNominals.$inferSelect;
+
 // Products Inventory Table
 export const productsInventory = pgTable("products_inventory", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -200,6 +281,10 @@ export const productsInventory = pgTable("products_inventory", {
   construction_category: constructionCategoryEnum("construction_category"),
   company_id: varchar("company_id").references(() => companies.id),
   company_name: varchar("company_name", { length: 200 }),
+  /** Required parent generic material (site ask layer). */
+  nominal_id: integer("nominal_id").references(() => productNominals.id, {
+    onDelete: "set null",
+  }),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -220,6 +305,9 @@ export const insertProductSchema = createInsertSchema(productsInventory).omit({
   construction_category: z.enum(["grey", "finishing", "both"]).optional(),
   company_id: z.string().optional(),
   company_name: z.string().max(200, "Company name must be 200 characters or less").optional(),
+  nominal_id: z.number().int().positive({
+    message: "Generic material (parent) is required",
+  }),
 });
 
 // Type exports

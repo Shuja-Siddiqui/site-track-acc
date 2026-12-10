@@ -52,6 +52,7 @@ import InternalOperationFixedUtility from "./pages/internal-operation-fixed-util
 import InternalOperationFixedExpense from "./pages/internal-operation-fixed-expense";
 import InternalOperationMiscellaneous from "./pages/internal-operation-miscellaneous";
 import DashboardNew from "./pages/dashboard-new";
+import SiteOpsPage from "./pages/site-ops";
 
 function Router() {
   return (
@@ -250,6 +251,17 @@ function Router() {
                 <Route path="/internal-operation/miscellaneous">
                   <ProtectedRoute>
                     <InternalOperationMiscellaneous />
+                  </ProtectedRoute>
+                </Route>
+                {/* wouter v3: use /* wildcard so /site-ops/catalog/stages etc. match */}
+                <Route path="/site-ops">
+                  <ProtectedRoute>
+                    <SiteOpsPage />
+                  </ProtectedRoute>
+                </Route>
+                <Route path="/site-ops/*">
+                  <ProtectedRoute>
+                    <SiteOpsPage />
                   </ProtectedRoute>
                 </Route>
                 <Route component={NotFound} />

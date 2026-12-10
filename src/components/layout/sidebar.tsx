@@ -26,6 +26,9 @@ import {
   Settings2,
   Landmark,
   Wrench,
+  HardHat,
+  MapPin,
+  Layers,
 } from "lucide-react";
 import { useSidebarContext } from "@/contexts/sidebar-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -48,6 +51,7 @@ export function Sidebar() {
   const [location] = useLocation();
   const [isDailyBooksOpen, setIsDailyBooksOpen] = useState(false);
   const [isAccountReportsOpen, setIsAccountReportsOpen] = useState(false);
+  const [isSiteOpsOpen, setIsSiteOpsOpen] = useState(false);
   const { isMobileOpen, setIsMobileOpen } = useSidebarContext();
   const { user, logout } = useAuth();
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -75,8 +79,16 @@ export function Sidebar() {
     { name: 'Trial Balance', href: '/account-reports/trial-balance', navKey: 'report-trial-balance' as NavKey },
   ].filter((item) => canAccessNav(user?.role, item.navKey));
 
+  const siteOpsSubmenu = [
+    { name: "Sites", href: "/site-ops", navKey: "site-ops-sites" as NavKey, icon: MapPin },
+    { name: "Site Management", href: "/site-ops/management", navKey: "site-ops-management" as NavKey, icon: HardHat },
+    // Products are managed only under Procure → Products (same products_inventory).
+    { name: "Stages", href: "/site-ops/catalog/stages", navKey: "site-ops-stages" as NavKey, icon: Layers },
+  ].filter((item) => canAccessNav(user?.role, item.navKey));
+
   const isDailyBooksActive = dailyBooksSubmenu.some(item => location === item.href || location.startsWith('/internal-operation'));
   const isAccountReportsActive = accountReportsSubmenu.some(item => location === item.href || location.startsWith('/account-reports'));
+  const isSiteOpsActive = location.startsWith("/site-ops");
 
   useEffect(() => {
     if (isDailyBooksActive) {
@@ -86,7 +98,11 @@ export function Sidebar() {
     if (isAccountReportsActive) {
       setIsAccountReportsOpen(true);
     }
-  }, [isDailyBooksActive, isAccountReportsActive]);
+
+    if (isSiteOpsActive) {
+      setIsSiteOpsOpen(true);
+    }
+  }, [isDailyBooksActive, isAccountReportsActive, isSiteOpsActive]);
 
   useEffect(() => {
     setIsMobileOpen(false);
@@ -168,7 +184,10 @@ export function Sidebar() {
           <div className="flex justify-end">
             <button
               onClick={() => setIsMobileOpen(false)}
-              className="md:hidden absolute top-6 w-8 h-8 rounded-full bg-gradient-to-r from-orange-500 to-red-600 flex items-center justify-center shadow-lg"
+              className="md:hidden absolute top-6 w-8 h-8 rounded-full flex items-center justify-center shadow-lg"
+              style={{
+                background: "linear-gradient(135deg, var(--theme-color), var(--theme-color-hover))",
+              }}
               aria-label="Close sidebar"
               style={{ transform: 'translateY(-50%)' }}
             >
@@ -201,6 +220,60 @@ export function Sidebar() {
                 </li>
               );
             })}
+
+            {/* Site Tracking — construction sites island */}
+            {siteOpsSubmenu.length > 0 && (
+              <li>
+                <button
+                  onClick={() => setIsSiteOpsOpen(!isSiteOpsOpen)}
+                  className={cn(
+                    "w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors hover:bg-accent",
+                    "md:justify-between",
+                    isSiteOpsActive && "bg-accent text-accent-foreground"
+                  )}
+                >
+                  <div className="flex items-center space-x-3">
+                    <HardHat className="w-4 h-4 flex-shrink-0" />
+                    <span className="font-medium whitespace-nowrap">Site Tracking</span>
+                  </div>
+                  <div className="flex-shrink-0">
+                    {isSiteOpsOpen ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </div>
+                </button>
+
+                {isSiteOpsOpen && (
+                  <ul className="mt-1 space-y-1 ml-6">
+                    {siteOpsSubmenu.map((subItem) => {
+                      const isSubActive =
+                        subItem.href === "/site-ops"
+                          ? location === "/site-ops"
+                          : location === subItem.href || location.startsWith(`${subItem.href}/`);
+                      const Icon = subItem.icon;
+                      return (
+                        <li key={subItem.name}>
+                          <Link href={subItem.href}>
+                            <button
+                              className={cn(
+                                "w-full flex items-center space-x-2 px-3 py-2 rounded-lg text-sm transition-colors hover:bg-accent",
+                                "md:justify-start",
+                                isSubActive && "bg-accent text-accent-foreground"
+                              )}
+                            >
+                              <Icon className="w-4 h-4 flex-shrink-0" />
+                              <span className="whitespace-nowrap">{subItem.name}</span>
+                            </button>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </li>
+            )}
 
             {/* Daily Books — role matrix */}
             {dailyBooksSubmenu.length > 0 && (

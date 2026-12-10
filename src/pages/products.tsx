@@ -26,13 +26,13 @@ export default function Products() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const pageSize = 50;
   const [filters, setFilters] = useState<ProductFilters>({});
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setPage(1);
-  }, [filters.search, filters.company_id, filters.construction_category]);
+  }, [filters.search, filters.company_id, filters.available_only]);
 
   const { data: productsResponse, isLoading } = useQuery<{
     success: boolean;
@@ -89,7 +89,7 @@ export default function Products() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Products</h1>
           <p className="text-muted-foreground">
-            Manage and track all products in your construction procurement system
+            Material catalog — expand a generic (e.g. Cement) to see company SKUs and stock
           </p>
         </div>
         {!isSeller && (

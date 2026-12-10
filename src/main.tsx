@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { refreshAccessToken } from "@/lib/queryClient";
+import { initTheme } from "@/theme";
+
+initTheme();
 
 /**
  * All /api calls (except auth) must send JWT.

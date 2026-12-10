@@ -545,8 +545,8 @@ export default function ProductDetail() {
                     </div>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-muted-foreground">Product Category</label>
-                    <p className="text-lg text-foreground">{product.product_category || 'Not specified'}</p>
+                    <label className="text-sm font-medium text-muted-foreground">Generic material</label>
+                    <p className="text-lg text-foreground">{(product as any).nominal_name || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-sm font-medium text-muted-foreground">Company</label>
@@ -569,8 +569,8 @@ export default function ProductDetail() {
                     </div>
                   </div>
                   <div className="pb-3 border-b">
-                    <label className="text-xs font-medium text-muted-foreground">Product Category</label>
-                    <p className="text-base text-foreground mt-1">{product.product_category || 'Not specified'}</p>
+                    <label className="text-xs font-medium text-muted-foreground">Generic material</label>
+                    <p className="text-base text-foreground mt-1">{(product as any).nominal_name || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-xs font-medium text-muted-foreground">Company</label>

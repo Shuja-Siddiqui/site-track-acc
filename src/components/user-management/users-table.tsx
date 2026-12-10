@@ -20,14 +20,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Edit, Trash2, AlertTriangle, Eye, MoreHorizontal } from "lucide-react";
+import { USER_ROLE_OPTIONS, formatUserRole, type AppUserRole } from "@/lib/user-roles";
 
 interface User {
   id: string;
   name: string;
   email: string;
   phone: string | null;
-  role: 'admin' | 'seller' | 'purchaser' | 'accountant';
-  status: 'active' | 'inactive';
+  role: AppUserRole | "super_admin";
+  status: "active" | "inactive";
   created_at: string;
   updated_at: string;
 }
@@ -139,10 +140,11 @@ export function UsersTable({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Roles</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="seller">Seller</SelectItem>
-                  <SelectItem value="purchaser">Purchaser</SelectItem>
-                  <SelectItem value="accountant">Accountant</SelectItem>
+                  {USER_ROLE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -193,8 +195,8 @@ export function UsersTable({
                         <TableCell>{user.email}</TableCell>
                         <TableCell>{user.phone || '-'}</TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="capitalize">
-                            {user.role}
+                          <Badge variant="outline">
+                            {formatUserRole(user.role)}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -272,8 +274,8 @@ export function UsersTable({
                       <div>
                         <span className="text-xs text-muted-foreground">Role</span>
                         <div>
-                          <Badge variant="outline" className="capitalize text-xs">
-                            {user.role}
+                          <Badge variant="outline" className="text-xs">
+                            {formatUserRole(user.role)}
                           </Badge>
                         </div>
                       </div>

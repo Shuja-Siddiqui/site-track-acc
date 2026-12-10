@@ -7,14 +7,20 @@ import { UserFormModal } from "@/components/user-management/user-form-modal";
 import { UserViewModal } from "@/components/user-management/user-view-modal";
 import { UserDeleteModal } from "@/components/user-management/user-delete-modal";
 import { apiRequest } from "@/lib/queryClient";
+import type { AppUserRole } from "@/lib/user-roles";
 
 interface User {
   id: string;
   name: string;
   email: string;
   phone: string | null;
-  role: 'admin' | 'seller' | 'purchaser' | 'accountant';
-  status: 'active' | 'inactive';
+  role: AppUserRole | "super_admin";
+  status: "active" | "inactive";
+  cnic?: string;
+  gender?: string;
+  purchaser_all_products?: boolean;
+  already_assigned?: boolean;
+  is_edit?: boolean;
   created_at: string;
   updated_at: string;
 }

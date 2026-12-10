@@ -32,6 +32,29 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
       "@shared": path.resolve(import.meta.dirname, "src", "shared"),
+      "@site": path.resolve(import.meta.dirname, "src", "site-ops"),
+      // Site-ops island was built against CRA + react-router / i18next.
+      "react-router-dom": path.resolve(
+        import.meta.dirname,
+        "src",
+        "site-ops",
+        "shims",
+        "react-router-dom.tsx",
+      ),
+      "react-i18next": path.resolve(
+        import.meta.dirname,
+        "src",
+        "site-ops",
+        "shims",
+        "i18n.js",
+      ),
+      i18next: path.resolve(
+        import.meta.dirname,
+        "src",
+        "site-ops",
+        "shims",
+        "i18next.js",
+      ),
     },
   },
   root: path.resolve(import.meta.dirname),

@@ -71,6 +71,12 @@ export async function refreshAccessToken(): Promise<string | null> {
       if (response.ok && data.success) {
         localStorage.setItem(ACCESS_TOKEN_KEY, data.data.accessToken);
         localStorage.setItem(REFRESH_TOKEN_KEY, data.data.refreshToken);
+        // Keep Site Tracking localStorage `token` mirror in sync (ST axios helpers).
+        try {
+          localStorage.setItem("token", data.data.accessToken);
+        } catch {
+          /* ignore */
+        }
         return data.data.accessToken;
       }
       return null;

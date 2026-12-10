@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import { Bell, Settings, Menu, LogOut } from "lucide-react";
+import { Menu, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSidebarContext } from "@/contexts/sidebar-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 // const pageInfo = {
 //   '/': {
@@ -45,9 +46,7 @@ export function Header() {
           <img src="/icons/procureIcon.png" alt="ProcureAccounts" className="w-8 h-8" />
           <h1 className="text-lg font-semibold text-foreground">Procure Accounts</h1>
         </div>
-        {/* <Button variant="ghost" size="icon" data-testid="button-notifications">
-          <Bell className="w-5 h-5 text-muted-foreground" />
-        </Button> */}
+        <ThemeSwitcher />
       </div>
 
       {/* Tablet Header (760px - 1080px) - No hamburger, sidebar always icon-only */}
@@ -56,12 +55,7 @@ export function Header() {
           {/* No hamburger menu - sidebar is always icon-only */}
         </div>
         <div className="flex items-center space-x-3">
-          {/* <Button variant="ghost" size="icon" data-testid="button-notifications">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          <Button variant="ghost" size="icon" data-testid="button-settings">
-            <Settings className="w-4 h-4 text-muted-foreground" />
-          </Button> */}
+          <ThemeSwitcher />
           {user && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -94,23 +88,9 @@ export function Header() {
 
       {/* Desktop Header (> 1080px) */}
       <div className="hidden xl:flex items-center justify-between">
+        <div className="flex items-center space-x-3" />
         <div className="flex items-center space-x-3">
-          {/* <div>
-            <h2 className="text-2xl font-semibold text-foreground" data-testid="page-title">
-              {info.title}
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1" data-testid="page-subtitle">
-              {info.subtitle}
-            </p>
-          </div> */}
-        </div>
-        <div className="flex items-center space-x-3">
-          {/* <Button variant="ghost" size="icon" data-testid="button-notifications">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          <Button variant="ghost" size="icon" data-testid="button-settings">
-            <Settings className="w-4 h-4 text-muted-foreground" />
-          </Button> */}
+          <ThemeSwitcher />
           {user && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

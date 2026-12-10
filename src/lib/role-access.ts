@@ -1,4 +1,16 @@
-export type UserRole = "admin" | "accountant" | "purchaser" | "seller";
+/** Procure finance roles. */
+export type ProcureFinanceRole = "admin" | "accountant" | "purchaser" | "seller";
+
+/**
+ * App roles: Procure finance + director (site-ops ownership) + operational site roles.
+ * Legacy `super_admin` normalizes to `admin`.
+ */
+export type UserRole =
+  | ProcureFinanceRole
+  | "director"
+  | "qa"
+  | "supervisor"
+  | "sr_engineer";
 
 /** Nav item keys used by sidebar / route guards */
 export type NavKey =
@@ -23,19 +35,20 @@ export type NavKey =
   | "report-purchaser-site"
   | "report-trial-balance"
   | "user-management"
-  | "migration-balances";
+  | "migration-balances"
+  | "site-ops-sites"
+  | "site-ops-management"
+  | "site-ops-stages";
 
-const ALL_ROLES: UserRole[] = ["admin", "accountant", "purchaser", "seller"];
+const ALL_FINANCE: ProcureFinanceRole[] = ["admin", "accountant", "purchaser", "seller"];
 
 /**
- * Role matrix (Task 3):
- * - admin: full access
- * - accountant: daily books + ledgers + masters + Accounts (balances masked)
- * - purchaser: purchase/dispatch-focused + ops/sales dashboard metrics
- * - seller: sale + receipts + products (existing)
+ * Admin = global (all Procure finance + all Site Tracking).
+ * Director = Site Tracking only (server scopes to owned/assigned sites).
+ * Other finance roles keep existing Procure matrix + site-ops where listed.
  */
 export const ROLE_NAV: Record<NavKey, UserRole[]> = {
-  dashboard: ALL_ROLES,
+  dashboard: [...ALL_FINANCE, "director", "qa", "supervisor", "sr_engineer"],
   "account-payables": ["admin", "accountant"],
   "account-receivables": ["admin", "accountant"],
   products: ["admin", "accountant", "purchaser", "seller"],
@@ -54,11 +67,23 @@ export const ROLE_NAV: Record<NavKey, UserRole[]> = {
   "report-ap-ledger": ["admin", "accountant"],
   "report-agency-ledger": ["admin", "accountant"],
   "report-purchaser-site": ["admin", "accountant", "purchaser"],
-  /** Trial balance exposes cash/bank figures — admin only */
   "report-trial-balance": ["admin"],
   "user-management": ["admin"],
-  /** Temporary cutover tool — admin only; remove after migration */
   "migration-balances": ["admin"],
+  "site-ops-sites": [
+    "admin",
+    "accountant",
+    "purchaser",
+    "seller",
+    "director",
+    "qa",
+    "supervisor",
+    "sr_engineer",
+  ],
+  "site-ops-management": ["admin", "accountant", "director"],
+  // Match ST Catalog Stages access (Sidebar hasAccountingAccess includes qa).
+  // Products are managed only via Procure `products` nav — not site-ops.
+  "site-ops-stages": ["admin", "accountant", "director", "qa"],
 };
 
 /** Map pathname → nav key for route guards */
@@ -85,23 +110,42 @@ export function pathToNavKey(pathname: string): NavKey | null {
   if (pathname.startsWith("/account-reports/trial-balance")) return "report-trial-balance";
   if (pathname.startsWith("/user-management")) return "user-management";
   if (pathname.startsWith("/admin/migration-balances")) return "migration-balances";
+  if (pathname.startsWith("/site-ops/management")) return "site-ops-management";
+  // Legacy URL redirects to /products; guard as Procure products if hit before redirect.
+  if (pathname.startsWith("/site-ops/catalog/products")) return "products";
+  if (pathname.startsWith("/site-ops/catalog/stages")) return "site-ops-stages";
+  if (pathname.startsWith("/site-ops")) return "site-ops-sites";
   return null;
+}
+
+export function normalizeRole(role: string | undefined | null): UserRole | "" {
+  const r = String(role || "").trim().toLowerCase().replace(/\s+/g, "_");
+  if (r === "account") return "accountant";
+  // Legacy ST elevated role → Procure admin
+  if (r === "super_admin") return "admin";
+  return r as UserRole;
 }
 
 export function canAccessNav(role: string | undefined | null, key: NavKey): boolean {
   if (!role) return false;
   const allowed = ROLE_NAV[key];
   if (!allowed) return false;
-  return allowed.includes(role as UserRole);
+  return allowed.includes(normalizeRole(role) as UserRole);
 }
 
 export function canAccessPath(role: string | undefined | null, pathname: string): boolean {
   const key = pathToNavKey(pathname);
-  if (!key) return true; // unknown paths (invoice detail etc.) — allow if authenticated
+  if (!key) return true;
+  if (key === "dashboard") {
+    const r = normalizeRole(role);
+    if (r === "qa" || r === "supervisor" || r === "sr_engineer" || r === "director") {
+      return true;
+    }
+  }
   return canAccessNav(role, key);
 }
 
 /** Accountant must never see cash/bank balances */
 export function shouldMaskAccountBalances(role: string | undefined | null): boolean {
-  return role === "accountant";
+  return normalizeRole(role) === "accountant";
 }

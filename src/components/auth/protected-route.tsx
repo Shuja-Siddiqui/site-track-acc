@@ -21,6 +21,7 @@ export function ProtectedRoute({ children, requireAdmin = false, allowedRoles }:
         return;
       }
 
+      // Procure admin gate unchanged — only role === admin
       if (requireAdmin && user?.role !== 'admin') {
         setLocation('/');
         return;

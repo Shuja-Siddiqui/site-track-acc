@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -19,48 +19,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
 import { insertProductSchema, type InsertProduct, type Product } from "@shared/schema";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Loader2 } from "lucide-react";
 import type { Company } from "@shared/schema";
 import {
   PurchaserSelection,
   type SelectablePurchaser,
 } from "@/components/products/purchaser-selection";
 import { useAuth } from "@/contexts/auth-context";
-
-/** Canonical product categories (prod set; Contrector folded into Contractor). */
-const KNOWN_PRODUCT_CATEGORIES = [
-  "Bajjar",
-  "Brick",
-  "Brick Blast",
-  "Brick Tile",
-  "Cement",
-  "Chips",
-  "Contractor",
-  "Crush",
-  "Gassu",
-  "Labour",
-  "MUD",
-  "Powder",
-  "PPR",
-  "PVC",
-  "SAND",
-  "STEEL",
-  "uPVC",
-  "Water Proofing",
-] as const;
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -86,26 +54,24 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
   });
 
   const companies = companiesResponse?.data || [];
-  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [newNominalName, setNewNominalName] = useState("");
+  const [creatingNominal, setCreatingNominal] = useState(false);
 
-  const { data: productStats } = useQuery<{
+  const { data: nominalsResponse, refetch: refetchNominals } = useQuery<{
     success: boolean;
-    data?: {
-      productCategories?: Array<{ product_category: string | null; count?: number }>;
-    };
+    data: Array<{ id: number; name: string; unit?: string | null }>;
   }>({
-    queryKey: ["/api/products/stats"],
+    queryKey: ["/api/product-nominals"],
     queryFn: async () => {
-      const response = await fetch(getApiUrl("/api/products/stats"), {
+      const response = await fetch(getApiUrl("/api/product-nominals"), {
         credentials: "include",
       });
-      if (!response.ok) {
-        throw new Error("Failed to fetch product categories");
-      }
+      if (!response.ok) throw new Error("Failed to fetch product nominals");
       return await response.json();
     },
     enabled: isOpen,
   });
+  const nominals = nominalsResponse?.data || [];
 
   const { data: existingPurchasersData } = useQuery<{
     success: boolean;
@@ -124,20 +90,6 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
     enabled: isOpen && mode === "edit" && !!product?.id,
   });
 
-  const categoryOptions = useMemo(() => {
-    const fromApi = (productStats?.data?.productCategories || [])
-      .map((row) => (row.product_category || "").trim())
-      .filter(Boolean)
-      .map((c) => (c.toLowerCase() === "contrector" ? "Contractor" : c));
-    const current = (product?.product_category || "").trim();
-    const merged = new Set<string>([
-      ...KNOWN_PRODUCT_CATEGORIES,
-      ...fromApi,
-      ...(current ? [current.toLowerCase() === "contrector" ? "Contractor" : current] : []),
-    ]);
-    return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [productStats, product?.product_category]);
-
   const form = useForm<InsertProduct>({
     resolver: zodResolver(insertProductSchema),
     defaultValues: {
@@ -146,17 +98,16 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
       unit: "",
       quantity: 0,
       current_price: 0,
-      product_category: "",
       construction_category: "",
       company_id: "",
       company_name: "",
+      nominal_id: undefined as unknown as number,
     },
   });
 
   useEffect(() => {
     if (!isOpen) {
       setSelectedPurchasers([]);
-      setCategoryOpen(false);
       return;
     }
     if (mode === "edit" && product) {
@@ -166,10 +117,10 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         unit: product.unit || "",
         quantity: product.quantity,
         current_price: product.current_price,
-        product_category: product.product_category || "",
         construction_category: product.construction_category || "",
         company_id: product.company_id || "",
         company_name: product.company_name || "",
+        nominal_id: (product as any).nominal_id ?? (undefined as unknown as number),
       });
     } else if (mode === "create") {
       form.reset({
@@ -178,10 +129,10 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         unit: "",
         quantity: 0,
         current_price: 0,
-        product_category: "",
         construction_category: "",
         company_id: "",
         company_name: "",
+        nominal_id: undefined as unknown as number,
       });
       setSelectedPurchasers([]);
     }
@@ -295,10 +246,10 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         unit: "",
         quantity: 0,
         current_price: 0,
-        product_category: "",
         construction_category: "",
         company_id: "",
         company_name: "",
+        nominal_id: undefined as unknown as number,
       });
       setSelectedPurchasers([]);
       onClose();
@@ -332,10 +283,10 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
         unit: "",
         quantity: 0,
         current_price: 0,
-        product_category: "",
         construction_category: "",
         company_id: "",
         company_name: "",
+        nominal_id: undefined as unknown as number,
       });
       setSelectedPurchasers([]);
       onClose();
@@ -366,10 +317,56 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
       data.company_name = selectedCompany.company_name;
     }
 
+    const nominalNum = Number((data as any).nominal_id);
+    if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+      form.setError("nominal_id" as any, {
+        message: "Generic material (parent) is required",
+      });
+      toast({
+        title: "Missing generic material",
+        description: "Link this SKU under a parent like Cement before saving.",
+        variant: "destructive",
+      });
+      return;
+    }
+    data.nominal_id = nominalNum;
+    // Soft legacy tag replaced by product_nominals — do not collect or overwrite it.
+    delete (data as any).product_category;
+
     if (mode === "create") {
       createMutation.mutate(data);
     } else {
       updateMutation.mutate(data);
+    }
+  };
+
+  const handleCreateNominal = async () => {
+    const name = newNominalName.trim();
+    if (!name) return;
+    setCreatingNominal(true);
+    try {
+      const res = await apiRequest("POST", "/api/product-nominals", {
+        name,
+        unit: form.getValues("unit") || null,
+      });
+      const created = res?.data;
+      await refetchNominals();
+      if (created?.id) {
+        form.setValue("nominal_id", created.id);
+      }
+      setNewNominalName("");
+      toast({
+        title: "Generic material created",
+        description: `${created?.name || name} is ready to link.`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create generic material",
+        variant: "destructive",
+      });
+    } finally {
+      setCreatingNominal(false);
     }
   };
 
@@ -406,7 +403,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger data-testid="select-construction-category">
-                          <SelectValue placeholder="Select category" />
+                          <SelectValue placeholder="Select construction category" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -419,6 +416,103 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                   </FormItem>
                 )}
               />
+
+              <FormField
+                control={form.control}
+                name="company_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel>
+                      Company <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      onValueChange={(value) => {
+                        const selectedCompany = companies.find((c) => c.id === value);
+                        if (selectedCompany) {
+                          field.onChange(value);
+                          form.setValue("company_name", selectedCompany.company_name);
+                          form.clearErrors("company_id");
+                        }
+                      }}
+                      value={field.value || undefined}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-company">
+                          <SelectValue placeholder="Select company" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {companies.map((company) => (
+                          <SelectItem key={company.id} value={company.id}>
+                            {company.company_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="nominal_id"
+                render={({ field }) => (
+                  <FormItem className="space-y-1 md:col-span-2">
+                    <FormLabel>
+                      Generic Category <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      value={
+                        field.value == null || field.value === ("" as any)
+                          ? undefined
+                          : String(field.value)
+                      }
+                      onValueChange={(v) => field.onChange(Number(v))}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-product-nominal">
+                          <SelectValue placeholder="Select generic category" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {nominals.map((n) => (
+                          <SelectItem key={n.id} value={String(n.id)}>
+                            {n.name}
+                            {n.unit ? ` (${n.unit})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="space-y-1 md:col-span-2">
+                <FormLabel htmlFor="new-generic-category">New Generic Category</FormLabel>
+                <div className="flex gap-2">
+                  <Input
+                    id="new-generic-category"
+                    placeholder="e.g. Cement"
+                    value={newNominalName}
+                    onChange={(e) => setNewNominalName(e.target.value)}
+                    data-testid="input-new-generic-category"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={creatingNominal || !newNominalName.trim()}
+                    onClick={handleCreateNominal}
+                  >
+                    {creatingNominal ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Add"
+                    )}
+                  </Button>
+                </div>
+              </div>
 
               <FormField
                 control={form.control}
@@ -466,7 +560,7 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                     <FormLabel>Unit</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="kg, bag, piece…"
+                        placeholder="bags, kg, nos…"
                         {...field}
                         data-testid="input-unit"
                       />
@@ -527,109 +621,6 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                   </FormItem>
                 )}
               />
-
-              <FormField
-                control={form.control}
-                name="product_category"
-                render={({ field }) => (
-                  <FormItem className="space-y-1">
-                    <FormLabel>Category</FormLabel>
-                    <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            role="combobox"
-                            aria-expanded={categoryOpen}
-                            className={cn(
-                              "w-full justify-between font-normal",
-                              !field.value && "text-muted-foreground"
-                            )}
-                            data-testid="select-product-category"
-                          >
-                            <span className="truncate">
-                              {field.value || "Select category..."}
-                            </span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        className="w-[var(--radix-popover-trigger-width)] p-0"
-                        align="start"
-                      >
-                        <Command>
-                          <CommandInput placeholder="Search category..." />
-                          <CommandList>
-                            <CommandEmpty>No category found.</CommandEmpty>
-                            <CommandGroup>
-                              {categoryOptions.map((category) => (
-                                <CommandItem
-                                  key={category}
-                                  value={category}
-                                  onSelect={() => {
-                                    field.onChange(category);
-                                    setCategoryOpen(false);
-                                  }}
-                                >
-                                  <Check
-                                    className={cn(
-                                      "mr-2 h-4 w-4",
-                                      field.value === category
-                                        ? "opacity-100"
-                                        : "opacity-0"
-                                    )}
-                                  />
-                                  {category}
-                                </CommandItem>
-                              ))}
-                            </CommandGroup>
-                          </CommandList>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="company_id"
-                render={({ field }) => (
-                  <FormItem className="space-y-1">
-                    <FormLabel>
-                      Company <span className="text-destructive">*</span>
-                    </FormLabel>
-                    <Select
-                      onValueChange={(value) => {
-                        const selectedCompany = companies.find((c) => c.id === value);
-                        if (selectedCompany) {
-                          field.onChange(value);
-                          form.setValue("company_name", selectedCompany.company_name);
-                          form.clearErrors("company_id");
-                        }
-                      }}
-                      value={field.value || undefined}
-                    >
-                      <FormControl>
-                        <SelectTrigger data-testid="select-company">
-                          <SelectValue placeholder="Select company" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {companies.map((company) => (
-                          <SelectItem key={company.id} value={company.id}>
-                            {company.company_name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
             </div>
 
             <PurchaserSelection
@@ -650,10 +641,10 @@ export function ProductFormModal({ isOpen, onClose, mode, product }: ProductForm
                     unit: "",
                     quantity: 0,
                     current_price: 0,
-                    product_category: "",
                     construction_category: "",
                     company_id: "",
                     company_name: "",
+                    nominal_id: undefined as unknown as number,
                   });
                   setSelectedPurchasers([]);
                   onClose();

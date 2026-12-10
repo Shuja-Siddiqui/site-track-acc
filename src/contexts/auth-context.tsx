@@ -7,10 +7,24 @@ interface User {
   name: string;
   email: string;
   phone: string | null;
-  role: 'admin' | 'seller' | 'purchaser' | 'accountant';
+  role:
+    | 'admin'
+    | 'seller'
+    | 'purchaser'
+    | 'accountant'
+    | 'super_admin'
+    | 'director'
+    | 'qa'
+    | 'supervisor'
+    | 'sr_engineer';
   status: 'active' | 'inactive';
   /** Linked purchaser master when role=purchaser */
   purchaser_id?: string | null;
+  cnic?: string;
+  gender?: string;
+  purchaser_all_products?: boolean;
+  already_assigned?: boolean;
+  is_edit?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -93,6 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     localStorage.setItem(ACCESS_TOKEN_KEY, data.data.accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEY, data.data.refreshToken);
+    // Mirror for Site Tracking axios helpers (`token`).
+    localStorage.setItem('token', data.data.accessToken);
     setUser(data.data.user);
   };
 
@@ -118,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (response.ok && data.success) {
         localStorage.setItem(ACCESS_TOKEN_KEY, data.data.accessToken);
         localStorage.setItem(REFRESH_TOKEN_KEY, data.data.refreshToken);
+        localStorage.setItem('token', data.data.accessToken);
         
         // Get user info
         const userResponse = await fetch(getApiUrl('/api/auth/me'), {
@@ -164,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem('token');
     setUser(null);
     setLocation('/login');
   };
