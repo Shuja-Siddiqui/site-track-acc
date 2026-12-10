@@ -7,9 +7,12 @@ const REFRESH_TOKEN_KEY = 'refreshToken';
 export const getApiUrl = (path: string): string => {
   // In development, vite proxy handles /api routes
   // In production, use VITE_API_URL if set, otherwise use relative path
-  const apiBase = import.meta.env.VITE_API_URL || '';
-  // Remove leading slash from path if apiBase already has trailing slash
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const apiBase = String(import.meta.env.VITE_API_URL || "").replace(
+    /\/+$/,
+    "",
+  );
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  // Avoid `https://host//api/...` — Vercel 308s that and CORS preflight fails
   return apiBase ? `${apiBase}${cleanPath}` : cleanPath;
 };
 
