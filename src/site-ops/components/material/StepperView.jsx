@@ -35,6 +35,7 @@ const StepperView = ({
   getAllRequests,
   remainingMaterial,
   stageMaterialData = null,
+  openRequestsForRemaining = [],
   isContentLoading = false,
 }) => {
   const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -126,6 +127,15 @@ const StepperView = ({
   const reReleasedQty = getReReleasedQty(selectedViewRequest);
   const reReceivedQty = getReReceivedQty(selectedViewRequest);
   const showReissueSteps = hasReceivingReissueFlow(selectedViewRequest);
+  const hasDirectDeliveryFulfillment = (
+    Array.isArray(selectedViewRequest?.fulfillments)
+      ? selectedViewRequest.fulfillments
+      : []
+  ).some(
+    (f) =>
+      String(f?.status || "posted").toLowerCase() === "posted" ||
+      Boolean(f?.transactionId || f?.transaction_id),
+  );
 
   const stepTitles = [
     formatRole(supervisorDept?.user_role) ||
@@ -206,6 +216,11 @@ const StepperView = ({
 
   const isRejectedStatus = (value) => getNormalizedStatus(value) === "rejected";
 
+  const isPurchaserStepComplete = (purchaserStatus) =>
+    isApprovedStatus(purchaserStatus) ||
+    Number(releasedQty) > 0 ||
+    hasDirectDeliveryFulfillment;
+
   const getCurrentStepIndex = (steps) => {
     // Supervisor step is treated as completed by default in view mode.
     // Start from QA so users land on the latest incomplete workflow step.
@@ -216,10 +231,8 @@ const StepperView = ({
       }
     }
 
-    const purchaserApproved = isApprovedStatus(steps[3]?.status);
-    // Purchaser step is considered completed after released quantity is provided.
-    // For sanitary flow, stage approval is enough even without releasedQty.
-    if ((!releasedQty || Number(releasedQty) <= 0) && !purchaserApproved) {
+    // Purchaser: approved stage, released qty, or linked Direct Delivery.
+    if (!isPurchaserStepComplete(steps[3]?.status)) {
       return 3;
     }
     if (isRejectedStatus(steps[3]?.status)) {
@@ -331,8 +344,8 @@ const StepperView = ({
       }
     }
 
-    // Purchaser completion depends on released quantity.
-    if (completed.includes(2) && (Number(releasedQty) > 0 || isApprovedStatus(steps[3]?.status))) {
+    // Purchaser completion: released qty, approved stage, or Direct Delivery link.
+    if (completed.includes(2) && isPurchaserStepComplete(steps[3]?.status)) {
       completed.push(3);
     }
 
@@ -372,6 +385,7 @@ const StepperView = ({
     reReleasedQty,
     reReceivedQty,
     showReissueSteps,
+    hasDirectDeliveryFulfillment,
   ]);
 
   const getStatusColor = (status) => {
@@ -472,7 +486,16 @@ const StepperView = ({
       setActiveStep(2);
       return;
     }
-    if (index > 3 && !(isSanitaryRequest ? purchaserApproved : hasReleasedQty)) {
+    if (
+      index > 3 &&
+      !(
+        isSanitaryRequest
+          ? purchaserApproved || hasDirectDeliveryFulfillment
+          : hasReleasedQty ||
+            purchaserApproved ||
+            hasDirectDeliveryFulfillment
+      )
+    ) {
       toast.error(
         isSanitaryRequest
           ? "Cannot proceed: Purchaser step is not approved."
@@ -514,9 +537,7 @@ const StepperView = ({
   const isStepApproved = (index) => {
     if (index === 0) return true;
     if (index === 3) {
-      return (
-        isApprovedStatus(steps[3]?.status) || Number(releasedQty) > 0
-      );
+      return isPurchaserStepComplete(steps[3]?.status);
     }
     if (index === 4) {
       const status = getNormalizedStatus(steps[4]?.status);
@@ -994,6 +1015,7 @@ const StepperView = ({
                 getAllRequests={getAllRequests}
                 remainingMaterial={remainingMaterial}
                 stageMaterialData={stageMaterialData}
+                openRequestsForRemaining={openRequestsForRemaining}
                 rejectHandlerRef={rejectHandlerRef}
                 approveHandlerRef={approveHandlerRef}
                 validateBeforeApproveRef={validateBeforeApproveRef}

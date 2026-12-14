@@ -24,6 +24,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 import { Loader2 } from "lucide-react";
 
 interface AdvancePaymentFromClientModalProps {
@@ -298,7 +299,11 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
               <FormField
                 control={form.control}
                 name="account_receivable_id"
-                render={({ field }) => (
+                render={({ field }) => {
+                  const selectedAr = accountReceivables.find(
+                    (ar: any) => ar.id === field.value,
+                  );
+                  return (
                   <FormItem className="space-y-1">
                     <FormLabel>
                       Client <span className="text-destructive">*</span>
@@ -316,13 +321,22 @@ export function AdvancePaymentFromClientModal({ isOpen, onClose, onSuccess }: Ad
                         {accountReceivables.map((ar: any) => (
                           <SelectItem key={ar.id} value={ar.id}>
                             {ar.name}
+                            {ar.balance != null
+                              ? ` — ${new Intl.NumberFormat("en-PK", {
+                                  style: "currency",
+                                  currency: "PKR",
+                                  maximumFractionDigits: 0,
+                                }).format(Math.abs(Number(ar.balance) || 0))}`
+                              : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    <PartyBalanceCaption kind="ar" balance={selectedAr?.balance} />
                     <FormMessage />
                   </FormItem>
-                )}
+                  );
+                }}
               />
 
               <FormField

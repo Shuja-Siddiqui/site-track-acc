@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 import { apiRequest } from "@/lib/queryClient";
 import { insertTransactionSchema, type InsertTransaction } from "@shared/schema";
 import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
@@ -389,19 +390,10 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
                         ))}
                       </SelectContent>
                     </Select>
-                    {formSelectedVendor && (
-                      <p className="text-xs text-muted-foreground">
-                        Balance:{" "}
-                        <span
-                          className={cn(
-                            "font-semibold",
-                            formSelectedVendorBalance > 0 ? "text-orange-600" : "text-green-600"
-                          )}
-                        >
-                          {formatCurrency(formSelectedVendorBalance)}
-                        </span>
-                      </p>
-                    )}
+                    <PartyBalanceCaption
+                      kind="ap"
+                      balance={formSelectedVendor ? formSelectedVendorBalance : null}
+                    />
                     <FormMessage />
                   </FormItem>
                 )}
@@ -429,14 +421,10 @@ export function AdvancePaymentModal({ isOpen, onClose, onSuccess }: AdvancePayme
                         ))}
                       </SelectContent>
                     </Select>
-                    {formSelectedAr && (
-                      <p className="text-xs text-muted-foreground">
-                        Balance:{" "}
-                        <span className="font-semibold">
-                          {formatCurrency(formSelectedArBalance)}
-                        </span>
-                      </p>
-                    )}
+                    <PartyBalanceCaption
+                      kind="ar"
+                      balance={formSelectedAr ? formSelectedArBalance : null}
+                    />
                     <FormMessage />
                   </FormItem>
                 )}

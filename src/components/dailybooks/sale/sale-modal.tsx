@@ -51,6 +51,7 @@ import { Loader2, Plus, Trash2, Calculator, Check, ChevronsUpDown } from "lucide
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, scrollFormToTop } from "@/lib/utils";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 import {
   encodeFreightPayer,
   getFreightPayerLabel,
@@ -275,7 +276,20 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
                             formField.value === ar.id ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {ar.name}{ar.city ? ` - ${ar.city}` : ''}
+                        <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                          <span className="truncate">
+                            {ar.name}{ar.city ? ` - ${ar.city}` : ''}
+                          </span>
+                          {ar.balance != null && (
+                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                              {new Intl.NumberFormat("en-PK", {
+                                style: "currency",
+                                currency: "PKR",
+                                maximumFractionDigits: 0,
+                              }).format(Math.abs(Number(ar.balance) || 0))}
+                            </span>
+                          )}
+                        </span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -283,6 +297,10 @@ function SearchableAccountReceivableSelect({ form, accountReceivables }: Searcha
               </Command>
             </PopoverContent>
           </Popover>
+          <PartyBalanceCaption
+            kind="ar"
+            balance={selectedAccountReceivable?.balance}
+          />
           <FormMessage />
         </FormItem>
       )}

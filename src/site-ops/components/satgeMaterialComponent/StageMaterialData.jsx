@@ -479,13 +479,24 @@ export const StageMaterialData = ({
                               Delivered QTY
                             </th>
                             {!isSiteSupervisor && (
-                              <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                Extra Qty
+                              <th
+                                className="px-3 sm:px-6 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wider"
+                                title="Held by open pending / in-progress requests"
+                              >
+                                Reserved
+                              </th>
+                            )}
+                            {!isSiteSupervisor && (
+                              <th
+                                className="px-3 sm:px-6 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wider"
+                                title="Estimated − delivered − reserved (available for next request)"
+                              >
+                                Available
                               </th>
                             )}
                             {!isSiteSupervisor && (
                               <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                Remaining Material
+                                Extra Qty
                               </th>
                             )}
                           </tr>
@@ -494,7 +505,7 @@ export const StageMaterialData = ({
                           {items?.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={isSiteSupervisor ? 3 : 6}
+                                colSpan={isSiteSupervisor ? 3 : 7}
                                 className="px-4 sm:px-6 py-10 sm:py-12 text-center"
                               >
                                 <div className="text-slate-400">
@@ -515,13 +526,29 @@ export const StageMaterialData = ({
                                 Number(
                                   item.approved_qty ?? item.used_qty ?? 0,
                                 ) || 0;
-                              const extraQty = Number(
-                                Math.max(deliveredQty - estimatedQty, 0).toFixed(
+                              const remainingAfterDelivered = Number(
+                                Math.max(estimatedQty - deliveredQty, 0).toFixed(
                                   6,
                                 ),
                               );
-                              const remainingQty = Number(
-                                Math.max(estimatedQty - deliveredQty, 0).toFixed(
+                              const reservedQty = Number(
+                                Math.min(
+                                  Math.max(Number(item.reserved_qty ?? 0) || 0, 0),
+                                  remainingAfterDelivered,
+                                ).toFixed(6),
+                              );
+                              const availableQty = Number(
+                                (
+                                  Number.isFinite(Number(item.available_pool))
+                                    ? Number(item.available_pool)
+                                    : Math.max(
+                                        remainingAfterDelivered - reservedQty,
+                                        0,
+                                      )
+                                ).toFixed(6),
+                              );
+                              const extraQty = Number(
+                                Math.max(deliveredQty - estimatedQty, 0).toFixed(
                                   6,
                                 ),
                               );
@@ -547,6 +574,22 @@ export const StageMaterialData = ({
                                 <td className="px-3 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
                                   {deliveredQty}
                                 </td>
+                                {!isSiteSupervisor && (
+                                  <td className="px-3 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
+                                    {reservedQty > 0 ? (
+                                      <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
+                                        {reservedQty}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">0</span>
+                                    )}
+                                  </td>
+                                )}
+                                {!isSiteSupervisor && (
+                                  <td className="px-3 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
+                                    {availableQty}
+                                  </td>
+                                )}
                                 {!isSiteSupervisor && (
                                   <td className="px-3 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
                                     {extraQty > 0 ? (
@@ -576,11 +619,6 @@ export const StageMaterialData = ({
                                     ) : (
                                       <span className="text-slate-400">0</span>
                                     )}
-                                  </td>
-                                )}
-                                {!isSiteSupervisor && (
-                                  <td className="px-3 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
-                                    {remainingQty}
                                   </td>
                                 )}
                               </tr>

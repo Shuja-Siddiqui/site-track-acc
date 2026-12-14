@@ -12,6 +12,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { hideLoader } from "../redux/loaderSlice";
+import { clearSiteName } from "../redux/siteSlice";
+import { useActiveSite } from "@/contexts/active-site-context";
 import { RefreshWithHelp } from "../components/RefreshWithHelp";
 import { joinSocketRooms, matchesDbChange, onDbChange } from "../lib/socketClient";
 import { PAGE_POLL_MS } from "../hooks/useLiveTableUpdates";
@@ -42,6 +44,8 @@ const FALLBACK_PLOT_SIZE_NAMES = [
 
 export const Sites = () => {
   const token = localStorage.getItem("token");
+  const dispatch = useDispatch();
+  const { clearActiveSite } = useActiveSite();
   const [sites, setSites] = useState([]);
   const [isSitesLoading, setIsSitesLoading] = useState(true);
   const [isSitesRefreshing, setIsSitesRefreshing] = useState(false);
@@ -69,7 +73,6 @@ export const Sites = () => {
   });
   const [plotSizeOptions, setPlotSizeOptions] = useState([]);
   const { t } = useTranslation();
-  const dispatch = useDispatch();
   const realtimeRefetchTimeoutRef = useRef(null);
   const pollingIntervalRef = useRef(null);
   const schedulePollingRef = useRef(() => {});
@@ -87,6 +90,11 @@ export const Sites = () => {
     }),
     [plotSizeOptions],
   );
+
+  useEffect(() => {
+    dispatch(clearSiteName());
+    clearActiveSite();
+  }, [dispatch, clearActiveSite]);
 
   const fetchPlotSizes = useCallback(async (force = false) => {
     await plotSizesSession.run({

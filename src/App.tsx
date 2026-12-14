@@ -26,6 +26,7 @@ import Login from "@/pages/login";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { SidebarProvider } from "@/contexts/sidebar-context";
+import { ActiveSiteProvider } from "@/contexts/active-site-context";
 import { AuthProvider } from "@/contexts/auth-context";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 
@@ -279,10 +280,12 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <SidebarProvider>
-            <Toaster />
-            <Router />
-          </SidebarProvider>
+          <ActiveSiteProvider>
+            <SidebarProvider>
+              <Toaster />
+              <Router />
+            </SidebarProvider>
+          </ActiveSiteProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

@@ -1,8 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRealtimeInvalidation } from "@/hooks/use-realtime-invalidation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, getApiUrl } from "@/lib/queryClient";
-import { PurchaseModal } from "@/components/dailybooks/purchase/purchase-modal";
+import {
+  PurchaseModal,
+  type MaterialRequestDispatchPrefill,
+  type PurchaseModalSuccessResult,
+} from "@/components/dailybooks/purchase/purchase-modal";
 import { ClientDispatchReturnModal } from "@/components/dailybooks/purchase/client-dispatch-return-modal";
 import { PayablesTable } from "@/components/dailybooks/purchase/payables-table";
 import { PayableInvoiceViewModal } from "@/components/dailybooks/purchase/payable-invoice-view-modal";
@@ -15,6 +19,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CreditCard, Plus, Truck, Undo2 } from "lucide-react";
+import { useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import {
+  completeRequestFulfillment,
+  getRequestDispatchContext,
+} from "@/site-ops/api/request";
+import { resolveSiteOpsToken } from "@/site-ops/shims/authBridge";
 
 interface Payable {
   id: string;
@@ -71,6 +82,9 @@ const TRANSACTION_REALTIME_KEYS = [["/api/transactions"], ["/api/transactions/st
 export default function DailyBookClientDispatch() {
   useRealtimeInvalidation("transactions", TRANSACTION_REALTIME_KEYS);
   const queryClient = useQueryClient();
+  const [location, setLocation] = useLocation();
+  const { toast } = useToast();
+  const mrBootstrapRef = useRef<string | null>(null);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
@@ -87,10 +101,89 @@ export default function DailyBookClientDispatch() {
   const [selectedReceivableId, setSelectedReceivableId] = useState<string | null>(null);
   const [selectedReceivable, setSelectedReceivable] = useState<any | null>(null);
   const [filters, setFilters] = useState<PayableFilters>({});
+  const [mrPrefill, setMrPrefill] =
+    useState<MaterialRequestDispatchPrefill | null>(null);
+  const [isLinkingFulfillment, setIsLinkingFulfillment] = useState(false);
 
   useEffect(() => {
     setPage(1);
   }, [filters]);
+
+  // Deep-link from ACCOUNT step: ?materialRequestId=&openCreate=1&returnTo=
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const mrId = Number(
+      params.get("materialRequestId") || params.get("mr") || "",
+    );
+    const openCreate =
+      params.get("openCreate") === "1" || params.get("create") === "1";
+    const returnToRaw = params.get("returnTo") || "";
+    const bootstrapKey = `${mrId}:${openCreate}:${returnToRaw}`;
+    if (!Number.isFinite(mrId) || mrId <= 0) {
+      mrBootstrapRef.current = null;
+      return;
+    }
+    if (mrBootstrapRef.current === bootstrapKey) return;
+    mrBootstrapRef.current = bootstrapKey;
+
+    let cancelled = false;
+    (async () => {
+      const token = resolveSiteOpsToken();
+      const ctxRes = await getRequestDispatchContext(mrId, token);
+      if (cancelled) return;
+      const ctx = ctxRes?.data || ctxRes;
+      if (!ctx || ctxRes?.status >= 400) {
+        toast({
+          title: "Material request",
+          description:
+            ctxRes?.message || "Could not load material request for Direct Delivery",
+          variant: "destructive",
+        });
+        return;
+      }
+      const returnTo = returnToRaw
+        ? decodeURIComponent(returnToRaw)
+        : ctx.siteId
+          ? `/site-ops/${ctx.siteId}/materials?requestId=${mrId}&fulfillment=1`
+          : null;
+      setMrPrefill({
+        materialRequestId: mrId,
+        siteId: ctx.siteId ?? null,
+        siteName: ctx.siteName ?? null,
+        accountReceivableId: ctx.accountReceivableId ?? null,
+        productId: ctx.productId ?? null,
+        nominalId: ctx.nominalId ?? null,
+        materialName: ctx.materialName ?? null,
+        matchingProductIds: Array.isArray(ctx.matchingProductIds)
+          ? ctx.matchingProductIds.map(String).filter(Boolean)
+          : ctx.productId
+            ? [String(ctx.productId)]
+            : [],
+        preferredCompanyIds: Array.isArray(ctx.preferredCompanyIds)
+          ? ctx.preferredCompanyIds.map(String).filter(Boolean)
+          : [],
+        qty: ctx.qty ?? null,
+        siteRequestId: ctx.siteRequestId ?? null,
+        returnTo,
+      });
+      if (openCreate) setIsCreateModalOpen(true);
+
+      // Clear query so refresh doesn't re-open; keep page path.
+      params.delete("materialRequestId");
+      params.delete("mr");
+      params.delete("openCreate");
+      params.delete("create");
+      params.delete("returnTo");
+      const next = params.toString();
+      const pathOnly = String(location || "/dailybook/client-dispatch").split("?")[0];
+      setLocation(next ? `${pathOnly}?${next}` : pathOnly, { replace: true } as any);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location, setLocation, toast]);
 
   const { data: transactionsResponse, isLoading: payablesLoading } = useQuery({
     queryKey: ["/api/transactions", "client-dispatch", filters, page, pageSize],
@@ -312,6 +405,84 @@ export default function DailyBookClientDispatch() {
     setSelectedPayableId(null);
   };
 
+  const clearMrPrefill = () => setMrPrefill(null);
+
+  const handlePurchaseSuccess = async (result?: PurchaseModalSuccessResult) => {
+    queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/transactions", "client-dispatch"] });
+
+    const purchaseTxnId = String(result?.purchaseTransaction?.id || "").trim();
+    const saleTxnId = String(result?.saleTransaction?.id || "").trim();
+    const materialRequestId = Number(
+      result?.materialRequestId || mrPrefill?.materialRequestId || 0,
+    );
+    const returnTo = mrPrefill?.returnTo || null;
+
+    if (!materialRequestId || !purchaseTxnId) {
+      clearMrPrefill();
+      return;
+    }
+
+    setIsLinkingFulfillment(true);
+    try {
+      const token = resolveSiteOpsToken();
+      const linkRes = await completeRequestFulfillment(
+        materialRequestId,
+        {
+          transactionId: purchaseTxnId,
+          saleTransactionId: saleTxnId || undefined,
+        },
+        token,
+      );
+      if (linkRes?.status && linkRes.status >= 400) {
+        toast({
+          title: "Delivery saved, link failed",
+          description:
+            linkRes?.message ||
+            "Direct Delivery was created but could not auto-approve the material request.",
+          variant: "destructive",
+        });
+        clearMrPrefill();
+        return;
+      }
+      const releasedQty = linkRes?.data?.releasedQty ?? linkRes?.data?.deliveredQty;
+      toast({
+        title: "Material request updated",
+        description:
+          releasedQty != null
+            ? `Direct Delivery linked — Account + Purchaser approved, released qty ${releasedQty}. Returning…`
+            : "Direct Delivery linked — Account and Purchaser approved. Returning to the request…",
+      });
+      const siteId = Number(mrPrefill?.siteId || 0);
+      const safeReturn =
+        typeof returnTo === "string" &&
+        returnTo.startsWith("/") &&
+        !returnTo.includes("[object")
+          ? returnTo
+          : Number.isFinite(siteId) && siteId > 0 && materialRequestId > 0
+            ? `/site-ops/${siteId}/materials?requestId=${materialRequestId}&fulfillment=1`
+            : null;
+      clearMrPrefill();
+      if (safeReturn) {
+        const sep = safeReturn.includes("?") ? "&" : "?";
+        const target = safeReturn.includes("fulfillment=")
+          ? safeReturn
+          : `${safeReturn}${sep}fulfillment=1`;
+        // Always navigate with a plain string (wouter); never pass an object.
+        setLocation(String(target));
+      }
+    } catch (error: any) {
+      toast({
+        title: "Delivery saved, link failed",
+        description: error?.message || "Could not link Direct Delivery to the request",
+        variant: "destructive",
+      });
+      clearMrPrefill();
+    } finally {
+      setIsLinkingFulfillment(false);
+    }
+  };
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-6 p-4 sm:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between space-y-4 sm:space-y-0">
@@ -323,6 +494,19 @@ export default function DailyBookClientDispatch() {
           <p className="text-muted-foreground">
             Purchase products and send them directly to a client
           </p>
+          {mrPrefill?.materialRequestId ? (
+            <p className="mt-1 text-sm text-amber-800">
+              Linked to material request #
+              {mrPrefill.siteRequestId ?? mrPrefill.materialRequestId}
+              {mrPrefill.siteName ? ` · ${mrPrefill.siteName}` : ""}. Save a
+              delivery to approve Account and return.
+            </p>
+          ) : null}
+          {isLinkingFulfillment ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Linking delivery to material request…
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <Button
@@ -400,7 +584,9 @@ export default function DailyBookClientDispatch() {
       <PurchaseModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
+        onSuccess={handlePurchaseSuccess}
         mode="client-dispatch"
+        materialRequestPrefill={mrPrefill}
       />
 
       <ClientDispatchReturnModal
