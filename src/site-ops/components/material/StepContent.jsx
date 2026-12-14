@@ -16,6 +16,8 @@ import {
   Image as ImageIcon,
   ClipboardList,
   Loader2,
+  Truck,
+  ExternalLink,
 } from "lucide-react";
 import { updateRequest, uploadSanitaryImage } from "../../api/request";
 import { getProductNominalSkus } from "../../api/product";
@@ -48,7 +50,10 @@ import {
   isExtraFullyAllocated,
   sumStageQtyMap,
 } from "../../utils/extraQuantity";
-import { getConstructionStageNamesFromRequest } from "../satgeMaterialComponent/stageMaterialUtils";
+import {
+  getConstructionStageNamesFromRequest,
+  getRequestDistributedMaterialStats,
+} from "../satgeMaterialComponent/stageMaterialUtils";
 
 const STAGE_KEY_MAP = {
   supervisor: "SUPERVISOR",
@@ -93,6 +98,7 @@ const StepContent = ({
   getAllRequests,
   remainingMaterial,
   stageMaterialData = null,
+  openRequestsForRemaining = [],
   rejectHandlerRef,
   approveHandlerRef,
   validateBeforeApproveRef,
@@ -144,6 +150,33 @@ const StepContent = ({
       name: "",
       unit: "",
     };
+  };
+  /** Resolve display name for MR material (inventory SKU or nominal like Bricks). */
+  const getRequestMaterialLabel = () => {
+    const skuName = getProductDetailsById(formData?.productId)?.name;
+    if (skuName) return skuName;
+    const embeddedProduct = formData?.product;
+    if (embeddedProduct?.name && !embeddedProduct?.isNominal) {
+      return embeddedProduct.brand
+        ? `${embeddedProduct.brand} - ${embeddedProduct.name}`
+        : embeddedProduct.name;
+    }
+    const nominalName =
+      formData?.nominal?.name ||
+      formData?.nominal_name ||
+      (embeddedProduct?.isNominal ? embeddedProduct.name : "") ||
+      "";
+    if (nominalName) return nominalName;
+    const nominalId = Number(
+      formData?.nominalId ?? formData?.nominal_id ?? 0,
+    );
+    if (Number.isFinite(nominalId) && nominalId > 0) {
+      const byNominal = products.find(
+        (p) => Number(p?.nominal_id) === nominalId,
+      );
+      if (byNominal?.name) return byNominal.name;
+    }
+    return formData?.material_name || formData?.materialName || "";
   };
   const getDisplayUserName = (dept) => {
     if (dept?.user_name) return dept.user_name;
@@ -616,10 +649,18 @@ const StepContent = ({
     const qaStatus = String(qaDept?.status || "").toLowerCase();
     const accountStatus = String(accountDept?.status || "").toLowerCase();
     const qaCompleted = qaStatus === "approved" || qaStatus === "completed";
+    const hasLinkedDelivery = (
+      Array.isArray(formData?.fulfillments) ? formData.fulfillments : []
+    ).some(
+      (f) =>
+        String(f?.status || "posted").toLowerCase() === "posted" ||
+        Boolean(f?.transactionId || f?.transaction_id),
+    );
     const purchaserCompleted =
-      isSanitaryRequestMaterial
-        ? purchaserDept?.status?.toLowerCase() === "approved"
-        : formData?.released_qty > 0;
+      purchaserDept?.status?.toLowerCase() === "approved" ||
+      purchaserDept?.status?.toLowerCase() === "completed" ||
+      hasLinkedDelivery ||
+      (!isSanitaryRequestMaterial && Number(formData?.released_qty) > 0);
     const accountCompleted =
       accountStatus === "approved" || accountStatus === "completed";
     const receivingStatus = String(receivingDept?.status || "").toLowerCase();
@@ -803,41 +844,65 @@ const StepContent = ({
     const isRejectingUpdate = activeStepStatus === "rejected";
 
     // Remaining-qty check is only for approve/save — never block Reject.
-    // Compare demand vs FIFO-allocated Actual for this request.
+    // Pool = stage remaining minus OTHER open requests (this request still fits in its own share).
     const requestQty = Number(updatedFormData?.qty ?? 0);
-    const availableForThisRequest = Number(
-      remainingMaterial?.qty ??
-        remainingMaterial?.quantity ??
-        remainingMaterial?.remaining_material ??
-        0,
-    );
+    const resolveAvailablePool = () => {
+      const productId = String(
+        updatedFormData?.productId ||
+          updatedFormData?.product?.id ||
+          formData?.productId ||
+          formData?.product?.id ||
+          "",
+      ).trim();
+      const stages = getConstructionStageNamesFromRequest(
+        updatedFormData || formData,
+      );
+      if (stageMaterialData && productId && stages.length > 0) {
+        const liveStats = getRequestDistributedMaterialStats({
+          stageMaterialData,
+          stageNames: stages,
+          productId,
+          nominalId:
+            updatedFormData?.nominalId ??
+            updatedFormData?.nominal_id ??
+            formData?.nominalId ??
+            formData?.nominal_id ??
+            null,
+          currentRequest: updatedFormData || formData,
+          siblingRequests: openRequestsForRemaining || [],
+        });
+        if (liveStats && Number.isFinite(Number(liveStats.available_pool))) {
+          return Number(liveStats.available_pool);
+        }
+      }
+
+      if (remainingMaterial && typeof remainingMaterial === "object") {
+        if (Number.isFinite(Number(remainingMaterial.available_pool))) {
+          return Number(remainingMaterial.available_pool);
+        }
+        // Reconstruct pool before this request's FIFO share.
+        const after = Number(remainingMaterial.remaining_material);
+        const allocated = Number(
+          remainingMaterial.qty ?? remainingMaterial.quantity,
+        );
+        if (Number.isFinite(after) && Number.isFinite(allocated)) {
+          return after + allocated;
+        }
+        if (Number.isFinite(after)) return after;
+      }
+      return null;
+    };
+    const availableForThisRequest = resolveAvailablePool();
     if (
       [1, 2].includes(activeStep) &&
       !isRejectingUpdate &&
+      Number.isFinite(requestQty) &&
+      availableForThisRequest != null &&
       requestQty > availableForThisRequest &&
       String(qaCheck || "").toLowerCase() === "approved"
     ) {
       stopLoading();
       toast.warning("Request quantity is greater than remaining quantity", {
-        position: "top-right",
-        autoClose: 5000,
-        hideProgressBar: false,
-        closeOnClick: false,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-        theme: "colored",
-        transition: Bounce,
-      });
-      return false;
-    }
-    if (
-      [1, 2].includes(activeStep) &&
-      !isRejectingUpdate &&
-      remainingMaterial === undefined
-    ) {
-      stopLoading();
-      toast.warning("Material quantity is zero add the material and quantity", {
         position: "top-right",
         autoClose: 5000,
         hideProgressBar: false,
@@ -2241,6 +2306,26 @@ const StepContent = ({
                     <>
                       {/* Specification Metrics */}
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="flex items-start space-x-3 rounded-xl border border-[var(--theme-color)]/25 bg-[var(--theme-color)]/10 p-3 shadow-sm sm:col-span-2">
+                          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--theme-color)] text-white shadow-sm">
+                            <Package className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-[var(--theme-color)]">
+                              Material
+                            </div>
+                            <div className="mt-0.5 text-base font-extrabold text-slate-900">
+                              {getRequestMaterialLabel() || "—"}
+                            </div>
+                            {formData?.nominalId || formData?.nominal_id ? (
+                              <div className="mt-0.5 text-[10px] font-medium text-slate-500">
+                                Nominal request
+                                {productUnit ? ` · ${productUnit}` : ""}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+
                         <div className="flex items-start space-x-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
                           <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-color)]/20 bg-[var(--theme-color)]/10 text-[var(--theme-color)]">
                             <Calendar className="h-4 w-4" />
@@ -2331,9 +2416,9 @@ const StepContent = ({
                               Signed
                             </span>
                           </div>
-                          {getProductDetailsById(formData?.productId)?.name ? (
+                          {getRequestMaterialLabel() ? (
                             <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm">
-                              {getProductDetailsById(formData?.productId).name}
+                              {getRequestMaterialLabel()}
                             </span>
                           ) : null}
                         </div>
@@ -2790,6 +2875,190 @@ const StepContent = ({
                       </div>
                     ) : null}
                   </div>
+
+                  {/* Direct Delivery fulfillment */}
+                  {(() => {
+                    const fulfillments = Array.isArray(formData?.fulfillments)
+                      ? formData.fulfillments
+                      : [];
+                    const hasLinkedDelivery = fulfillments.some(
+                      (f) =>
+                        String(f?.status || "posted").toLowerCase() ===
+                          "posted" ||
+                        Boolean(f?.transactionId || f?.transaction_id),
+                    );
+                    const requestId = Number(formData?.id || 0);
+                    const siteId = Number(
+                      formData?.siteId ||
+                        formData?.site_id ||
+                        formData?.site?.id ||
+                        0,
+                    );
+                    const returnPath =
+                      Number.isFinite(siteId) && siteId > 0 && requestId > 0
+                        ? `/site-ops/${siteId}/materials?requestId=${requestId}&fulfillment=1`
+                        : "";
+                    const createHref =
+                      requestId > 0
+                        ? `/dailybook/client-dispatch?materialRequestId=${requestId}&openCreate=1${
+                            returnPath
+                              ? `&returnTo=${encodeURIComponent(returnPath)}`
+                              : ""
+                          }`
+                        : "/dailybook/client-dispatch";
+                    const openListHref = "/dailybook/client-dispatch";
+                    const accountPending =
+                      String(accountDept?.status || "").toLowerCase() !==
+                        "approved" &&
+                      String(accountDept?.status || "").toLowerCase() !==
+                        "rejected";
+                    const siteArId =
+                      formData?.site?.account_receivable_id ||
+                      formData?.site?.accountReceivableId ||
+                      null;
+                    const deliveryActionsLocked = hasLinkedDelivery;
+
+                    return (
+                      <div
+                        className={`rounded-xl border p-3 shadow-sm ${
+                          deliveryActionsLocked
+                            ? "border-emerald-200/80 bg-emerald-50/70"
+                            : "border-sky-200/80 bg-sky-50/70"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div
+                              className={`flex items-center gap-1.5 text-xs font-bold ${
+                                deliveryActionsLocked
+                                  ? "text-emerald-900"
+                                  : "text-sky-900"
+                              }`}
+                            >
+                              <Truck className="h-3.5 w-3.5 shrink-0" />
+                              Direct Delivery
+                              {deliveryActionsLocked ? (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                  Completed
+                                </span>
+                              ) : null}
+                            </div>
+                            <p
+                              className={`mt-0.5 text-[11px] ${
+                                deliveryActionsLocked
+                                  ? "text-emerald-800/80"
+                                  : "text-sky-800/80"
+                              }`}
+                            >
+                              Material:{" "}
+                              <span
+                                className={`font-semibold ${
+                                  deliveryActionsLocked
+                                    ? "text-emerald-950"
+                                    : "text-sky-950"
+                                }`}
+                              >
+                                {getRequestMaterialLabel() || "—"}
+                              </span>
+                              {formData?.qty != null
+                                ? ` · qty ${formData.qty}`
+                                : ""}
+                              {deliveryActionsLocked
+                                ? ". Delivery already linked — create/open are disabled."
+                                : ". Create a Direct Delivery; after save you return here and Account + Purchaser are approved."}
+                            </p>
+                            {!siteArId && !deliveryActionsLocked ? (
+                              <p className="mt-1 text-[11px] font-medium text-amber-700">
+                                This site has no linked client (AR). Link an
+                                Account Receivable on the site before dispatch.
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deliveryActionsLocked}
+                              onClick={() => {
+                                if (deliveryActionsLocked) return;
+                                navigate(openListHref);
+                              }}
+                              title={
+                                deliveryActionsLocked
+                                  ? "Direct Delivery already linked for this request"
+                                  : "Open Direct Delivery list"
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:hover:bg-slate-100"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              Open Direct Delivery
+                            </button>
+                            {![
+                              "approved",
+                              "rejected",
+                              "cancel",
+                              "cancelled",
+                            ].includes(
+                              String(formData?.status || "").toLowerCase(),
+                            ) &&
+                            (canEditStep() || accountPending) ? (
+                              <button
+                                type="button"
+                                disabled={deliveryActionsLocked}
+                                onClick={() => {
+                                  if (deliveryActionsLocked) return;
+                                  navigate(createHref);
+                                }}
+                                title={
+                                  deliveryActionsLocked
+                                    ? "Direct Delivery already linked for this request"
+                                    : "Create Direct Delivery"
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:bg-slate-300"
+                              >
+                                <Truck className="h-3 w-3" />
+                                Create Direct Delivery
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {fulfillments.length > 0 ? (
+                          <ul className="mt-2 space-y-1.5 border-t border-sky-200/70 pt-2">
+                            {fulfillments.map((f) => {
+                              const invoice =
+                                f?.transaction?.purchase_invoice_number ||
+                                f?.transaction?.txn_uid ||
+                                f?.transaction_id ||
+                                f?.transactionId ||
+                                "—";
+                              const amount = f?.transaction?.total_amount;
+                              return (
+                                <li
+                                  key={f.id || invoice}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <span className="font-semibold text-slate-800">
+                                    {invoice}
+                                    {amount != null ? (
+                                      <span className="ml-1.5 font-medium text-slate-500">
+                                        · {amount}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium capitalize text-emerald-700">
+                                    {f.status || "posted"}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <p className="mt-2 text-[11px] text-sky-700/70">
+                            No Direct Delivery linked yet.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Workflow Action Bar */}
                   <div className="flex flex-col gap-3 border-t border-slate-200/70 pt-3 sm:flex-row sm:items-center sm:justify-between">

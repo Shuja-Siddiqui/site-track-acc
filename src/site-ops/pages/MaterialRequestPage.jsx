@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   createRequest,
   getRequestById,
+  getRequestBySiteId,
   getRequestsByStage,
   uploadSanitaryImage,
 } from "../api/request";
@@ -147,6 +148,8 @@ export const MaterialRequestPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [materials, setMaterials] = useState();
+  // Full open-request list for remaining FIFO (not limited to current table page).
+  const [openRequestsForRemaining, setOpenRequestsForRemaining] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -174,6 +177,7 @@ export const MaterialRequestPage = () => {
   const [sanitaryImagePreview, setSanitaryImagePreview] = useState("");
   const [overRemainingModal, setOverRemainingModal] = useState(null);
   const handledNotificationRequestIdRef = useRef(null);
+  const handledFulfillmentToastRef = useRef(false);
   const isSubmittingRef = useRef(false);
   const resetPollingRef = useRef(null);
   const selectedViewRequestRef = useRef(null);
@@ -248,6 +252,7 @@ export const MaterialRequestPage = () => {
     if (!statsProductId || !selectedStageNames.length) return null;
     const draftRequest = {
       productId: statsProductId,
+      nominalId: formData.nominalId || null,
       qty: formData.qty,
       stageWiseQty: isMultiStageSelect
         ? selectedStageNames.reduce((acc, stageName) => {
@@ -262,8 +267,9 @@ export const MaterialRequestPage = () => {
       stageMaterialData,
       stageNames: selectedStageNames,
       productId: statsProductId,
+      nominalId: formData.nominalId || null,
       currentRequest: draftRequest,
-      siblingRequests: materials || [],
+      siblingRequests: openRequestsForRemaining,
     });
   }, [
     stageMaterialData,
@@ -273,7 +279,7 @@ export const MaterialRequestPage = () => {
     formData.qty,
     isMultiStageSelect,
     stageWiseQty,
-    materials,
+    openRequestsForRemaining,
     stageProducts,
   ]);
   const selectedProduct =
@@ -494,6 +500,38 @@ export const MaterialRequestPage = () => {
     }
   };
 
+  const isOpenRequestStatus = (status) => {
+    const normalized = String(status || "")
+      .toLowerCase()
+      .trim()
+      .replace(/[\s-]+/g, "_");
+    return normalized === "pending" || normalized === "in_progress";
+  };
+
+  const loadOpenRequestsForRemaining = async () => {
+    if (!resolvedSiteId || !token) {
+      setOpenRequestsForRemaining([]);
+      return;
+    }
+    try {
+      const res = await getRequestBySiteId(resolvedSiteId, token, {
+        summary: 1,
+        limit: 200,
+      });
+      if (res?.status !== 200) return;
+      const rows = Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.data?.items)
+          ? res.data.items
+          : [];
+      setOpenRequestsForRemaining(
+        rows.filter((req) => isOpenRequestStatus(req?.status)),
+      );
+    } catch (error) {
+      console.error("Failed to load open requests for remaining:", error);
+    }
+  };
+
   const getAllRequests = async (options = {}) => {
     const { silent = false, overrides = {}, force = false } = options;
     if (!resolvedSiteId) return;
@@ -605,7 +643,10 @@ export const MaterialRequestPage = () => {
     // Silent/realtime: always refresh list (+ open modal via getAllRequests).
     // Also refresh stage inventory when the view modal is open so Remaining Material stays live.
     if (options?.silent) {
-      const tasks = [getAllRequests({ ...options, silent: true })];
+      const tasks = [
+        getAllRequests({ ...options, silent: true }),
+        loadOpenRequestsForRemaining(),
+      ];
       if (isRequestViewRef.current) {
         tasks.push(fetchStageMaterial({ silent: true }));
       }
@@ -616,6 +657,7 @@ export const MaterialRequestPage = () => {
       getAllRequests(options),
       fetchStageMaterial(options),
       fetchTotalMaterial(options),
+      loadOpenRequestsForRemaining(),
     ]);
   };
 
@@ -627,6 +669,7 @@ export const MaterialRequestPage = () => {
       getAllRequests({ silent: true, force: true }),
       fetchStageMaterial({ silent: true }),
       fetchTotalMaterial({ silent: true }),
+      loadOpenRequestsForRemaining(),
     ]);
   };
 
@@ -688,6 +731,7 @@ export const MaterialRequestPage = () => {
     if (!resolvedSiteId) return;
     fetchStageMaterial();
     fetchTotalMaterial();
+    loadOpenRequestsForRemaining();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedSiteId, stage_Name]);
 
@@ -879,11 +923,10 @@ export const MaterialRequestPage = () => {
       }
 
       // Block create when requested qty exceeds remaining stock — offer admin issue.
+      // Compare against available_pool (stage remaining minus other open requests).
       if (!isSanitarySelected && createFormMaterialStats) {
         const remainingAvailable = Number(
-          createFormMaterialStats?.available_pool ??
-            createFormMaterialStats?.remaining_material ??
-            0,
+          createFormMaterialStats?.available_pool ?? 0,
         );
         const requestedQty = Number(
           basePayload?.qty ??
@@ -897,17 +940,18 @@ export const MaterialRequestPage = () => {
         );
         const stageOver = (createFormMaterialStats?.byStage || []).find(
           (row) => {
-            const stageDemand = Number(
-              basePayload?.stageWiseQty?.[row.stageName] ?? 0,
-            );
-            const stageRemaining = Number(
-              row.available_pool ?? row.remaining_material ?? 0,
-            );
+            const stageKey = String(row.stageName || "").toUpperCase();
+            const stageDemandEntry = Object.entries(
+              basePayload?.stageWiseQty || {},
+            ).find(([key]) => String(key).toUpperCase() === stageKey);
+            const stageDemand = Number(stageDemandEntry?.[1] ?? 0);
+            const stageRemaining = Number(row.available_pool ?? 0);
             return stageDemand > stageRemaining;
           },
         );
         if (
           (Number.isFinite(requestedQty) &&
+            Number.isFinite(remainingAvailable) &&
             requestedQty > remainingAvailable) ||
           stageOver
         ) {
@@ -945,6 +989,7 @@ export const MaterialRequestPage = () => {
         flashTableUpdating(320);
         invalidateDataCaches(CACHE_NS.MATERIAL_REQUESTS, CACHE_NS.HOME_REQUESTS);
         getAllRequests({ silent: true, force: true, overrides: { page: 1 } });
+        loadOpenRequestsForRemaining();
         setCurrentPage(1);
         // Fire-and-forget so UI doesn't wait for notifications.
         const actor = user?.data?.user;
@@ -1167,12 +1212,36 @@ export const MaterialRequestPage = () => {
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
+    const fulfillmentFlag = searchParams.get("fulfillment");
     const requestIdFromQuery = Number(searchParams.get("requestId"));
+    let shouldReplaceSearch = false;
+
+    if (fulfillmentFlag === "1" && !handledFulfillmentToastRef.current) {
+      handledFulfillmentToastRef.current = true;
+      toast.success(
+        "Direct Delivery linked — Account + Purchaser approved; released qty filled from delivery.",
+      );
+      searchParams.delete("fulfillment");
+      shouldReplaceSearch = true;
+    } else if (fulfillmentFlag !== "1") {
+      handledFulfillmentToastRef.current = false;
+    }
+
+    const replaceSearch = (params) => {
+      const nextSearch = params.toString();
+      const path = String(location.pathname || "");
+      navigate(nextSearch ? `${path}?${nextSearch}` : path, { replace: true });
+    };
+
     if (!Number.isFinite(requestIdFromQuery) || requestIdFromQuery <= 0) {
       handledNotificationRequestIdRef.current = null;
+      if (shouldReplaceSearch) replaceSearch(searchParams);
       return;
     }
-    if (handledNotificationRequestIdRef.current === requestIdFromQuery) return;
+    if (handledNotificationRequestIdRef.current === requestIdFromQuery) {
+      if (shouldReplaceSearch) replaceSearch(searchParams);
+      return;
+    }
 
     handledNotificationRequestIdRef.current = requestIdFromQuery;
 
@@ -1191,14 +1260,7 @@ export const MaterialRequestPage = () => {
     }
 
     searchParams.delete("requestId");
-    const nextSearch = searchParams.toString();
-    navigate(
-      {
-        pathname: location.pathname,
-        search: nextSearch ? `?${nextSearch}` : "",
-      },
-      { replace: true },
-    );
+    replaceSearch(searchParams);
   }, [location.pathname, location.search, materials, navigate]);
 
   const handelCloseModal = () => {
@@ -1261,8 +1323,12 @@ export const MaterialRequestPage = () => {
         stageMaterialData,
         stageNames: constructionStages,
         productId,
+        nominalId:
+          selectedViewRequest?.nominalId ??
+          selectedViewRequest?.nominal_id ??
+          null,
         currentRequest: selectedViewRequest,
-        siblingRequests: materials || [],
+        siblingRequests: openRequestsForRemaining,
       });
       if (stageStats) {
         setRemainingMaterial(stageStats);
@@ -1310,7 +1376,7 @@ export const MaterialRequestPage = () => {
     selectedViewRequest,
     totalMaterialSourceRows,
     stageMaterialData,
-    materials,
+    openRequestsForRemaining,
     stage_Name,
   ]);
 
@@ -1981,17 +2047,28 @@ export const MaterialRequestPage = () => {
                         actualMaterial={
                           isSupervisorRole
                             ? null
-                            : createFormMaterialStats?.qty ?? null
+                            : createFormMaterialStats?.stage_actual_total ??
+                              null
                         }
                         remainingMaterial={
-                          createFormMaterialStats?.available_pool ??
-                          createFormMaterialStats?.remaining_material ??
-                          null
+                          createFormMaterialStats?.available_pool ?? null
                         }
                         stageMaterialStats={
                           isSupervisorRole
                             ? []
-                            : createFormMaterialStats?.byStage || []
+                            : (createFormMaterialStats?.byStage || []).map(
+                                (row) => ({
+                                  ...row,
+                                  qty:
+                                    row.stage_actual_total ??
+                                    row.qty ??
+                                    0,
+                                  remaining_material:
+                                    row.available_pool ??
+                                    row.remaining_material ??
+                                    0,
+                                }),
+                              )
                         }
                       />
                     </div>
@@ -2443,6 +2520,7 @@ export const MaterialRequestPage = () => {
                 getAllRequests={refreshAfterRequestUpdate}
                 remainingMaterial={remainingMaterial}
                 stageMaterialData={stageMaterialData}
+                openRequestsForRemaining={openRequestsForRemaining}
                 isContentLoading={isViewRequestLoading}
               />
             </div>

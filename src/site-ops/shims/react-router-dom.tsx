@@ -50,16 +50,30 @@ export function Outlet() {
   return <>{useContext(OutletContext)}</>;
 }
 
+function resolveNavigateTarget(to: unknown): string {
+  if (typeof to === "string") return to;
+  if (to && typeof to === "object") {
+    const obj = to as { pathname?: string; search?: string; hash?: string };
+    const pathname = String(obj.pathname || "");
+    let search = String(obj.search || "");
+    if (search && !search.startsWith("?")) search = `?${search}`;
+    const hash = String(obj.hash || "");
+    return `${pathname}${search}${hash}`;
+  }
+  return String(to ?? "");
+}
+
 export function useNavigate() {
   const [, setLocation] = useWouterLocation();
 
-  return (to: string | number, options: NavigateOptions = {}) => {
+  return (to: string | number | Record<string, unknown>, options: NavigateOptions = {}) => {
     if (typeof to === "number") {
       window.history.go(to);
       return;
     }
 
-    const [pathOnly, query = ""] = String(to).split("?");
+    const resolved = resolveNavigateTarget(to);
+    const [pathOnly, query = ""] = resolved.split("?");
     const target = query ? `${pathOnly}?${query}` : pathOnly;
     pendingNavState = options.state ?? null;
 

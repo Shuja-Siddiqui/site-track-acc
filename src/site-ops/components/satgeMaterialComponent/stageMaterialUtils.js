@@ -105,16 +105,45 @@ export const getRequestableStageNames = (stageMaterialData) => {
   );
 };
 
+const parseStageWiseQty = (value) => {
+  if (!value) return null;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof value === "object" && !Array.isArray(value)) return value;
+  return null;
+};
+
 /** Construction stage keys from a material request (stageWiseQty), not workflow stageName. */
 export const getConstructionStageNamesFromRequest = (request) => {
-  if (
-    request?.stageWiseQty &&
-    typeof request.stageWiseQty === "object" &&
-    Object.keys(request.stageWiseQty).length > 0
-  ) {
-    return Object.keys(request.stageWiseQty).filter(Boolean);
+  const stageWise =
+    parseStageWiseQty(request?.stageWiseQty) ||
+    parseStageWiseQty(request?.stage_wise_qty);
+  if (stageWise && Object.keys(stageWise).length > 0) {
+    return Object.keys(stageWise).filter(Boolean);
   }
   return [];
+};
+
+export const getRequestProductId = (request) =>
+  String(
+    request?.productId ??
+      request?.product_id ??
+      request?.product?.id ??
+      "",
+  ).trim();
+
+export const getRequestNominalId = (request) => {
+  const raw = request?.nominalId ?? request?.nominal_id;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
 };
 
 const findStageSection = (stageMaterialData, stageName) => {
@@ -159,6 +188,13 @@ export const getStageProductMaterialStats = (
     const itemRemaining = toQty(
       item.remaining_material ?? Math.max(itemQty - used, 0),
     );
+    const itemReserved = Math.min(
+      Math.max(toQty(item.reserved_qty), 0),
+      itemRemaining,
+    );
+    const itemAvailable = toQty(
+      item.available_pool ?? Math.max(itemRemaining - itemReserved, 0),
+    );
     qty += itemQty;
     remaining += itemRemaining;
     byStage.push({
@@ -166,16 +202,26 @@ export const getStageProductMaterialStats = (
       qty: itemQty,
       quantity: itemQty,
       remaining_material: itemRemaining,
+      reserved_qty: itemReserved,
+      available_pool: itemAvailable,
     });
   });
 
   if (!byStage.length) return null;
+
+  const reserved = byStage.reduce((sum, row) => sum + toQty(row.reserved_qty), 0);
+  const availablePool = byStage.reduce(
+    (sum, row) => sum + toQty(row.available_pool ?? row.remaining_material),
+    0,
+  );
 
   return {
     productId: pid,
     qty,
     quantity: qty,
     remaining_material: remaining,
+    reserved_qty: reserved,
+    available_pool: availablePool,
     byStage,
   };
 };
@@ -202,31 +248,33 @@ const requestOverlapsStages = (request, stageNames) => {
   );
   if (!targets.size) return true;
   const requestStages = getConstructionStageNamesFromRequest(request);
-  if (!requestStages.length) return false;
+  // Legacy / missing stageWiseQty: still reserve against the selected stages.
+  if (!requestStages.length) return true;
   return requestStages.some((name) => targets.has(String(name).toUpperCase()));
+};
+
+const requestMatchesProduct = (request, productId, nominalId = null) => {
+  const pid = String(productId ?? "").trim();
+  const reqPid = getRequestProductId(request);
+  if (pid && reqPid && reqPid === pid) return true;
+  const nid = Number(nominalId);
+  const reqNid = getRequestNominalId(request);
+  if (Number.isFinite(nid) && nid > 0 && reqNid === nid) return true;
+  return false;
 };
 
 const getRequestQtyForStage = (request, stageName) => {
   const stageWise =
-    request?.stageWiseQty && typeof request.stageWiseQty === "object"
-      ? request.stageWiseQty
-      : request?.stage_wise_qty && typeof request.stage_wise_qty === "object"
-        ? request.stage_wise_qty
-        : null;
+    parseStageWiseQty(request?.stageWiseQty) ||
+    parseStageWiseQty(request?.stage_wise_qty);
   if (stageWise) {
     const target = String(stageName || "").toUpperCase();
     const matched = Object.entries(stageWise).find(
       ([key]) => String(key).toUpperCase() === target,
     );
     if (matched) return toQty(matched[1]);
+    // Explicit stage map without this stage → no demand here.
     return 0;
-  }
-  const stages = getConstructionStageNamesFromRequest(request);
-  if (
-    stages.length === 1 &&
-    String(stages[0]).toUpperCase() === String(stageName || "").toUpperCase()
-  ) {
-    return toQty(request?.qty);
   }
   return toQty(request?.qty);
 };
@@ -266,6 +314,7 @@ export const getRequestDistributedMaterialStats = ({
   productId,
   currentRequest = null,
   siblingRequests = [],
+  nominalId = null,
 }) => {
   const base = getStageProductMaterialStats(
     stageMaterialData,
@@ -277,10 +326,13 @@ export const getRequestDistributedMaterialStats = ({
   const names = (Array.isArray(stageNames) ? stageNames : []).filter(Boolean);
   const pid = String(productId ?? "").trim();
   const currentId = Number(currentRequest?.id || 0);
+  const currentNominalId =
+    getRequestNominalId(currentRequest) ||
+    (Number(nominalId) > 0 ? Number(nominalId) : null);
 
   const demandRequests = sortRequestsByCreatedAt(
     (Array.isArray(siblingRequests) ? siblingRequests : []).filter((req) => {
-      if (String(req?.productId ?? "").trim() !== pid) return false;
+      if (!requestMatchesProduct(req, pid, currentNominalId)) return false;
       if (isRejectedRequestStatus(req?.status)) return false;
       // Fully delivered/approved already reflected in Delivered QTY / remaining.
       if (isFullyDoneRequestStatus(req?.status)) return false;

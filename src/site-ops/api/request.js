@@ -208,3 +208,44 @@ export const getRequestsByStage = async (data, token, axiosConfig = {}) => {
   }
 };
 
+export const getRequestFulfillments = async (id, token) => {
+  try {
+    const res = await axios.get(`${BASE_URL}/request/${id}/fulfillments`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res?.data;
+  } catch (err) {
+    return err?.response?.data || err;
+  }
+};
+
+export const getRequestDispatchContext = async (id, token) => {
+  try {
+    const res = await axios.get(`${BASE_URL}/request/${id}/dispatch-context`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res?.data;
+  } catch (err) {
+    return err?.response?.data || err;
+  }
+};
+
+/** Link a Direct Delivery purchase to this MR and auto-approve ACCOUNT. */
+export const completeRequestFulfillment = async (id, data, token) => {
+  try {
+    const res = await axios.post(
+      `${BASE_URL}/request/${id}/fulfillments/complete`,
+      data,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    return res?.data;
+  } catch (err) {
+    return (
+      err?.response?.data || {
+        status: err?.response?.status || 500,
+        message: err?.message || "Failed to link Direct Delivery",
+      }
+    );
+  }
+};
+

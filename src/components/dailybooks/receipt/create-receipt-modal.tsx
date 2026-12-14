@@ -29,6 +29,7 @@ import { MODE_OF_PAYMENT_OPTIONS } from "@/types/transactions";
 import { useAuth } from "@/contexts/auth-context";
 import { Loader2, DollarSign, Check, ChevronsUpDown, Building2, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 
 interface CreateReceiptModalProps {
   isOpen: boolean;
@@ -633,23 +634,10 @@ export function CreateReceiptModal({ isOpen, onClose, onSuccess }: CreateReceipt
                     </PopoverContent>
                   </Popover>
                   {selectedEntity && (
-                    <p className="text-xs text-muted-foreground">
-                      Balance:{" "}
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          selectionType === "client"
-                            ? selectedEntityBalance > 0
-                              ? "text-orange-600"
-                              : "text-green-600"
-                            : selectedEntityBalance < 0
-                              ? "text-orange-600"
-                              : "text-green-600"
-                        )}
-                      >
-                        {formatCurrency(selectedEntityBalance)}
-                      </span>
-                    </p>
+                    <PartyBalanceCaption
+                      kind={selectionType === "vendor" ? "ap" : "ar"}
+                      balance={selectedEntityBalance}
+                    />
                   )}
                   <FormMessage />
                 </FormItem>

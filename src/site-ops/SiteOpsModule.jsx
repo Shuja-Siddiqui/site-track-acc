@@ -11,6 +11,7 @@ import { setupAxiosAuth } from "./api/axiosSetup";
 import { TOAST_POSITION } from "./shims/toast";
 import { getAllProduct } from "./api/product";
 import { setProductList } from "./redux/productSlice";
+import { SyncActiveSite } from "./components/SyncActiveSite";
 
 import { Sites } from "./pages/Sites";
 import { SitiesPage } from "./pages/SitiesPage";
@@ -82,6 +83,7 @@ export function SiteOpsProviders({ children, user = null }) {
   return (
     <Provider store={siteOpsStore}>
       <SiteOpsProductBootstrap />
+      <SyncActiveSite />
       {children}
       <ToastContainer
         position={TOAST_POSITION}

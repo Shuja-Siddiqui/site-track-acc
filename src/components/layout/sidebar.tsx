@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import {
   Gavel,
@@ -29,10 +29,15 @@ import {
   HardHat,
   MapPin,
   Layers,
+  BarChart3,
+  Upload,
+  UnfoldVertical,
 } from "lucide-react";
 import { useSidebarContext } from "@/contexts/sidebar-context";
+import { useActiveSite } from "@/contexts/active-site-context";
 import { useAuth } from "@/contexts/auth-context";
 import { canAccessNav, type NavKey } from "@/lib/role-access";
+import { siteOpsPath } from "@/site-ops/constants/routes";
 import { SHOW_MIGRATION_BALANCES_PAGE } from "@/pages/admin-migration-balances";
 
 const navigation: Array<{ name: string; href: string; icon: any; navKey: NavKey }> = [
@@ -52,10 +57,43 @@ export function Sidebar() {
   const [isDailyBooksOpen, setIsDailyBooksOpen] = useState(false);
   const [isAccountReportsOpen, setIsAccountReportsOpen] = useState(false);
   const [isSiteOpsOpen, setIsSiteOpsOpen] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(true);
   const { isMobileOpen, setIsMobileOpen } = useSidebarContext();
+  const { activeSite, clearActiveSite } = useActiveSite();
   const { user, logout } = useAuth();
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchEnd, setTouchEnd] = useState<number | null>(null);
+
+  const routeSiteMatch = useMemo(
+    () => String(location || "").match(/^\/site-ops\/(\d+)(?:\/(.*))?$/),
+    [location],
+  );
+  const routeSiteId = routeSiteMatch ? Number(routeSiteMatch[1]) : null;
+  const scopedSiteId =
+    Number.isFinite(routeSiteId as number) && (routeSiteId as number) > 0
+      ? (routeSiteId as number)
+      : activeSite?.id || null;
+  const scopedSiteName =
+    activeSite?.id === scopedSiteId && activeSite?.name
+      ? activeSite.name
+      : scopedSiteId
+        ? `Site #${scopedSiteId}`
+        : "";
+  const showSiteScope =
+    Boolean(scopedSiteId) && canAccessNav(user?.role, "site-ops-sites");
+  const isSiteOverviewActive =
+    Boolean(scopedSiteId) &&
+    location === siteOpsPath.site(scopedSiteId as number);
+  const isMaterialsActive =
+    Boolean(scopedSiteId) &&
+    location.startsWith(siteOpsPath.materials(scopedSiteId as number));
+  const isUploadActive =
+    Boolean(scopedSiteId) &&
+    location.startsWith(siteOpsPath.uploadFile(scopedSiteId as number));
+  // Match old ST: admin / qa / director can upload material data.
+  const canUploadMaterialData = ["admin", "qa", "director"].includes(
+    String(user?.role || "").toLowerCase(),
+  );
 
   const getDailyBooksSubmenu = () => {
     const allItems: Array<{ name: string; href: string; navKey: NavKey }> = [
@@ -102,7 +140,16 @@ export function Sidebar() {
     if (isSiteOpsActive) {
       setIsSiteOpsOpen(true);
     }
-  }, [isDailyBooksActive, isAccountReportsActive, isSiteOpsActive]);
+    if (isMaterialsActive || isUploadActive) {
+      setMaterialsOpen(true);
+    }
+  }, [
+    isDailyBooksActive,
+    isAccountReportsActive,
+    isSiteOpsActive,
+    isMaterialsActive,
+    isUploadActive,
+  ]);
 
   useEffect(() => {
     setIsMobileOpen(false);
@@ -221,7 +268,7 @@ export function Sidebar() {
               );
             })}
 
-            {/* Site Tracking — construction sites island */}
+            {/* Site Tracking — portfolio + old-ST SITE SCOPE quick links */}
             {siteOpsSubmenu.length > 0 && (
               <li>
                 <button
@@ -251,11 +298,19 @@ export function Sidebar() {
                       const isSubActive =
                         subItem.href === "/site-ops"
                           ? location === "/site-ops"
-                          : location === subItem.href || location.startsWith(`${subItem.href}/`);
+                          : location === subItem.href ||
+                            location.startsWith(`${subItem.href}/`);
                       const Icon = subItem.icon;
                       return (
                         <li key={subItem.name}>
-                          <Link href={subItem.href}>
+                          <Link
+                            href={subItem.href}
+                            onClick={() => {
+                              if (subItem.href === "/site-ops") {
+                                clearActiveSite();
+                              }
+                            }}
+                          >
                             <button
                               className={cn(
                                 "w-full flex items-center space-x-2 px-3 py-2 rounded-lg text-sm transition-colors hover:bg-accent",
@@ -270,6 +325,105 @@ export function Sidebar() {
                         </li>
                       );
                     })}
+
+                    {showSiteScope && scopedSiteId ? (
+                      <li className="pt-2">
+                        <div className="mb-1.5 rounded-lg border border-border/70 bg-muted/40 p-2">
+                          <div className="mb-1 flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              Active Context
+                            </span>
+                            <Link href={siteOpsPath.list} onClick={() => clearActiveSite()}>
+                              <button
+                                type="button"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                                title="Switch site"
+                              >
+                                <UnfoldVertical className="h-3.5 w-3.5" />
+                              </button>
+                            </Link>
+                          </div>
+                          <p className="truncate text-xs font-semibold text-foreground">
+                            {scopedSiteName}
+                          </p>
+                        </div>
+
+                        <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Site Scope
+                        </p>
+                        <div className="space-y-0.5 rounded-lg border border-border/60 bg-muted/30 p-1">
+                          <Link href={siteOpsPath.site(scopedSiteId)}>
+                            <button
+                              type="button"
+                              className={cn(
+                                "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent",
+                                isSiteOverviewActive &&
+                                  "bg-accent text-accent-foreground font-medium",
+                              )}
+                            >
+                              <BarChart3 className="h-4 w-4 flex-shrink-0" />
+                              <span className="truncate">Site Overview</span>
+                            </button>
+                          </Link>
+
+                          <button
+                            type="button"
+                            className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            onClick={() => setMaterialsOpen((open) => !open)}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Package className="h-4 w-4 flex-shrink-0" />
+                              <span>Materials &amp; Supply</span>
+                            </span>
+                            {materialsOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+
+                          {materialsOpen && (
+                            <div className="ml-3 space-y-0.5 border-l border-border/80 pl-3">
+                              <Link href={siteOpsPath.materials(scopedSiteId)}>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-accent",
+                                    isMaterialsActive &&
+                                      "bg-accent text-accent-foreground font-medium",
+                                  )}
+                                >
+                                  <span>Materials Request</span>
+                                  {isMaterialsActive ? (
+                                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                  ) : null}
+                                </button>
+                              </Link>
+                              {canUploadMaterialData ? (
+                                <Link href={siteOpsPath.uploadFile(scopedSiteId)}>
+                                  <button
+                                    type="button"
+                                    className={cn(
+                                      "flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-accent",
+                                      isUploadActive &&
+                                        "bg-accent text-accent-foreground font-medium",
+                                    )}
+                                  >
+                                    <span className="flex items-center gap-1.5">
+                                      <Upload className="h-3 w-3" />
+                                      Material Data Upload
+                                    </span>
+                                    {isUploadActive ? (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                    ) : null}
+                                  </button>
+                                </Link>
+                              ) : null}
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    ) : null}
                   </ul>
                 )}
               </li>

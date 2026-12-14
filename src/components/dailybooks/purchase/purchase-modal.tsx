@@ -42,6 +42,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { shouldMaskAccountBalances } from "@/lib/role-access";
 import { Loader2, Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { cn, scrollFormToTop } from "@/lib/utils";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 import {
   getFreightPayerDescription,
   shouldBillDispatchFreightToClient,
@@ -86,12 +87,39 @@ interface PurchaseItem {
 
 export type PurchaseModalMode = "warehouse" | "client-dispatch";
 
+/** Prefill when creating Direct Delivery from a Site Tracking material request. */
+export type MaterialRequestDispatchPrefill = {
+  materialRequestId: number;
+  siteId?: number | null;
+  siteName?: string | null;
+  accountReceivableId?: string | null;
+  productId?: string | null;
+  /** Product nominal (e.g. bricks) when the MR was raised against a nominal. */
+  nominalId?: number | string | null;
+  materialName?: string | null;
+  /** Inventory SKU ids that fulfill this MR (exact product + same-nominal siblings). */
+  matchingProductIds?: string[] | null;
+  /** Companies that own those SKUs (prefer when purchaser has many companies). */
+  preferredCompanyIds?: string[] | null;
+  qty?: number | string | null;
+  siteRequestId?: number | string | null;
+  returnTo?: string | null;
+};
+
+export type PurchaseModalSuccessResult = {
+  purchaseTransaction?: any;
+  saleTransaction?: any;
+  materialRequestId?: number | null;
+};
+
 interface PurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (result?: PurchaseModalSuccessResult) => void;
   /** warehouse = stock to warehouse; client-dispatch = buy & send to client (sale always recorded) */
   mode?: PurchaseModalMode;
+  /** When set (client-dispatch), prefills client AR + description from the MR. */
+  materialRequestPrefill?: MaterialRequestDispatchPrefill | null;
 }
 
 // Searchable Vendor Select Component
@@ -162,7 +190,20 @@ function SearchableVendorSelect({ form, accountPayables }: SearchableVendorSelec
                             formField.value === ap.id ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {ap.name}{ap.city ? ` - ${ap.city}` : ''}
+                        <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                          <span className="truncate">
+                            {ap.name}{ap.city ? ` - ${ap.city}` : ''}
+                          </span>
+                          {ap.balance != null && (
+                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                              {new Intl.NumberFormat("en-PK", {
+                                style: "currency",
+                                currency: "PKR",
+                                maximumFractionDigits: 0,
+                              }).format(Math.abs(Number(ap.balance) || 0))}
+                            </span>
+                          )}
+                        </span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -170,6 +211,7 @@ function SearchableVendorSelect({ form, accountPayables }: SearchableVendorSelec
               </Command>
             </PopoverContent>
           </Popover>
+          <PartyBalanceCaption kind="ap" balance={selectedVendor?.balance} />
           <FormMessage />
         </FormItem>
       )}
@@ -371,7 +413,20 @@ function SearchableAccountReceivableSelect({
                             formField.value === ar.id ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {ar.name}{ar.city ? ` - ${ar.city}` : ''}
+                        <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                          <span className="truncate">
+                            {ar.name}{ar.city ? ` - ${ar.city}` : ''}
+                          </span>
+                          {ar.balance != null && (
+                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                              {new Intl.NumberFormat("en-PK", {
+                                style: "currency",
+                                currency: "PKR",
+                                maximumFractionDigits: 0,
+                              }).format(Math.abs(Number(ar.balance) || 0))}
+                            </span>
+                          )}
+                        </span>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -379,6 +434,10 @@ function SearchableAccountReceivableSelect({
               </Command>
             </PopoverContent>
           </Popover>
+          <PartyBalanceCaption
+            kind="ar"
+            balance={selectedAccountReceivable?.balance}
+          />
           {emphasizeEmpty ? (
             <p
               className={cn(
@@ -834,7 +893,7 @@ function ProductRow({
                       key={product.id}
                       value={`${product.name} ${product.brand || ''}`}
                       onSelect={() => {
-                        updatePurchaseItem(item.id, 'product_id', product.id);
+                        // Single update: product + unit + MR qty when fulfilling a request
                         updateProductName(item.id, product.id);
                         setProductOpen(false);
                       }}
@@ -1013,6 +1072,7 @@ export function PurchaseModal({
   onClose,
   onSuccess,
   mode = "warehouse",
+  materialRequestPrefill = null,
 }: PurchaseModalProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -1020,6 +1080,127 @@ export function PurchaseModal({
   const maskAccountBalances = shouldMaskAccountBalances(user?.role);
   const isClientDispatch = mode === "client-dispatch";
   const fixedDestination: "warehouse" | "client" = isClientDispatch ? "client" : "warehouse";
+  const mrPrefillId = materialRequestPrefill?.materialRequestId
+    ? Number(materialRequestPrefill.materialRequestId)
+    : null;
+  const mrRequestedQty = (() => {
+    if (materialRequestPrefill?.qty == null || materialRequestPrefill.qty === "") {
+      return null;
+    }
+    const n = Number(materialRequestPrefill.qty);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const mrProductId = String(materialRequestPrefill?.productId || "").trim();
+  const mrNominalId = (() => {
+    const n = Number(materialRequestPrefill?.nominalId);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const mrMaterialName = String(materialRequestPrefill?.materialName || "")
+    .trim()
+    .toLowerCase();
+  const mrPrefillMatchingProductIds = useMemo(() => {
+    const fromPrefill = Array.isArray(materialRequestPrefill?.matchingProductIds)
+      ? materialRequestPrefill!.matchingProductIds!.map(String).filter(Boolean)
+      : [];
+    if (fromPrefill.length > 0) return [...new Set(fromPrefill)];
+    if (mrProductId) return [mrProductId];
+    return [] as string[];
+  }, [materialRequestPrefill?.matchingProductIds, mrProductId]);
+  const mrPreferredCompanyIds = useMemo(() => {
+    const fromPrefill = Array.isArray(materialRequestPrefill?.preferredCompanyIds)
+      ? materialRequestPrefill!.preferredCompanyIds!.map(String).filter(Boolean)
+      : [];
+    return [...new Set(fromPrefill)];
+  }, [materialRequestPrefill?.preferredCompanyIds]);
+  const isFulfillingMaterialRequest = Boolean(mrPrefillId);
+
+  // Nominal-only MRs (e.g. Bricks) may arrive without matchingProductIds if dispatch-context
+  // was stale — resolve inventory SKUs from /api/products as a fallback.
+  const { data: resolvedMrSkus, isFetching: resolvingMrSkus } = useQuery({
+    queryKey: [
+      "/api/products",
+      "mr-sku-resolve",
+      mrPrefillId,
+      mrNominalId,
+      mrProductId,
+      mrMaterialName,
+    ],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/products");
+      const list = Array.isArray(res?.data) ? res.data : [];
+      const matched = list.filter((p: any) => {
+        if (mrProductId && String(p?.id) === mrProductId) return true;
+        if (mrNominalId != null && Number(p?.nominal_id) === mrNominalId) {
+          return true;
+        }
+        if (!mrMaterialName) return false;
+        const pname = String(p?.name || "").trim().toLowerCase();
+        const brand = String(p?.brand || "").trim().toLowerCase();
+        return (
+          pname === mrMaterialName ||
+          pname.includes(mrMaterialName) ||
+          (brand && `${brand} - ${pname}`.includes(mrMaterialName))
+        );
+      });
+      return matched as any[];
+    },
+    enabled:
+      isFulfillingMaterialRequest &&
+      (mrPrefillMatchingProductIds.length === 0 ||
+        mrPreferredCompanyIds.length === 0) &&
+      (mrNominalId != null || !!mrMaterialName || !!mrProductId),
+  });
+
+  const mrMatchingProductIds = useMemo(() => {
+    if (mrPrefillMatchingProductIds.length > 0) return mrPrefillMatchingProductIds;
+    const fromResolved = (resolvedMrSkus || [])
+      .map((p: any) => String(p?.id || ""))
+      .filter(Boolean);
+    if (fromResolved.length > 0) return [...new Set(fromResolved)];
+    if (mrProductId) return [mrProductId];
+    return [] as string[];
+  }, [mrPrefillMatchingProductIds, resolvedMrSkus, mrProductId]);
+  const mrMatchingProductIdSet = useMemo(
+    () => new Set(mrMatchingProductIds),
+    [mrMatchingProductIds],
+  );
+  const mrPreferredCompanyIdSet = useMemo(() => {
+    if (mrPreferredCompanyIds.length > 0) {
+      return new Set(mrPreferredCompanyIds);
+    }
+    const fromResolved = (resolvedMrSkus || [])
+      .map((p: any) => String(p?.company_id || ""))
+      .filter(Boolean);
+    return new Set(fromResolved);
+  }, [mrPreferredCompanyIds, resolvedMrSkus]);
+
+  const productMatchesMaterialRequest = (product: any): boolean => {
+    if (!isFulfillingMaterialRequest || !product) return false;
+    if (mrMatchingProductIdSet.size > 0) {
+      return mrMatchingProductIdSet.has(String(product.id));
+    }
+    if (mrProductId && String(product.id) === mrProductId) return true;
+    if (mrNominalId != null && Number(product.nominal_id) === mrNominalId) {
+      return true;
+    }
+    if (mrMaterialName) {
+      const pname = String(product.name || "").trim().toLowerCase();
+      const brand = String(product.brand || "").trim().toLowerCase();
+      if (
+        pname === mrMaterialName ||
+        pname.includes(mrMaterialName) ||
+        (brand && `${brand} - ${pname}`.includes(mrMaterialName))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const formatMrQty = (qty: number) => {
+    // Keep integers clean (5000) but preserve decimals when needed.
+    return Number.isInteger(qty) ? String(qty) : String(qty);
+  };
 
   // Get today's date in YYYY-MM-DD format for max date validation
   const today = new Date().toISOString().split('T')[0];
@@ -1036,7 +1217,59 @@ export function PurchaseModal({
     queryKey: ['/api/account-payables'],
     queryFn: () => apiRequest('GET', '/api/account-payables'),
   });
-  const accountPayables = accountPayablesResponse?.data || [];
+  const allAccountPayables = accountPayablesResponse?.data || [];
+
+  // When fulfilling an MR, only vendors linked to that material's SKUs
+  const {
+    data: mrVendorsResponse,
+    isFetching: mrVendorsLoading,
+    isError: mrVendorsError,
+  } = useQuery({
+    queryKey: [
+      "/api/account-payable-products/account-payables-by-products",
+      "mr-fulfillment",
+      mrMatchingProductIds,
+    ],
+    queryFn: async () => {
+      const bulk = await apiRequest(
+        "POST",
+        "/api/account-payable-products/account-payables-by-products",
+        { productIds: mrMatchingProductIds },
+      );
+      const bulkList = Array.isArray(bulk?.data) ? bulk.data : [];
+      if (bulkList.length > 0) return bulk;
+
+      // Fallback: single-product lookups (same junction table, different route)
+      const byId = new Map<string, any>();
+      for (const productId of mrMatchingProductIds) {
+        try {
+          const one = await apiRequest(
+            "GET",
+            `/api/account-payable-products/product/${encodeURIComponent(productId)}`,
+          );
+          for (const ap of one?.data || []) {
+            if (ap?.id) byId.set(String(ap.id), ap);
+          }
+        } catch {
+          /* keep trying other SKUs */
+        }
+      }
+      return { success: true, data: [...byId.values()] };
+    },
+    enabled: isFulfillingMaterialRequest && mrMatchingProductIds.length > 0,
+  });
+  const mrLinkedAccountPayables = Array.isArray(mrVendorsResponse?.data)
+    ? mrVendorsResponse.data
+    : [];
+  const mrVendorsPending =
+    isFulfillingMaterialRequest &&
+    (resolvingMrSkus ||
+      (mrMatchingProductIds.length > 0 && mrVendorsLoading));
+  const accountPayables = !isFulfillingMaterialRequest
+    ? allAccountPayables
+    : mrVendorsPending
+      ? []
+      : mrLinkedAccountPayables;
 
   const { data: accountReceivablesResponse } = useQuery({
     queryKey: ['/api/account-receivables'],
@@ -1100,14 +1333,42 @@ export function PurchaseModal({
   });
   const purchasers = vendorPurchasersResponse?.data || [];
 
+  // MR fulfillment: auto-pick the only purchaser so company + product can resolve after AP
+  useEffect(() => {
+    if (!isFulfillingMaterialRequest || !selectedAccountPayableId) return;
+    if (!Array.isArray(purchasers) || purchasers.length !== 1) return;
+    const current = form.getValues("purchaser_id");
+    if (current) return;
+    form.setValue("purchaser_id", purchasers[0].id as any);
+  }, [
+    isFulfillingMaterialRequest,
+    selectedAccountPayableId,
+    purchasers,
+    form,
+  ]);
+
   const { data: purchaserCompaniesResponse, isFetching: purchaserCompaniesLoading } = useQuery({
     queryKey: ['/api/companies', { purchaser_id: selectedPurchaserId }],
     queryFn: () =>
       apiRequest('GET', `/api/companies?purchaser_id=${encodeURIComponent(String(selectedPurchaserId))}`),
     enabled: !!selectedPurchaserId,
   });
-  const purchaserCompanies: Array<{ id: string; company_name: string }> =
+  const allPurchaserCompanies: Array<{ id: string; company_name: string }> =
     purchaserCompaniesResponse?.data || [];
+  // MR fulfillment: only companies that own matching SKUs (e.g. Building Material for Bricks)
+  const purchaserCompanies = useMemo(() => {
+    if (!isFulfillingMaterialRequest || mrPreferredCompanyIdSet.size === 0) {
+      return allPurchaserCompanies;
+    }
+    const narrowed = allPurchaserCompanies.filter((c) =>
+      mrPreferredCompanyIdSet.has(String(c.id)),
+    );
+    return narrowed.length > 0 ? narrowed : allPurchaserCompanies;
+  }, [
+    isFulfillingMaterialRequest,
+    allPurchaserCompanies,
+    mrPreferredCompanyIdSet,
+  ]);
 
   const { data: vendorProductsResponse } = useQuery({
     queryKey: [
@@ -1221,7 +1482,7 @@ export function PurchaseModal({
     const cashInNow = Math.max(0, salePaid);
     const freightProfit = Math.max(0, freightBilled - freightCost);
 
-    const vendorRow = accountPayables.find((ap: any) => ap.id === selectedVendorIdWatch);
+    const vendorRow = allAccountPayables.find((ap: any) => ap.id === selectedVendorIdWatch);
     const clientRow = accountReceivables.find((ar: any) => ar.id === selectedClientIdWatch);
     const vendorNow = vendorRow ? parseFloat(String(vendorRow.balance ?? 0)) || 0 : null;
     const clientNow = clientRow ? parseFloat(String(clientRow.balance ?? 0)) || 0 : null;
@@ -1252,7 +1513,7 @@ export function PurchaseModal({
     paidToVendorWatch,
     computedSaleTotal,
     salePaidAmount,
-    accountPayables,
+    allAccountPayables,
     accountReceivables,
     selectedVendorIdWatch,
     selectedClientIdWatch,
@@ -1273,14 +1534,75 @@ export function PurchaseModal({
     return (baseTotal - paidAmount) + (freightPaid ? 0 : freightAmount);
   };
 
+  const mrAutoFillKeyRef = useRef<string | null>(null);
+
   // Reset dependent state when account payable changes
   useEffect(() => {
+    mrAutoFillKeyRef.current = null;
     setPurchaseItems([]);
     setCalculatedTotal(0);
     setRemainingPayment(0);
     form.setValue('purchaser_id', '' as any);
     form.setValue('company_id', '' as any);
   }, [selectedAccountPayableId]);
+
+  // Fulfilling MR: after vendor + company resolve, auto-add matching product with request qty
+  useEffect(() => {
+    if (!isOpen || !isFulfillingMaterialRequest) return;
+    if (!selectedAccountPayableId || !selectedCompanyId) return;
+    if (!Array.isArray(products) || products.length === 0) return;
+
+    const matched = products.filter((p: any) => productMatchesMaterialRequest(p));
+    if (matched.length === 0) return;
+
+    const key = `${mrPrefillId}:${selectedAccountPayableId}:${selectedCompanyId}`;
+    if (mrAutoFillKeyRef.current === key) return;
+    // Don't stomp if the user already added lines for this vendor/company.
+    if (purchaseItems.length > 0) {
+      mrAutoFillKeyRef.current = key;
+      return;
+    }
+
+    const pick =
+      (mrProductId && matched.find((p: any) => String(p.id) === mrProductId)) ||
+      matched[0];
+    if (!pick?.id) return;
+
+    mrAutoFillKeyRef.current = key;
+    const displayName = pick.brand
+      ? `${pick.brand} - ${pick.name}`
+      : pick.name || "";
+    const qty =
+      mrRequestedQty != null ? formatMrQty(mrRequestedQty) : "";
+    const rate = pick.current_price != null ? String(pick.current_price) : "";
+    const quantity = parseFloat(qty) || 0;
+    const rateNum = parseFloat(rate) || 0;
+    setPurchaseItems([
+      {
+        id: `${Date.now()}`,
+        product_id: String(pick.id),
+        product_name: displayName,
+        quantity: qty,
+        unit: pick.unit || "",
+        per_unit_rate: rate,
+        discount_percentage: "0",
+        discount_per_unit: "0.00",
+        discount: "0.00",
+        total_amount: (quantity * rateNum).toFixed(2),
+        sale_price_per_unit: "",
+      },
+    ]);
+  }, [
+    isOpen,
+    isFulfillingMaterialRequest,
+    selectedAccountPayableId,
+    selectedCompanyId,
+    products,
+    purchaseItems.length,
+    mrPrefillId,
+    mrProductId,
+    mrRequestedQty,
+  ]);
 
   // Clear company + lines when purchaser changes; auto-pick when only one company
   useEffect(() => {
@@ -1306,6 +1628,7 @@ export function PurchaseModal({
 
   // Clear product lines when company changes (product list is company-scoped)
   useEffect(() => {
+    mrAutoFillKeyRef.current = null;
     setPurchaseItems([]);
     setCalculatedTotal(0);
     setRemainingPayment(0);
@@ -1438,7 +1761,11 @@ export function PurchaseModal({
       onClose();
       
       if (onSuccess) {
-        onSuccess();
+        onSuccess({
+          purchaseTransaction: txn,
+          saleTransaction: saleTxn || saleResult?.transaction || null,
+          materialRequestId: mrPrefillId,
+        });
       }
     },
     onError: (error: any) => {
@@ -1805,57 +2132,100 @@ export function PurchaseModal({
     setPurchaseItems(purchaseItems.filter(item => item.id !== id));
   };
 
+  const recalcLineAmounts = (item: PurchaseItem): PurchaseItem => {
+    const quantity = parseFloat(item.quantity) || 0;
+    const rate = parseFloat(item.per_unit_rate) || 0;
+    const discountPercent = parseFloat(item.discount_percentage) || 0;
+    const discountPerUnit = (rate * discountPercent) / 100;
+    const totalDiscount = discountPerUnit * quantity;
+    const subtotal = quantity * rate;
+    return {
+      ...item,
+      discount_per_unit: discountPerUnit.toFixed(2),
+      discount: totalDiscount.toFixed(2),
+      total_amount: (subtotal - totalDiscount).toFixed(2),
+    };
+  };
+
   const updatePurchaseItem = (id: string, field: keyof PurchaseItem, value: string) => {
     setPurchaseItems(items => 
       items.map(item => {
-        if (item.id === id) {
-          const updatedItem = { ...item, [field]: value };
-          
-          // Calculate discount and total amount when relevant fields change
-          if (field === 'quantity' || field === 'per_unit_rate' || field === 'discount_percentage') {
-            const quantity = parseFloat(updatedItem.quantity) || 0;
-            const rate = parseFloat(updatedItem.per_unit_rate) || 0;
-            const discountPercent = parseFloat(updatedItem.discount_percentage) || 0;
-            
-            // Calculate discount_per_unit = (per_unit_rate * discount_percentage) / 100
-            const discountPerUnit = (rate * discountPercent) / 100;
-            updatedItem.discount_per_unit = discountPerUnit.toFixed(2);
-            
-            // Calculate total discount = discount_per_unit * quantity
-            const totalDiscount = discountPerUnit * quantity;
-            updatedItem.discount = totalDiscount.toFixed(2);
-            
-            // Calculate total_amount = (quantity * per_unit_rate) - discount
-            const subtotal = quantity * rate;
-            updatedItem.total_amount = (subtotal - totalDiscount).toFixed(2);
-          }
-          
-          return updatedItem;
+        if (item.id !== id) return item;
+        const updatedItem = { ...item, [field]: value };
+        if (
+          field === "quantity" ||
+          field === "per_unit_rate" ||
+          field === "discount_percentage"
+        ) {
+          return recalcLineAmounts(updatedItem);
         }
-        return item;
+        return updatedItem;
       })
     );
   };
 
-  const updateProductName = (id: string, productId: string) => {
+  /** Apply product pick: name/unit + MR qty when the SKU matches the request material. */
+  const applySelectedProduct = (lineId: string, productId: string) => {
     const product = products.find((p: any) => p.id === productId);
-    if (product) {
-      const displayName = product.brand ? `${product.brand} - ${product.name}` : product.name;
-      updatePurchaseItem(id, 'product_name', displayName);
-      // Auto-fill unit from product when available
-      if (product.unit) {
-        updatePurchaseItem(id, 'unit', product.unit);
-      }
-    }
+    setPurchaseItems((items) =>
+      items.map((item) => {
+        if (item.id !== lineId) return item;
+        const displayName = product
+          ? product.brand
+            ? `${product.brand} - ${product.name}`
+            : product.name
+          : item.product_name;
+        let next: PurchaseItem = {
+          ...item,
+          product_id: productId,
+          product_name: displayName || item.product_name,
+          unit: product?.unit || item.unit,
+        };
+
+        const qtyEmpty =
+          !String(next.quantity || "").trim() ||
+          !(parseFloat(next.quantity) > 0);
+        const shouldFillMrQty =
+          mrPrefillId &&
+          mrRequestedQty != null &&
+          qtyEmpty &&
+          // Prefer match; if MR has no product/nominal hint, still fill first empty line.
+          (productMatchesMaterialRequest(product) ||
+            (!mrProductId && mrNominalId == null && !mrMaterialName));
+
+        if (shouldFillMrQty) {
+          next.quantity = formatMrQty(mrRequestedQty!);
+        }
+        return recalcLineAmounts(next);
+      }),
+    );
   };
 
-  // Get available products for a specific row (exclude already selected products in other rows)
+  const updateProductName = (id: string, productId: string) => {
+    applySelectedProduct(id, productId);
+  };
+
+  // Get available products for a specific row (exclude already selected products in other rows).
+  // When fulfilling an MR, only show SKUs that match the requested material.
   const getAvailableProducts = (currentItemId: string) => {
     const selectedProductIds = purchaseItems
       .filter(item => item.id !== currentItemId && item.product_id)
       .map(item => item.product_id);
-    return products.filter((product: any) => !selectedProductIds.includes(product.id));
+    const base = products.filter(
+      (product: any) => !selectedProductIds.includes(product.id),
+    );
+    if (!isFulfillingMaterialRequest) return base;
+    return base.filter((p: any) => productMatchesMaterialRequest(p));
   };
+
+  const mrMaterialProducts = useMemo(
+    () =>
+      isFulfillingMaterialRequest
+        ? products.filter((p: any) => productMatchesMaterialRequest(p))
+        : products,
+    // productMatchesMaterialRequest is stable enough via mr* deps; products is the driver
+    [isFulfillingMaterialRequest, products, mrMatchingProductIdSet, mrNominalId, mrMaterialName, mrProductId],
+  );
 
   // Keep destination locked to the dailybook tab mode
   useEffect(() => {
@@ -1875,6 +2245,33 @@ export function PurchaseModal({
       setRecordSaleNow(true);
     }
   }, [isOpen, fixedDestination, isClientDispatch, form]);
+
+  // Prefill Direct Delivery from a material request (client AR + description)
+  useEffect(() => {
+    if (!isOpen || !isClientDispatch || !materialRequestPrefill?.materialRequestId) return;
+
+    const arId = String(materialRequestPrefill.accountReceivableId || "").trim();
+    if (arId) {
+      form.setValue("account_receivable_id", arId as any);
+    }
+
+    const mrLabel =
+      materialRequestPrefill.siteRequestId != null
+        ? `MR #${materialRequestPrefill.siteRequestId}`
+        : `MR ${materialRequestPrefill.materialRequestId}`;
+    const siteLabel = materialRequestPrefill.siteName
+      ? ` — ${materialRequestPrefill.siteName}`
+      : "";
+    const qtyLabel =
+      materialRequestPrefill.qty != null && materialRequestPrefill.qty !== ""
+        ? ` · qty ${materialRequestPrefill.qty}`
+        : "";
+    const nextDescription = `Fulfill ${mrLabel}${siteLabel}${qtyLabel}`.trim();
+    const currentDescription = String(form.getValues("description") || "").trim();
+    if (!currentDescription || currentDescription.startsWith("Fulfill MR")) {
+      form.setValue("description", nextDescription);
+    }
+  }, [isOpen, isClientDispatch, materialRequestPrefill, form]);
 
   // Calculate total amount from purchase items
   useEffect(() => {
@@ -1928,8 +2325,8 @@ export function PurchaseModal({
 
   // Derived lookups for confirmation modal
   const selectedVendor = useMemo(
-    () => accountPayables.find((ap: any) => ap.id === pendingTransaction?.account_payable_id),
-    [accountPayables, pendingTransaction?.account_payable_id],
+    () => allAccountPayables.find((ap: any) => ap.id === pendingTransaction?.account_payable_id),
+    [allAccountPayables, pendingTransaction?.account_payable_id],
   );
 
   const selectedPurchaser = useMemo(
@@ -2095,6 +2492,29 @@ export function PurchaseModal({
           <DialogTitle className="text-lg sm:text-xl">
             {isClientDispatch ? "Purchase to Client" : "Create Purchase"}
           </DialogTitle>
+          {isClientDispatch && mrPrefillId ? (
+            <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs text-amber-900">
+              Fulfilling material request{" "}
+              <span className="font-semibold">
+                #
+                {materialRequestPrefill?.siteRequestId ??
+                  materialRequestPrefill?.materialRequestId}
+              </span>
+              {materialRequestPrefill?.materialName
+                ? ` · ${materialRequestPrefill.materialName}`
+                : ""}
+              {materialRequestPrefill?.siteName
+                ? ` · ${materialRequestPrefill.siteName}`
+                : ""}
+              {materialRequestPrefill?.qty != null &&
+              materialRequestPrefill?.qty !== ""
+                ? ` · requested qty ${materialRequestPrefill.qty}`
+                : ""}
+              . Only vendors for this material are listed; selecting vendor +
+              company auto-fills the product and quantity. Saving returns and
+              approves Account.
+            </div>
+          ) : null}
           {isClientDispatch && (
             <div className="pt-3 space-y-2">
               <ol className="flex items-center gap-1 sm:gap-2">
@@ -2299,10 +2719,25 @@ export function PurchaseModal({
 
           {/* Account Payable (Vendor) and Purchaser */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SearchableVendorSelect
-              form={form}
-              accountPayables={accountPayables}
-            />
+            <div className="space-y-1">
+              <SearchableVendorSelect
+                form={form}
+                accountPayables={accountPayables}
+              />
+              {isFulfillingMaterialRequest ? (
+                <p className="text-[11px] text-muted-foreground px-0.5">
+                  {mrVendorsPending
+                    ? "Loading vendors for this material…"
+                    : mrMatchingProductIds.length === 0
+                      ? `No inventory SKU found for ${materialRequestPrefill?.materialName || "this material"}. Link a company product to this nominal first.`
+                      : mrVendorsError
+                        ? "Could not load vendors for this material. Try again."
+                        : accountPayables.length === 0
+                          ? `No vendors deal in ${materialRequestPrefill?.materialName || "this material"} yet. Link a vendor to the product on Account Payables.`
+                          : `Showing ${accountPayables.length} vendor${accountPayables.length === 1 ? "" : "s"} for ${materialRequestPrefill?.materialName || "this material"}. Select one to auto-fill qty ${mrRequestedQty ?? "—"}.`}
+                </p>
+              ) : null}
+            </div>
 
             <SearchablePurchaserSelect
               form={form}
@@ -2404,7 +2839,12 @@ export function PurchaseModal({
                     variant="outline"
                     size="sm"
                     onClick={addPurchaseItem}
-                    disabled={!selectedCompanyId || products.length === 0}
+                    disabled={
+                      !selectedCompanyId ||
+                      products.length === 0 ||
+                      (isFulfillingMaterialRequest &&
+                        mrMaterialProducts.length === 0)
+                    }
                     className="flex items-center space-x-2"
                   >
                     <Plus className="h-4 w-4" />
@@ -2423,7 +2863,11 @@ export function PurchaseModal({
                     <p className="text-sm">
                       {products.length === 0
                         ? "No products for this vendor under the selected company."
-                        : 'No products yet. Click "Add Product".'}
+                        : isFulfillingMaterialRequest && mrMaterialProducts.length === 0
+                          ? `This vendor/company has no ${materialRequestPrefill?.materialName || "matching"} product linked.`
+                          : isFulfillingMaterialRequest
+                            ? "Preparing request product and quantity…"
+                            : 'No products yet. Click "Add Product".'}
                     </p>
                   </div>
                 ) : (

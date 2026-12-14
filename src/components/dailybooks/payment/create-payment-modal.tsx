@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { shouldMaskAccountBalances } from "@/lib/role-access";
 import { Loader2, DollarSign, Check, ChevronsUpDown, Building2, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PartyBalanceCaption } from "@/components/shared/party-balance-caption";
 
 interface CreatePaymentModalProps {
   isOpen: boolean;
@@ -646,27 +647,17 @@ export function CreatePaymentModal({ isOpen, onClose, onSuccess }: CreatePayment
                     </PopoverContent>
                   </Popover>
                   {selectedEntity && selectionType === "client" && (
-                    <p className="text-xs text-muted-foreground">
-                      Balance:{" "}
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          selectedEntityBalance < 0
-                            ? "text-orange-600"
-                            : "text-green-600"
-                        )}
-                      >
-                        {formatCurrency(selectedEntityBalance)}
-                      </span>
-                    </p>
+                    <PartyBalanceCaption
+                      kind="ar"
+                      balance={selectedEntityBalance}
+                    />
                   )}
                   {selectedEntity && selectionType === "vendor" && (
-                    <p className="text-xs text-muted-foreground">
-                      Vendor total:{" "}
-                      <span className="font-semibold text-orange-600">
-                        {formatCurrency(paymentBuckets?.total ?? selectedEntityBalance)}
-                      </span>
-                    </p>
+                    <PartyBalanceCaption
+                      kind="ap"
+                      label="Vendor total"
+                      balance={paymentBuckets?.total ?? selectedEntityBalance}
+                    />
                   )}
                   <FormMessage />
                 </FormItem>
