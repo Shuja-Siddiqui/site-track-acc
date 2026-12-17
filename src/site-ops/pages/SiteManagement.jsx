@@ -57,6 +57,7 @@ import {
   getCitiesForProvince,
   getProvinceForCity,
 } from "../constants/pakistanLocations";
+import { apiRequest } from "@/lib/queryClient";
 
 const siteManagementSession = createCacheFirstSession(CACHE_NS.SITE_MANAGEMENT);
 const assigneesSession = createCacheFirstSession(CACHE_NS.DROPDOWN_ASSIGNEES, {
@@ -216,12 +217,17 @@ export const SiteManagement = () => {
 
   const fetchCompanies = useCallback(async () => {
     try {
-      const res = await fetch("/api/companies", { credentials: "include" });
-      if (!res.ok) return;
-      const json = await res.json();
-      setCompaniesList(Array.isArray(json?.data) ? json.data : []);
-    } catch {
-      /* ignore — opening balance optional until companies load */
+      // Use authenticated apiRequest (Bearer + API base URL), same as Procure company pickers.
+      const json = await apiRequest("GET", "/api/companies");
+      const rows = Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json)
+          ? json
+          : [];
+      setCompaniesList(rows);
+    } catch (error) {
+      console.error("Failed to load companies for site opening balance:", error);
+      setCompaniesList([]);
     }
   }, []);
 
@@ -747,6 +753,7 @@ export const SiteManagement = () => {
           return;
         }
 
+        // Optional: only include rows where a company was selected.
         const company_balances = companyBalanceRows
           .filter((row) => String(row.company_id || "").trim())
           .map((row) => ({
@@ -756,16 +763,12 @@ export const SiteManagement = () => {
                 ? "0.00"
                 : String(row.initial_balance),
           }));
-        if (!company_balances.length) {
-          toast.error(
-            "Add at least one company opening balance for the site client.",
-          );
-          setIsSubmitting(false);
-          return;
-        }
 
         const res = await createSite(
-          { ...formData, company_balances },
+          {
+            ...formData,
+            ...(company_balances.length ? { company_balances } : {}),
+          },
           token,
         );
         if (res.status === 201) {
@@ -1682,7 +1685,7 @@ export const SiteManagement = () => {
                     <ModalSectionHeader
                       step={2}
                       title="Client Opening Balance"
-                      hint="Per-company opening on Procure AR client"
+                      hint="Optional — per-company opening on Procure AR client"
                     />
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
@@ -1691,6 +1694,7 @@ export const SiteManagement = () => {
                           <span className="font-semibold text-[#131b2e]">
                             {openingBalanceTotal.toFixed(2)}
                           </span>
+                          <span className="ml-1 text-[#767586]">(optional)</span>
                         </p>
                         <button
                           type="button"
@@ -1713,7 +1717,7 @@ export const SiteManagement = () => {
                           className="grid grid-cols-1 gap-3 rounded-xl border border-[#e8eaf6] bg-[#faf8ff] p-3 sm:grid-cols-[1fr_140px_auto]"
                         >
                           <div className="flex flex-col">
-                            <label className={labelClass}>Company *</label>
+                            <label className={labelClass}>Company</label>
                             <select
                               value={row.company_id || ""}
                               onChange={(e) => {
@@ -1726,12 +1730,11 @@ export const SiteManagement = () => {
                                   ),
                                 );
                               }}
-                              required
                               className={fieldClass}
                               data-testid={`site-company-balance-${index}`}
                             >
-                              <option value="" disabled>
-                                Select company
+                              <option value="">
+                                Select company (optional)
                               </option>
                               {companiesList.map((c) => (
                                 <option
